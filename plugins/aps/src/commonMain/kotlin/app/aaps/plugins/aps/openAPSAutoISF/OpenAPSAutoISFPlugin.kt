@@ -2474,10 +2474,44 @@ open class OpenAPSAutoISFPlugin(
             runMarks.mark(RunMark.USUAL2, now)
             applyUsual2(now)
             // 2026-11-27, per explicit request: after a Set50 from Standard, Usual2 puts Standard back in the daytime (as on 3426)
-            set50StandardName(now, minuteOfDay)?.let { writeNamedPercent(now, it, 100, 0, "AutoISF: Usual2 back to Standard") }
+            // 2026-11-29, per explicit request: and a pending Steroid two-tier drop puts the saved Steroid tier back instead
+            val set50Back = set50StandardName(now, minuteOfDay)
+            val steroidBack = steroidDropResumeName(set50Back)
+            (steroidBack ?: set50Back)?.let {
+                writeNamedPercent(now, it, 100, 0, if (steroidBack != null) "AutoISF: Usual2 back to Steroid tier" else "AutoISF: Usual2 back to Standard")
+            }
             sendAutoSms("Usual2forTH [b$usualBlock]: g=${decimals(bg / 18.016, 1)} iobTH=$usualTh", noteTag = true)
             carePortalNote("UsuIP-$usualBlock", smsText = lastSmsText)
             aapsLogger.debug(LTag.APS, "Usual2 block $usualBlock")
+        } else if (preferences.get(StringNonKey.ApsAutoIsfSteroidDropResumeProfile).isNotBlank()) {
+            // 2026-11-29, per explicit request: Usual2 itself never runs on Steroids (Steroids-Off and iobTH gates), so the same
+            // conditions without those two gates put the saved Steroid tier back. Nothing else of Usual2 is applied.
+            val steroidBlock = usual2Block(
+                ready = runMarks.ready(RunMark.USUAL2, 5, now),
+                profilePercent = profilePercent,
+                tempTargetSet = tempTargetSet,
+                iobTh = preferences.get(IntKey.ApsAutoIsfIobThPercent),
+                bg = bg,
+                delta = delta,
+                shortDelta = shortDelta,
+                steroidsOff = false,
+                minuteOfDay = minuteOfDay,
+                steps60 = steps60(now),
+                steps180 = steps180(now),
+                cob = cob,
+                earlyAfterShower = shower12OpensUsual2(runMarks.minutesAgo(RunMark.SHOWER12, now)),
+                ignoreSteroidGates = true,
+            )
+            if (steroidBlock != null) {
+                steroidDropResumeName(null)?.let { back ->
+                    if (writeNamedPercent(now, back, 100, 0, "AutoISF: Usual2 back to Steroid tier", reassertSame = true)) {
+                        runMarks.mark(RunMark.USUAL2, now)
+                        sendAutoSms("SteroidBack [b$steroidBlock]: g=${decimals(bg / 18.016, 1)} -> $back", noteTag = true)
+                        carePortalNote("StBack-$steroidBlock", smsText = lastSmsText)
+                        aapsLogger.debug(LTag.APS, "Steroid two-tier drop restored to $back (Usual2 block $steroidBlock)")
+                    }
+                }
+            }
         }
         checkHypoAlarms(
             now = now,
@@ -3344,6 +3378,12 @@ open class OpenAPSAutoISFPlugin(
     }
 
     private suspend fun resetToRung(now: Long, index: Int, ready: Boolean): Boolean {
+        // 2026-11-29, per explicit request: a Tier A reset also drops a running Steroid profile two tiers (see dropSteroidTwoTiers)
+        val steroidDropped = index == 0 && ready && dropSteroidTwoTiers(now)
+        return resetRolesToRung(now, index, ready) || steroidDropped
+    }
+
+    private suspend fun resetRolesToRung(now: Long, index: Int, ready: Boolean): Boolean {
         val lowRungs = lowLadderNames()
         val standardRungs = standardLadderNames()
         val lowCurrent = preferences.get(StringKey.ApsAutoIsfLowProfileName).trim()
@@ -5969,7 +6009,9 @@ open class OpenAPSAutoISFPlugin(
             // 2026-11-27, per explicit request (same as 3426): on a Steroid profile, that profile itself at 50%
             val steroidBefore = steroidTierProfileRunning()
             val runningBefore = profileFunction.getOriginalProfileName().trim()
-            val lowName = if (steroidBefore) profileFunction.getOriginalProfileName() else lowNameForRunning(
+            // 2026-11-29, per explicit request: two Steroid tiers lower at 50% (e.g. Steroid190 -> Steroid130); the saved profile
+            // below (the one that ran) comes back at 100% when the 50% ends
+            val lowName = if (steroidBefore) steroidTwoTiersDown(runningBefore, steroidLadderNames()) ?: runningBefore else lowNameForRunning(
                 running = profileFunction.getOriginalProfileName(),
                 standardRungs = standardLadderNames(),
                 lowRungs = lowLadderNames(),
@@ -6344,7 +6386,9 @@ open class OpenAPSAutoISFPlugin(
         val saved = preferences.get(StringNonKey.ApsAutoIsfSet50ResumeProfile).trim()
         val inStore: (String) -> Boolean = { it.isNotBlank() && profileRepository.profile.value?.getSpecificProfile(it) != null }
         val stillDropped = configuredProfileRole(running, standardLadderNames(), lowLadderNames())?.low == true ||
-            (saved.isNotBlank() && running == saved && steroidTierProfileRunning())
+            (saved.isNotBlank() && running == saved && steroidTierProfileRunning()) ||
+            // 2026-11-29, per explicit request: a Steroid Set50 now runs two tiers lower, which also counts as still dropped
+            (saved.isNotBlank() && running == steroidTwoTiersDown(saved, steroidLadderNames()))
         val clear = {
             preferences.put(LongNonKey.ApsAutoIsfSet50FromStandardAt, 0L)
             preferences.put(StringNonKey.ApsAutoIsfSet50ResumeProfile, "")
@@ -6603,6 +6647,57 @@ open class OpenAPSAutoISFPlugin(
     /** The last [steroidTierProfileRunning] answer, for [keepSteroidsOff], which is called where the profile cannot be read. Each loop
      *  refreshes it ([updateHp1AndStepBrakes]). */
     @Volatile private var steroidProfileRunningNow = false
+
+    /** The Steroid tier profiles A-F in order: Steroid 100, 110, 130, 150, 190, 250 (2026-11-29). */
+    private fun steroidLadderNames(): List<String> = listOf(
+        StringKey.ApsAutoIsfSteroid100ProfileName, StringKey.ApsAutoIsfSteroid110ProfileName, StringKey.ApsAutoIsfSteroid130ProfileName,
+        StringKey.ApsAutoIsfSteroid150ProfileName, StringKey.ApsAutoIsfSteroid190ProfileName, StringKey.ApsAutoIsfSteroid250ProfileName
+    ).map { preferences.get(it).trim() }
+
+    /**
+     * Steroid two-tier drop (2026-11-29, per explicit request): when a Tier A reset fires while a Steroid 110-250 profile runs, switch
+     * to the Steroid profile two tiers lower at 100% (e.g. Steroid190 -> Steroid130) and save the one that ran, for the Usual2
+     * conditions to put back. Once per pending drop, and not within 3 h of the previous drop. True when the switch was written.
+     */
+    private suspend fun dropSteroidTwoTiers(now: Long): Boolean {
+        if (!steroidTierProfileRunning()) return false
+        if (preferences.get(StringNonKey.ApsAutoIsfSteroidDropResumeProfile).isNotBlank()) return false
+        if (now - preferences.get(LongNonKey.ApsAutoIsfSteroidDropAt) < STEROID_DROP_REPEAT_MS) return false
+        val running = profileFunction.getOriginalProfileName().trim()
+        val lower = steroidTwoTiersDown(running, steroidLadderNames()) ?: return false
+        if (profileRepository.profile.value?.getSpecificProfile(lower) == null) return false
+        if (!writeNamedPercent(now, lower, 100, 0, "AutoISF: Tier A reset, Steroid two tiers down", reassertSame = true)) return false
+        preferences.put(StringNonKey.ApsAutoIsfSteroidDropResumeProfile, running)
+        preferences.put(StringNonKey.ApsAutoIsfSteroidDropProfile, lower)
+        preferences.put(LongNonKey.ApsAutoIsfSteroidDropAt, now)
+        sendAutoSms("SteroidDrop2 (Tier A reset): $running -> $lower", noteTag = true)
+        carePortalNote("StDrop2", smsText = lastSmsText)
+        aapsLogger.debug(LTag.APS, "Steroid two-tier drop $running -> $lower")
+        return true
+    }
+
+    /**
+     * The Steroid profile to put back after a two-tier drop (2026-11-29), or null. [next] is the profile a Set50 restore would switch
+     * to now (null when none). Put back when that, or the running profile, is still the dropped-to profile. While a Set50 is still
+     * pending it waits; otherwise anything else running means someone switched away, and the drop is forgotten.
+     */
+    private suspend fun steroidDropResumeName(next: String?): String? {
+        val saved = preferences.get(StringNonKey.ApsAutoIsfSteroidDropResumeProfile).trim()
+        if (saved.isBlank()) return null
+        val dropped = preferences.get(StringNonKey.ApsAutoIsfSteroidDropProfile).trim()
+        val target = next ?: profileFunction.getOriginalProfileName().trim()
+        val clear = {
+            preferences.put(StringNonKey.ApsAutoIsfSteroidDropResumeProfile, "")
+            preferences.put(StringNonKey.ApsAutoIsfSteroidDropProfile, "")
+        }
+        if (target == dropped) {
+            clear()
+            return saved.takeIf { profileRepository.profile.value?.getSpecificProfile(it) != null }
+        }
+        if (preferences.get(LongNonKey.ApsAutoIsfSet50FromStandardAt) != 0L) return null
+        clear()
+        return null
+    }
 
     private suspend fun steroidTierProfileCheck(): Boolean {
         val running = profileFunction.getOriginalProfileName().trim()

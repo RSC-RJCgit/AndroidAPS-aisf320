@@ -240,6 +240,13 @@ enum class StringNonKey(
      * neither ran. Goes with ApsAutoIsfSet50FromStandardAt. Local only.
      */
     ApsAutoIsfSet50ResumeProfile("autoisf_set50_resume_profile", "", exportable = false),
+    /**
+     * Steroid two-tier drop (2026-11-29, per explicit request): the Steroid profile that ran when a Tier A reset dropped it two
+     * tiers (e.g. Steroid190 -> Steroid130), and the profile it dropped to. The Usual2 conditions put the saved one back. Blank
+     * when no drop is pending. Local only.
+     */
+    ApsAutoIsfSteroidDropResumeProfile("autoisf_steroid_drop_resume_profile", "", exportable = false),
+    ApsAutoIsfSteroidDropProfile("autoisf_steroid_drop_profile", "", exportable = false),
     /** This phone's battery discharge start as "time:percent" (UploaderBatteryEstimate.unpluggedSnapshot), kept over restarts (2026-11-25). */
     UploaderBatteryUnplugged("uploader_battery_unplugged", "", exportable = false),
 

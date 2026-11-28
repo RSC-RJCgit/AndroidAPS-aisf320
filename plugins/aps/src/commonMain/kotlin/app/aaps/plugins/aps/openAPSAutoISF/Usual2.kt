@@ -21,8 +21,12 @@ internal fun usual2Block(
     steps180: Int,
     cob: Double,
     earlyAfterShower: Boolean,
+    ignoreSteroidGates: Boolean = false,
 ): String? {
-    if (!ready || profilePercent != 100 || tempTargetSet || iobTh >= 70 || bg < 99.1 || !steroidsOff) return null
+    // [ignoreSteroidGates] (2026-11-29, per explicit request): the Steroid two-tier drop restore uses these same conditions while
+    // Steroids are ON, without the Steroids-Off and iobTH-under-70 gates (the Steroid iobTH floor keeps iobTH at 75-88).
+    if (!ready || profilePercent != 100 || tempTargetSet || bg < 99.1) return null
+    if (!ignoreSteroidGates && (iobTh >= 70 || !steroidsOff)) return null
     val stabilized = delta >= 0.0 && shortDelta >= 0.0
     val early = earlyAfterShower && bg > 126.1 && shortDelta > 1.8
     val daytime = timeWindowContains(minuteOfDay, 8, 0, 20, 0) ||
