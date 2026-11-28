@@ -155,6 +155,11 @@ enum class StringKey(
     // profile of any tier (B included) - so the daytime end of the 50% resumes that one, not whatever the Standard role is by then.
     // Blank when neither ran. Goes with LongKey.ApsAutoIsfSet50FromStandardAt. Internal bookkeeping.
     ApsAutoIsfSet50ResumeProfile("autoisf_set50_resume_profile", ""),
+    // 2026-11-29, per explicit request: Steroid two-tier drop - the Steroid profile that ran when a Tier A reset dropped it two tiers
+    // (e.g. Steroid190 -> Steroid130), and the profile it dropped to. The Usual2forTH conditions put the saved one back. Blank when
+    // no drop is pending. Internal bookkeeping.
+    ApsAutoIsfSteroidDropResumeProfile("autoisf_steroid_drop_resume_profile", ""),
+    ApsAutoIsfSteroidDropProfile("autoisf_steroid_drop_profile", ""),
     // Added 2026-08-27: Battery1pc/BatteryOver1pc (OpenAPSAutoISFPlugin.kt) previously hardcoded the
     // literal string "Current Profile50" for the low-battery safety-profile switch -- the one coded
     // profile role with no configurability or setup validation at all, unlike Standard/Low above.

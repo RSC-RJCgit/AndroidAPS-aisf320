@@ -1395,6 +1395,12 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     // and LowBgTierAReset. Also reverses the TierB/C SMB/MildBoost nudge when leaving an elevated
     // band. Returns true if a role actually changed.
     private fun resetStandardAndLowTiersToA(reason: String, note: String, throttleKey: String, throttleMinutes: Int): Boolean {
+        // 2026-11-29, per explicit request: a Tier A reset also drops a running Steroid profile two tiers (see dropSteroidTwoTiers)
+        val steroidDropped = dropSteroidTwoTiers(reason)
+        return resetRolesToTierA(reason, note, throttleKey, throttleMinutes) || steroidDropped
+    }
+
+    private fun resetRolesToTierA(reason: String, note: String, throttleKey: String, throttleMinutes: Int): Boolean {
         val targetLow = resolveTieredProfileName(StringKey.ApsAutoIsfLow70ProfileName, StringKey.ApsAutoIsfLowProfileName)
         val targetStandard = resolveTieredProfileName(StringKey.ApsAutoIsfStandard100ProfileName, StringKey.ApsAutoIsfStandardProfileName)
             .ifBlank { preferences.get(StringKey.ApsAutoIsfStandardProfileName) }
@@ -1550,8 +1556,73 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     }
 
     /** Set50's profile (2026-11-27, per explicit request): on a Steroid profile that profile itself at 50%, else the Low rung. */
+    // 2026-11-29, per explicit request: a Steroid profile drops two tiers for the 50% (e.g. Steroid190 -> Steroid130); the profile
+    // that ran (saved by markSet50FromStandard) comes back at 100% when the 50% ends
     private fun set50ProfileName(): String =
-        if (steroidTierProfileRunning()) profileFunction.getOriginalProfileName() else lowNameForRunningTier()
+        if (steroidTierProfileRunning()) profileFunction.getOriginalProfileName().trim().let { steroidTwoTiersDown(it, steroidLadderNames()) ?: it }
+        else lowNameForRunningTier()
+
+    /** The Steroid tier profiles A-F in order: Steroid 100, 110, 130, 150, 190, 250 (2026-11-29). */
+    private fun steroidLadderNames(): List<String> = listOf(
+        StringKey.ApsAutoIsfSteroid100ProfileName, StringKey.ApsAutoIsfSteroid110ProfileName, StringKey.ApsAutoIsfSteroid130ProfileName,
+        StringKey.ApsAutoIsfSteroid150ProfileName, StringKey.ApsAutoIsfSteroid190ProfileName, StringKey.ApsAutoIsfSteroid250ProfileName
+    ).map { preferences.get(it).trim() }
+
+    /**
+     * Steroid two-tier drop (2026-11-29, per explicit request): when a Tier A reset fires while a Steroid 110-250 profile runs, switch
+     * to the Steroid profile two tiers lower at 100% (e.g. Steroid190 -> Steroid130) and save the one that ran, for the Usual2forTH
+     * conditions to put back. Once per pending drop, and not within 3 h of the previous drop. True when the switch was requested.
+     */
+    private fun dropSteroidTwoTiers(reason: String): Boolean {
+        if (!steroidTierProfileRunning()) return false
+        if (preferences.get(StringKey.ApsAutoIsfSteroidDropResumeProfile).isNotBlank()) return false
+        val now = dateUtil.now()
+        if (now - preferences.get(LongKey.ApsAutoIsfSteroidDropAt) < STEROID_DROP_REPEAT_MS) return false
+        val running = profileFunction.getOriginalProfileName().trim()
+        val lower = steroidTwoTiersDown(running, steroidLadderNames()) ?: return false
+        if (!switchProfileIfNeeded(lower, reassertSame = true)) return false
+        preferences.put(StringKey.ApsAutoIsfSteroidDropResumeProfile, running)
+        preferences.put(StringKey.ApsAutoIsfSteroidDropProfile, lower)
+        preferences.put(LongKey.ApsAutoIsfSteroidDropAt, now)
+        sendSms("SteroidDrop2 ($reason): $running -> $lower", noteTag = true)
+        addCarePortalNote("StDrop2", smsText = lastSmsText)
+        aapsLogger.debug(LTag.APS, "Steroid two-tier drop $running -> $lower ($reason)")
+        return true
+    }
+
+    /**
+     * The Steroid profile to put back after a two-tier drop (2026-11-29), or null. [next] is the profile the restore would switch to
+     * now. Put back when that is still the dropped-to profile. While a Set50 is still pending it waits; otherwise anything else means
+     * someone switched away, and the drop is forgotten.
+     */
+    private fun steroidDropResumeName(next: String): String? {
+        val saved = preferences.get(StringKey.ApsAutoIsfSteroidDropResumeProfile).trim()
+        if (saved.isBlank()) return null
+        val dropped = preferences.get(StringKey.ApsAutoIsfSteroidDropProfile).trim()
+        val clear = {
+            preferences.put(StringKey.ApsAutoIsfSteroidDropResumeProfile, "")
+            preferences.put(StringKey.ApsAutoIsfSteroidDropProfile, "")
+        }
+        if (next.trim() == dropped) {
+            clear()
+            return saved.takeIf { activePlugin.activeProfileSource.profile?.getSpecificProfile(it) != null }
+        }
+        if (preferences.get(LongKey.ApsAutoIsfSet50FromStandardAt) != 0L) return null
+        clear()
+        return null
+    }
+
+    // 2026-11-29, per explicit request: Usual2forTH itself never runs on Steroids (Steroids Off and iobTH < 70 gates; the Steroid iobTH
+    // floor keeps iobTH at 75-88), so its block conditions without those two gates put the saved Steroid tier back. Nothing else of
+    // Usual2forTH is applied. Kept out of invoke() (JVM method size).
+    private fun restoreSteroidDropAtUsual2(u2block: String, g: Double) {
+        val back = steroidDropResumeName(profileFunction.getOriginalProfileName()) ?: return
+        if (!switchProfileIfNeeded(back, reassertSame = true)) return
+        sendSms("SteroidBack [b$u2block]: g=${String.format("%.1f", g / 18.016)} -> $back", noteTag = true)
+        addCarePortalNote("StBack-$u2block", smsText = lastSmsText)
+        aapsLogger.debug(LTag.APS, "Steroid two-tier drop restored to $back (Usual2forTH block $u2block)")
+        markRun("Usual2forTH")
+    }
 
     // Standard/Low role writes stay on the Steroids Off protocol. Never invent SteroidsON from these.
     // 2026-11-27, per explicit request: except while a Steroid profile runs - the roles are still written, the state stays ON.
@@ -1770,7 +1841,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     // End a temporary percentage switch at 100%, using a role explicitly identified at onset or by the actual base name.
     // [set50Standard] (2026-11-27): only PP50.Off and Usual2forTH pass true; the hypo-risk callers (Skittles, Extra50 ...) never
     // go back to Standard here and leave the Set50 mark as it is.
-    private fun applyCurrentProfileAt100(set50Standard: Boolean = false) {
+    private fun applyCurrentProfileAt100(set50Standard: Boolean = false, steroidDropRestore: Boolean = false) {
         val profileStore = activePlugin.activeProfileSource.profile ?: return
         val originalName = profileFunction.getOriginalProfileName()
         val savedRole = preferences.get(StringKey.ApsAutoIsfLastReductionRoleKey)
@@ -1791,7 +1862,9 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         // 2026-11-28, per explicit request: the profile saved at Set50 (a Steroid tier profile, or the Standard of the tier that ran,
         // B included). A Steroid drop keeps that same profile at 50%, so it counts as still dropped like a Low-role profile does.
         val set50Saved = preferences.get(StringKey.ApsAutoIsfSet50ResumeProfile).trim()
-        val set50Dropped = role?.low == true || (set50Saved.isNotBlank() && originalName.trim() == set50Saved && steroidTierProfileRunning())
+        val set50Dropped = role?.low == true || (set50Saved.isNotBlank() && originalName.trim() == set50Saved && steroidTierProfileRunning()) ||
+            // 2026-11-29, per explicit request: a Steroid Set50 now runs two tiers lower, which also counts as still dropped
+            (set50Saved.isNotBlank() && originalName.trim() == steroidTwoTiersDown(set50Saved, steroidLadderNames()))
         var keepSet50Mark = !set50Standard
         if (set50Standard && set50Live && set50Dropped) {
             if (isTimeBetween(22, 0, 6, 0)) keepSet50Mark = true
@@ -1800,6 +1873,8 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                     .takeIf { it.isNotBlank() && profileStore.getSpecificProfile(it) != null })
                 ?.let { profileName = it }
         }
+        // 2026-11-29, per explicit request: Usual2forTH also puts a pending Steroid two-tier drop back to the saved Steroid tier
+        if (steroidDropRestore) steroidDropResumeName(profileName)?.let { profileName = it }
         if (set50Standard && set50At != 0L && !keepSet50Mark && (!set50Live || !set50Dropped)) {
             preferences.put(LongKey.ApsAutoIsfSet50FromStandardAt, 0L)
             preferences.put(StringKey.ApsAutoIsfSet50ResumeProfile, "")
@@ -6356,7 +6431,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                                             // keep BolusGiven's strengthened SMB delivery
                 preferences.put(DoubleKey.ApsAutoIsfPpWeight, preferences.get(DoubleKey.ApsAutoIsfPpWeightNormal))   // restore ppWeight baseline
                 markSet50FromStandard()   // 2026-11-27: before the drop, see applyCurrentProfileAt100
-                startProfilePercentFor(50, 360, set50ProfileName())   // the Low rung (a Steroid profile: itself), then 50% for 360 min as usual
+                startProfilePercentFor(50, 360, set50ProfileName())   // the Low rung (a Steroid profile: two Steroid tiers lower), then 50% for 360 min as usual
                 setAutomationState("LowBG", "50recent")
                 sendSms("prepare Set50% [b$p50block]: g=${String.format("%.1f", g / 18.016)} d=${String.format("%.2f", d / 18.016)}", noteTag = true)
                 addCarePortalNote("Set50-$p50block", smsText = lastSmsText)
@@ -8836,12 +8911,14 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         // Guard: profile at 100% (not in 50% state), iobTH still reduced (<70), no TT, BGL >= 5.5mmol.
         // Self-guarding: sets iobTH=70 so condition iobThresholdPercent<70 fails next cycle.
         // 5-min floor throttle added on top of the self-guard (see readyToRun() usage note).
+        // 2026-11-29, per explicit request: a pending Steroid two-tier drop is checked against the same blocks without the iobTH and
+        // Steroids Off gates (see restoreSteroidDropAtUsual2)
+        val usual2Gates = iobThresholdPercent < 70 && checkAutomationState("Steroids", "Steroids Off")
         if (readyToRun("Usual2forTH", 5)
             && profile_percentage == 100
-            && iobThresholdPercent < 70
             && activeTtMgdl() == null
             && glucoseStatus.glucose >= 99.1     // 5.5 mmol
-            && checkAutomationState("Steroids", "Steroids Off")
+            && (usual2Gates || preferences.get(StringKey.ApsAutoIsfSteroidDropResumeProfile).isNotBlank())
         ) {
             val g   = glucoseStatus.glucose
             val d   = glucoseStatus.delta
@@ -8890,13 +8967,14 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             val u2b3 = isTimeBetween(5, 1, 20, 0) &&
                 (cob >= 10.0 || steps60 >= 100 || g >= 153.1 || sd >= 18.0)  // 8.5mmol / 1.0mmol
             val u2block = when { u2b1->"1"; u2b2->"2"; u2b3->"3"; else->null }
-            if (u2block != null) {
+            if (u2block != null && !usual2Gates) restoreSteroidDropAtUsual2(u2block, g)
+            else if (u2block != null) {
                 preferences.put(IntKey.ApsAutoIsfIobThPercent, 70)
                 setBgAccelIsfWeight(0.50)
                 restoreSmbDeliveryBaselineUnlessBoostThisCycle()   // daytime "back to usual" recovery restores delivery baseline
                 preferences.put(DoubleKey.ApsAutoIsfPpWeight, preferences.get(DoubleKey.ApsAutoIsfPpWeightNormal))   // restore ppWeight baseline
                 setAutomationState("LowBG", "NO50rec")
-                applyCurrentProfileAt100(set50Standard = true)
+                applyCurrentProfileAt100(set50Standard = true, steroidDropRestore = true)
                 sendSms("Usual2forTH [b$u2block]: g=${String.format("%.1f", g / 18.016)} iobTH=$iobTH", noteTag = true)
                 addCarePortalNote("UsuIP-$u2block", smsText = lastSmsText)
                 aapsLogger.debug(LTag.APS, "Usual2forTH block $u2block: g=${String.format("%.1f", g / 18.016)}mmol iobTH=$iobTH steps60=$steps60 steps180=$steps180 cob=${cob.toInt()} sd=${String.format("%.2f", sd / 18.016)}")
