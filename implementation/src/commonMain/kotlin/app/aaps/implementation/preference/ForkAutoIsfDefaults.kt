@@ -110,6 +110,7 @@ internal val forkAutoIsfDefaults: List<ForkDefault> = listOf(
     ForkDefault.Str(StringKey.ApsAutoIsfSteroid150ProfileName, "Steroid150"),
     ForkDefault.Str(StringKey.ApsAutoIsfSteroid190ProfileName, "Steroid190"),
     ForkDefault.Str(StringKey.ApsAutoIsfSteroid250ProfileName, "Steroid250"),
+    ForkDefault.Str(StringKey.ApsAutoIsfSteroid300ProfileName, "Steroid300"),
     ForkDefault.Bool(BooleanKey.ApsAutoIsfSteroidKotlinButtonEnabled, false),
     ForkDefault.Bool(BooleanKey.ApsAutoIsfTddFactor, true),
     ForkDefault.Dbl(DoubleKey.ApsAutoIsfTddFactorFallback, 1.0),

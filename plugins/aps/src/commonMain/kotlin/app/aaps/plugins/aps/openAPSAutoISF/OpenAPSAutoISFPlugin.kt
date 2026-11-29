@@ -3953,6 +3953,7 @@ open class OpenAPSAutoISFPlugin(
             RemoteToggleCode.STEROID_150 -> RunMark.STEROID_150
             RemoteToggleCode.STEROID_190 -> RunMark.STEROID_190
             RemoteToggleCode.STEROID_250 -> RunMark.STEROID_250
+            RemoteToggleCode.STEROID_300 -> RunMark.STEROID_300
             RemoteToggleCode.STEROID_OFF -> RunMark.STEROID_OFF
             RemoteToggleCode.ANYDESK -> RunMark.ANYDESK
             RemoteToggleCode.UKF1_DOSING -> RunMark.UKF1_DOSING
@@ -4297,6 +4298,7 @@ open class OpenAPSAutoISFPlugin(
             RemoteToggleCode.STEROID_150 -> relaySteroid(StringKey.ApsAutoIsfSteroid150ProfileName, 81, "Steroids 130% are ON.. press to increase? to 150", "Steroids150", turnOn = null)
             RemoteToggleCode.STEROID_190 -> relaySteroid(StringKey.ApsAutoIsfSteroid190ProfileName, 84, "Steroids 150% are ON.. press to increase? to 190", "Steroids190", turnOn = null)
             RemoteToggleCode.STEROID_250 -> relaySteroid(StringKey.ApsAutoIsfSteroid250ProfileName, 88, "Steroids 190% are ON.. press to increase? to 250", "Steroids250", turnOn = null)
+            RemoteToggleCode.STEROID_300 -> relaySteroid(StringKey.ApsAutoIsfSteroid300ProfileName, null, "Steroid tier G selected", "Steroids300", turnOn = true, weight = null)
             RemoteToggleCode.STEROID_OFF -> relaySteroid(StringKey.ApsAutoIsfSteroid100ProfileName, 71, "Steroids are ON.. press to turn OFF? 71_0.71", "SteroidsOff", turnOn = false, weight = 0.71)
             RemoteToggleCode.ANYDESK -> restartAnyDesk()
             RemoteToggleCode.UKF1_DOSING -> toggleBool(
@@ -4509,14 +4511,17 @@ open class OpenAPSAutoISFPlugin(
     }
 
     // Same steps as the steroid buttons. turnOn null leaves the Steroids state as it is.
-    private suspend fun relaySteroid(nameKey: StringKey, iobTh: Int, sms: String, note: String, turnOn: Boolean?, weight: Double = 0.70) {
+    private suspend fun relaySteroid(nameKey: StringKey, iobTh: Int?, sms: String, note: String, turnOn: Boolean?, weight: Double? = 0.70) {
         if (config.AAPSCLIENT || !preferences.get(BooleanKey.AutomationStatesEnabled)) return
         val now = dateUtil.now()
+        val target = preferences.get(nameKey)
+        val isTierG = nameKey == StringKey.ApsAutoIsfSteroid300ProfileName
+        if (isTierG && (target.isBlank() || !writeNamedPercent(now, target, 100, 0, note, reassertSame = true))) return
         if (turnOn == true) setNamedState("Steroids", "SteroidsON")
         if (turnOn == false) setNamedState("Steroids", "Steroids Off")
-        writeNamedPercent(now, preferences.get(nameKey), 100, 0, note, reassertSame = true)
-        preferences.put(IntKey.ApsAutoIsfIobThPercent, iobTh)
-        preferences.put(DoubleKey.ApsAutoIsfBgAccelWeight, weight)
+        if (!isTierG) writeNamedPercent(now, target, 100, 0, note, reassertSame = true)
+        if (iobTh != null) preferences.put(IntKey.ApsAutoIsfIobThPercent, iobTh)
+        if (weight != null) preferences.put(DoubleKey.ApsAutoIsfBgAccelWeight, weight)
         sendAutoSms(sms, noteTag = true)
         carePortalNote(note, smsText = lastSmsText)
     }
@@ -4573,6 +4578,7 @@ open class OpenAPSAutoISFPlugin(
         StringKey.ApsAutoIsfSteroid150ProfileName,
         StringKey.ApsAutoIsfSteroid190ProfileName,
         StringKey.ApsAutoIsfSteroid250ProfileName,
+        StringKey.ApsAutoIsfSteroid300ProfileName,
     )
 
     // 2026-10-07: the Note channel of SetRole, which 3426 has and this port lacked. A client's profile switch dialog writes a
@@ -6678,14 +6684,15 @@ open class OpenAPSAutoISFPlugin(
      *  refreshes it ([updateHp1AndStepBrakes]). */
     @Volatile private var steroidProfileRunningNow = false
 
-    /** The Steroid tier profiles A-F in order: Steroid 100, 110, 130, 150, 190, 250 (2026-11-29). */
+    /** The Steroid tier profiles A-G in order: Steroid 100, 110, 130, 150, 190, 250, 300 (2026-11-29). */
     private fun steroidLadderNames(): List<String> = listOf(
         StringKey.ApsAutoIsfSteroid100ProfileName, StringKey.ApsAutoIsfSteroid110ProfileName, StringKey.ApsAutoIsfSteroid130ProfileName,
-        StringKey.ApsAutoIsfSteroid150ProfileName, StringKey.ApsAutoIsfSteroid190ProfileName, StringKey.ApsAutoIsfSteroid250ProfileName
+        StringKey.ApsAutoIsfSteroid150ProfileName, StringKey.ApsAutoIsfSteroid190ProfileName, StringKey.ApsAutoIsfSteroid250ProfileName,
+        StringKey.ApsAutoIsfSteroid300ProfileName
     ).map { preferences.get(it).trim() }
 
     /**
-     * Steroid two-tier drop (2026-11-29, per explicit request): when a Tier A reset fires while a Steroid 110-250 profile runs, switch
+     * Steroid two-tier drop (2026-11-29, per explicit request): when a Tier A reset fires while a Steroid 110-300 profile runs, switch
      * to the Steroid profile two tiers lower at 100% (e.g. Steroid190 -> Steroid130) and save the one that ran, for the Usual2
      * conditions to put back. Once per pending drop, and not within 3 h of the previous drop. True when the switch was written.
      */

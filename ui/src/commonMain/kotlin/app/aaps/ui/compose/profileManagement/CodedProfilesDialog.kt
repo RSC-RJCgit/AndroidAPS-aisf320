@@ -43,6 +43,7 @@ fun codedRoleLabel(key: String): String = when (key) {
     "autoisf_steroid_150_profile_name" -> stringResource(UiStrings.coded_role_steroid_d)
     "autoisf_steroid_190_profile_name" -> stringResource(UiStrings.coded_role_steroid_e)
     "autoisf_steroid_250_profile_name" -> stringResource(UiStrings.coded_role_steroid_f)
+    "autoisf_steroid_300_profile_name" -> stringResource(UiStrings.coded_role_steroid_g)
     else -> key
 }
 

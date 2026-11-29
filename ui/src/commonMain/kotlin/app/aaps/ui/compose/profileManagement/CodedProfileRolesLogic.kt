@@ -35,6 +35,7 @@ fun stringKeyForCodedRole(key: String): StringKey = when (key) {
     StringKey.ApsAutoIsfSteroid150ProfileName.key -> StringKey.ApsAutoIsfSteroid150ProfileName
     StringKey.ApsAutoIsfSteroid190ProfileName.key -> StringKey.ApsAutoIsfSteroid190ProfileName
     StringKey.ApsAutoIsfSteroid250ProfileName.key -> StringKey.ApsAutoIsfSteroid250ProfileName
+    StringKey.ApsAutoIsfSteroid300ProfileName.key -> StringKey.ApsAutoIsfSteroid300ProfileName
     else -> error("Unknown coded profile role: $key")
 }
 
@@ -53,6 +54,7 @@ fun codedProfileSlots(): List<CodedProfileSlot> = listOf(
     CodedProfileSlot("autoisf_steroid_150_profile_name", optional = false, steroidsOff = false),
     CodedProfileSlot("autoisf_steroid_190_profile_name", optional = false, steroidsOff = false),
     CodedProfileSlot("autoisf_steroid_250_profile_name", optional = false, steroidsOff = false),
+    CodedProfileSlot("autoisf_steroid_300_profile_name", optional = true, steroidsOff = false),
 )
 
 /** A name that contains "steroid" or "%" is a steroid profile, not a Standard or Low one. */
@@ -68,6 +70,7 @@ fun steroidSlotKeyForName(name: String): String? {
     fun has(number: Int) = Regex("(?<!\\d)$number(?!\\d)").containsMatchIn(name)
     return when {
         has(250) -> "autoisf_steroid_250_profile_name"
+        has(300) -> "autoisf_steroid_300_profile_name"
         has(190) -> "autoisf_steroid_190_profile_name"
         has(150) -> "autoisf_steroid_150_profile_name"
         has(130) -> "autoisf_steroid_130_profile_name"

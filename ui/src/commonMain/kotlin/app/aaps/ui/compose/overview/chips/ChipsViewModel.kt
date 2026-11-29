@@ -628,6 +628,9 @@ class ChipsViewModel(
             if (profileName == preferences.get(StringKey.ApsAutoIsfSteroid190ProfileName)) {
                 actions += QuickLaunchAction.Steroid250
             }
+            if (profileName == preferences.get(StringKey.ApsAutoIsfSteroid250ProfileName)) {
+                actions += QuickLaunchAction.Steroid300
+            }
             actions += QuickLaunchAction.SteroidOff
         }
         return actions
@@ -677,6 +680,7 @@ class ChipsViewModel(
         CodedProfileRole("Steroid 150", StringKey.ApsAutoIsfSteroid150ProfileName, optional = false, blockSteroidName = false),
         CodedProfileRole("Steroid 190", StringKey.ApsAutoIsfSteroid190ProfileName, optional = false, blockSteroidName = false),
         CodedProfileRole("Steroid 250", StringKey.ApsAutoIsfSteroid250ProfileName, optional = false, blockSteroidName = false),
+        CodedProfileRole("Steroid 300", StringKey.ApsAutoIsfSteroid300ProfileName, optional = true, blockSteroidName = false),
     )
 
     fun codedRoleValue(role: CodedProfileRole): String = preferences.get(role.key)

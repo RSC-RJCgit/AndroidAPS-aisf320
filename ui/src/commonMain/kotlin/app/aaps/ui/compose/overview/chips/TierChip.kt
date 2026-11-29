@@ -58,6 +58,7 @@ private val steroidChipRoles = listOf(
     "St150" to StringKey.ApsAutoIsfSteroid150ProfileName,
     "St190" to StringKey.ApsAutoIsfSteroid190ProfileName,
     "St250" to StringKey.ApsAutoIsfSteroid250ProfileName,
+    "St300" to StringKey.ApsAutoIsfSteroid300ProfileName,
 )
 
 /** The [TierChip] text for [runningName] (the running profile without percent or time shift); empty hides the chip. */

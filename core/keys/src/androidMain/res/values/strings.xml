@@ -205,6 +205,7 @@
     <string name="pref_title_aps_steroid_150_profile_name">Steroid tier D profile name</string>
     <string name="pref_title_aps_steroid_190_profile_name">Steroid tier E profile name</string>
     <string name="pref_title_aps_steroid_250_profile_name">Steroid tier F profile name</string>
+    <string name="pref_title_aps_steroid_300_profile_name">Steroid tier G profile name</string>
 
     <!-- Maintenance preferences -->
     <string name="pref_title_maintenance_enable_fabric">Enable Fabric crash reporting</string>

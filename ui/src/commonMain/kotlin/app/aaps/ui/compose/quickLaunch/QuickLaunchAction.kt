@@ -120,6 +120,7 @@ sealed class QuickLaunchAction {
         val Steroid150 = CodedAction("steroid_150", UiStrings.overview_steroid_150, 5.170, "150")
         val Steroid190 = CodedAction("steroid_190", UiStrings.overview_steroid_190, 5.172, "190")
         val Steroid250 = CodedAction("steroid_250", UiStrings.overview_steroid_250, 5.174, "250")
+        val Steroid300 = CodedAction("steroid_300", UiStrings.overview_steroid_300, 5.268, "300")
         val SteroidOff = CodedAction("steroid_off", UiStrings.overview_steroid_off, 5.176, "100")
 
         /**
@@ -139,7 +140,7 @@ sealed class QuickLaunchAction {
             AuthorizedClients,
             BgCheck, Note, Exercise, Question, Announcement,
             SensorInsert, BatteryChange, CannulaChange, Fill, SiteRotation,
-            MjStart, MjRestore, SteroidOn, Steroid130, Steroid150, Steroid190, Steroid250, SteroidOff
+            MjStart, MjRestore, SteroidOn, Steroid130, Steroid150, Steroid190, Steroid250, Steroid300, SteroidOff
         )
 
         /**

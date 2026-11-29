@@ -344,6 +344,7 @@
     <string name="coded_role_steroid_d">Steroid tier D</string>
     <string name="coded_role_steroid_e">Steroid tier E</string>
     <string name="coded_role_steroid_f">Steroid tier F</string>
+    <string name="coded_role_steroid_g">Steroid tier G</string>
     <string name="remove_label">Remove</string>
     <string name="active_profile_indicator">ACTIVE</string>
     <string name="confirm_remove_profile">Remove profile \"%1$s\"?</string>
@@ -542,6 +543,7 @@
     <string name="overview_steroid_150">Steroids 130% are on. Increase to 150?</string>
     <string name="overview_steroid_190">Steroids 150% are on. Increase to 190?</string>
     <string name="overview_steroid_250">Steroids 190% are on. Increase to 250?</string>
+    <string name="overview_steroid_300">Steroid250 is active. Increase to Steroid300?</string>
     <string name="overview_steroid_off">Steroids are on, or restart over 8.0. Turn off?</string>
     <string name="graph_therapy_event_bg_with_note" comment="Shown when the user taps a BG check in the overview graph. %1$s = glucose with its unit, %2$s = the note the user wrote. Example: 6.1 mmol/L, before lunch">%1$s, %2$s</string>
     <string name="overview_status_loop" comment="Overview status line. %1$s = how long ago the loop ran, already with ago. Example: Loop 47s ago">Loop %1$s</string>

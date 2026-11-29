@@ -155,6 +155,7 @@ internal object RunMark {
     const val STEROID_150 = "SteroidIncrease150ActionTT"
     const val STEROID_190 = "SteroidIncrease190ActionTT"
     const val STEROID_250 = "SteroidIncrease250ActionTT"
+    const val STEROID_300 = "SteroidIncrease300ActionTT"
     const val STEROID_OFF = "SteroidTurnOffActionTT"
     const val MJ_BUTTONS = "MjKotlinButtonsToggleTT"
     const val STEROID_BUTTON = "SteroidKotlinButtonToggleTT"

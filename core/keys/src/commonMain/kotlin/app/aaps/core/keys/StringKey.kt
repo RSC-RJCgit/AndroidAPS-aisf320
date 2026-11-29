@@ -528,6 +528,13 @@ enum class StringKey(
         defaultedBySM = true,
         sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
     ),
+    ApsAutoIsfSteroid300ProfileName(
+        key = "autoisf_steroid_300_profile_name",
+        defaultValue = "Steroid300",
+        title = KeysStrings.pref_title_aps_steroid_300_profile_name,
+        defaultedBySM = true,
+        sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
+    ),
 
     ;
 

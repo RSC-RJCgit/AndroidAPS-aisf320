@@ -43,6 +43,7 @@ private val legacyListKeys = mapOf(
     "5.17" to "autoisf_steroid_150_profile_name",
     "5.172" to "autoisf_steroid_190_profile_name",
     "5.174" to "autoisf_steroid_250_profile_name",
+    "5.268" to "autoisf_steroid_300_profile_name",
     "5.176" to "autoisf_steroid_100_profile_name",
     "5.182" to "boost_scale_value",
     "5.186" to "boost_bolus_cap",

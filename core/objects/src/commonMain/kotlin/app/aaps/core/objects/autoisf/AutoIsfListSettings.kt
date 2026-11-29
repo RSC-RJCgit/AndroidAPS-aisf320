@@ -32,7 +32,8 @@ internal val autoIsfProfileRoleKeys = listOf(
     StringKey.ApsAutoIsfSteroid130ProfileName,
     StringKey.ApsAutoIsfSteroid150ProfileName,
     StringKey.ApsAutoIsfSteroid190ProfileName,
-    StringKey.ApsAutoIsfSteroid250ProfileName
+    StringKey.ApsAutoIsfSteroid250ProfileName,
+    StringKey.ApsAutoIsfSteroid300ProfileName,
 )
 
 /**
@@ -213,6 +214,7 @@ class AutoIsfListSettings(private val preferences: Preferences, private val deci
             List1Row("Steroid increase 130 to 150", preferences.get(StringKey.ApsAutoIsfSteroid150ProfileName), 5.170, null),
             List1Row("Steroid increase 150 to 190", preferences.get(StringKey.ApsAutoIsfSteroid190ProfileName), 5.172, null),
             List1Row("Steroid increase 190 to 250", preferences.get(StringKey.ApsAutoIsfSteroid250ProfileName), 5.174, null),
+            List1Row("Steroid increase 250 to 300", preferences.get(StringKey.ApsAutoIsfSteroid300ProfileName), 5.268, null),
             List1Row("Steroids OFF", preferences.get(StringKey.ApsAutoIsfSteroid100ProfileName), 5.176, null),
             List1Row("Tier 3 UAM Boost on/off", onOff(preferences.get(BooleanKey.ApsAutoIsfUamBoostEnabled)), 5.194, null),
             List1Row("Profile batch auto on/off (Toggle1)", onOff(preferences.get(BooleanNonKey.ApsAutoIsfProfileBatchAutoEnabled)), 5.210, null),
