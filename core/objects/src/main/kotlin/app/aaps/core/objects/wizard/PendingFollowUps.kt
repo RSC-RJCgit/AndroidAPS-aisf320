@@ -13,7 +13,7 @@ import org.json.JSONObject
  *
  * BolusWizard saves a part each time it schedules its next check and removes it when that check runs; a check that reschedules
  * saves it again, so what is saved is always the next check of each live part. At app start [restoreAtStart] puts back the
- * schedule token (so "a newer entry was recorded" still works across the restart) and the super heavy activity cancel and takes
+ * schedule token (so "a newer entry was recorded" still works across the restart) and any meal-wide cancellation saved by an older build, and takes
  * the saved parts, and [resumeAll] later hands them back to their scheduler. Each part then goes through all its usual checks; one whose retry
  * window ended while the app was down is cancelled with its usual note, so nothing disappears without a trace.
  */
@@ -50,12 +50,6 @@ object PendingFollowUps {
             if (all.length() > 0) preferences.put(StringNonKey.ApsAutoIsfPendingFollowUpDoses, "")
             all.keys().asSequence().mapNotNull { all.optJSONObject(it) }.toList()
         }
-    }
-
-    /** Super heavy activity cancelled the FPU parts of [token]; kept so the cancel holds after a restart. */
-    fun saveSuperHeavyCancel(preferences: Preferences, token: Long) {
-        SuperHeavyFpuCancel.cancel(token)
-        preferences.put(LongNonKey.ApsAutoIsfSuperHeavyCancelledToken, token)
     }
 
     /** Hands each part taken by [restoreAtStart] back to a [BolusWizard] (one per schedule token, for the notes' bolus time). */
