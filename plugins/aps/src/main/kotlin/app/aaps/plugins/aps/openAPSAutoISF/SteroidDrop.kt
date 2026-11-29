@@ -14,3 +14,22 @@ internal fun steroidTwoTiersDown(running: String, ladder: List<String>): String?
 
 /** A new drop waits this long after the previous one, so one low episode does not drop the restored profile again. */
 internal const val STEROID_DROP_REPEAT_MS = 3 * 3_600_000L
+
+/** How long a Set50 from a Steroid tier profile may still be put back by Usual2forTH (the same 12 h as the Set50 restore). */
+internal const val SET50_STEROID_RESUME_MAX_MS = 12 * 3_600_000L
+
+/**
+ * 2026-11-30, per explicit request: the Steroid tier profile a Set50 saved, while it still waits to come back. After a Set50 that
+ * ends overnight (22:00-06:00) the end of the 50% stays on the profile two tiers lower, and Usual2forTH does not run while Steroids
+ * is ON, so nothing put the saved profile back. Usual2forTH's blocks now do, as for a two-tier drop.
+ *
+ * Returns [saved] when [markAt] is under 12 h old, [saved] is on the [ladder] above A, and [running] is still the profile two tiers
+ * lower that Set50 used. Null otherwise (also when someone has switched to another profile since).
+ */
+internal fun set50SteroidResume(saved: String, running: String, ladder: List<String>, markAt: Long, now: Long): String? {
+    if (markAt <= 0L || markAt > now || now - markAt > SET50_STEROID_RESUME_MAX_MS) return null
+    val name = saved.trim()
+    if (ladder.indexOf(name) < 1) return null
+    val dropped = steroidTwoTiersDown(name, ladder) ?: return null
+    return name.takeIf { running.trim() == dropped }
+}

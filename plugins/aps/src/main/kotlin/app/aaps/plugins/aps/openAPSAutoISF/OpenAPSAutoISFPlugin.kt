@@ -1664,13 +1664,41 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     // 2026-11-29, per explicit request: Usual2forTH itself never runs on Steroids (Steroids Off and iobTH < 70 gates; the Steroid iobTH
     // floor keeps iobTH at 75-88), so its block conditions without those two gates put the saved Steroid tier back. Nothing else of
     // Usual2forTH is applied. Kept out of invoke() (JVM method size).
-    private fun restoreSteroidDropAtUsual2(u2block: String, g: Double) {
-        val back = steroidDropResumeName(profileFunction.getOriginalProfileName()) ?: return
-        if (!switchProfileIfNeeded(back, reassertSame = true, automation = "SteroidBack (Usual2forTH $u2block)")) return
+    private fun restoreSteroidDropAtUsual2(u2block: String, g: Double): Boolean {
+        val back = steroidDropResumeName(profileFunction.getOriginalProfileName()) ?: return false
+        if (!switchProfileIfNeeded(back, reassertSame = true, automation = "SteroidBack (Usual2forTH $u2block)")) return false
         sendSms("SteroidBack [b$u2block]: g=${String.format("%.1f", g / 18.016)} -> $back", noteTag = true)
         addCarePortalNote("StBack-$u2block", smsText = lastSmsText)
         aapsLogger.debug(LTag.APS, "Steroid two-tier drop restored to $back (Usual2forTH block $u2block)")
         markRun("Usual2forTH")
+        return true
+    }
+
+    /** The Steroid tier profile saved by a Set50 that still waits to come back (see [set50SteroidResume]), or null. */
+    private fun pendingSet50Steroid(): String? {
+        val saved = set50SteroidResume(
+            saved = preferences.get(StringKey.ApsAutoIsfSet50ResumeProfile),
+            running = profileFunction.getOriginalProfileName(),
+            ladder = steroidLadderNames(),
+            markAt = preferences.get(LongKey.ApsAutoIsfSet50FromStandardAt),
+            now = dateUtil.now()
+        ) ?: return null
+        return saved.takeIf { activePlugin.activeProfileSource.profile?.getSpecificProfile(it) != null }
+    }
+
+    // 2026-11-30, per explicit request: after a Set50 from a Steroid tier profile that ended overnight, the Usual2forTH blocks put the
+    // saved Steroid profile back at 100% (only the profile; iobTH, acce and the rest of Usual2forTH are not applied). True when the
+    // switch was requested.
+    private fun restoreSet50SteroidAtUsual2(u2block: String, g: Double): Boolean {
+        val back = pendingSet50Steroid() ?: return false
+        if (!switchProfileIfNeeded(back, reassertSame = true, automation = "Set50 SteroidBack (Usual2forTH $u2block)")) return false
+        preferences.put(LongKey.ApsAutoIsfSet50FromStandardAt, 0L)
+        preferences.put(StringKey.ApsAutoIsfSet50ResumeProfile, "")
+        sendSms("Set50 SteroidBack [b$u2block]: g=${String.format("%.1f", g / 18.016)} -> $back", noteTag = true)
+        addCarePortalNote("S50Bk-$u2block", smsText = lastSmsText)
+        aapsLogger.debug(LTag.APS, "Set50 Steroid profile restored to $back (Usual2forTH block $u2block)")
+        markRun("Usual2forTH")
+        return true
     }
 
     // Standard/Low role writes stay on the Steroids Off protocol. Never invent SteroidsON from these.
@@ -8996,7 +9024,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             && profile_percentage == 100
             && activeTtMgdl() == null
             && glucoseStatus.glucose >= 99.1     // 5.5 mmol
-            && (usual2Gates || preferences.get(StringKey.ApsAutoIsfSteroidDropResumeProfile).isNotBlank())
+            && (usual2Gates || preferences.get(StringKey.ApsAutoIsfSteroidDropResumeProfile).isNotBlank() || pendingSet50Steroid() != null)
         ) {
             val g   = glucoseStatus.glucose
             val d   = glucoseStatus.delta
@@ -9045,8 +9073,10 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             val u2b3 = isTimeBetween(5, 1, 20, 0) &&
                 (cob >= 10.0 || steps60 >= 100 || g >= 153.1 || sd >= 18.0)  // 8.5mmol / 1.0mmol
             val u2block = when { u2b1->"1"; u2b2->"2"; u2b3->"3"; else->null }
-            if (u2block != null && !usual2Gates) restoreSteroidDropAtUsual2(u2block, g)
-            else if (u2block != null) {
+            if (u2block != null && !usual2Gates) {
+                // 2026-11-30, per explicit request: a pending two-tier drop first, else a Set50 from a Steroid tier profile
+                if (!restoreSteroidDropAtUsual2(u2block, g)) restoreSet50SteroidAtUsual2(u2block, g)
+            } else if (u2block != null) {
                 preferences.put(IntKey.ApsAutoIsfIobThPercent, 70)
                 setBgAccelIsfWeight(0.50)
                 restoreSmbDeliveryBaselineUnlessBoostThisCycle()   // daytime "back to usual" recovery restores delivery baseline
