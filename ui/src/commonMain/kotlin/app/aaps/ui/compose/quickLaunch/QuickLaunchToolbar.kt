@@ -1,6 +1,7 @@
 package app.aaps.ui.compose.quickLaunch
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
@@ -78,9 +79,9 @@ private val LargeToolbarIconSize = 32.dp
 
 /**
  * Floating pill-shaped toolbar for quick actions.
- * Displayed as an overlay at the bottom of the overview screen.
+ * Displayed as an overlay on the overview screen.
  * Horizontal: when items exceed the available width the row scrolls sideways (2026-11-12, per explicit request, so the
- * bar can hold more items now that it takes the hidden bottom bar's place). Vertical (landscape rail): extra items go
+ * bar can hold more items). Vertical: extra items go
  * into an overflow dropdown menu, as before.
  * Long-press any icon to see a tooltip with label and description.
  */
@@ -91,6 +92,7 @@ fun QuickLaunchToolbar(
     modifier: Modifier = Modifier,
     vertical: Boolean = false,
     large: Boolean = false,
+    scrollState: ScrollState = rememberScrollState(),
     // 2026-11-27, per explicit request: a grip at the start of the bar. Hold and drag it to move the bar ([onGripDrag] gets each
     // move, [onGripDragEnd] the end); double-tap it to turn the bar between horizontal and vertical ([onGripDoubleTap]).
     // No grip when [onGripDrag] is null (the landscape rail).
@@ -108,7 +110,7 @@ fun QuickLaunchToolbar(
         shadowElevation = 6.dp,
         tonalElevation = 6.dp,
         modifier = modifier.padding(
-            horizontal = if (vertical) 4.dp else 16.dp,
+            horizontal = if (vertical) 4.dp else 0.dp,
             vertical = if (vertical) 8.dp else 0.dp
         )
     ) {
@@ -144,7 +146,7 @@ fun QuickLaunchToolbar(
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
-                            .horizontalScroll(rememberScrollState())
+                            .horizontalScroll(scrollState)
                             .padding(horizontal = 4.dp)
                     ) {
                         visibleItems.forEach { item ->
@@ -236,7 +238,7 @@ private fun ToolbarIconButton(
     }
 }
 
-private val QuickLaunchGripLength = 22.dp
+internal val QuickLaunchGripLength = 22.dp
 
 /** Six dots: hold and drag to move the bar, double-tap to turn it (2026-11-27, per explicit request). */
 @Composable

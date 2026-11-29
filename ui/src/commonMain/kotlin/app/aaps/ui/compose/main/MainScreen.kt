@@ -7,7 +7,9 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -21,7 +23,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.safeDrawing
@@ -38,11 +39,9 @@ import androidx.compose.material3.rememberDrawerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.BooleanNonKey
-import app.aaps.core.keys.IntNonKey
-import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.IntOffset
-import kotlin.math.roundToInt
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -56,6 +55,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -110,10 +110,10 @@ import app.aaps.ui.compose.overview.graphs.GraphViewModel
 import app.aaps.ui.compose.overview.graphs.TopBarPillHost
 import app.aaps.ui.compose.overview.graphs.LocalTopBarPillHost
 import app.aaps.ui.compose.overview.statusLights.StatusViewModel
-import app.aaps.ui.compose.quickLaunch.LocalQuickLaunchAnchor
 import app.aaps.ui.compose.quickLaunch.QuickLaunchAction
 import app.aaps.ui.compose.quickLaunch.QuickLaunchAnchor
 import app.aaps.ui.compose.quickLaunch.QuickLaunchButtonSize
+import app.aaps.ui.compose.quickLaunch.QuickLaunchGripLength
 import app.aaps.ui.compose.quickLaunch.QuickLaunchLargeButtonSize
 import app.aaps.ui.compose.quickLaunch.QuickLaunchToolbar
 import app.aaps.ui.compose.quickLaunch.ResolvedQuickLaunchItem
@@ -246,21 +246,14 @@ fun MainScreen(
     val quickLaunchLarge by remember { mainViewModel.preferences.observe(BooleanNonKey.QuickLaunchLargeButtons) }
         .collectAsStateWithLifecycle()
     val quickLaunchButtonSize = if (quickLaunchLarge) QuickLaunchLargeButtonSize else QuickLaunchButtonSize
-    // 2026-11-27, per explicit request: the portrait quick-launch bar can be dragged by its grip and turned vertical
-    val quickLaunchVertical by remember { mainViewModel.preferences.observe(BooleanNonKey.QuickLaunchVertical) }
-        .collectAsStateWithLifecycle()
-    val quickLaunchSavedX by remember { mainViewModel.preferences.observe(IntNonKey.QuickLaunchX) }.collectAsStateWithLifecycle()
-    val quickLaunchSavedY by remember { mainViewModel.preferences.observe(IntNonKey.QuickLaunchY) }.collectAsStateWithLifecycle()
-    var quickLaunchDragPos by remember { mutableStateOf<Offset?>(null) }
-    var quickLaunchDragging by remember { mutableStateOf(false) }
-    var quickLaunchPlacedAt by remember { mutableStateOf(Offset.Zero) }
-    var quickLaunchBarSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
-    var quickLaunchAreaSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
-    // 2026-11-28, per explicit request: each time the overview opens, the bar starts horizontal, level with the TT row (and the
-    // delta beside it). The anchor is where that row is; the flag makes it happen once per opening, so a drag afterwards stays.
     val quickLaunchAnchor = remember { QuickLaunchAnchor() }
-    var quickLaunchAreaTopInRoot by remember { mutableStateOf<Float?>(null) }
-    var quickLaunchPlacedOnOpen by remember { mutableStateOf(false) }
+    val quickLaunchScroll = rememberScrollState()
+    var quickLaunchDragPos by remember { mutableStateOf<Offset?>(null) }
+    var quickLaunchVertical by remember { mutableStateOf(false) }
+    var quickLaunchDragging by remember { mutableStateOf(false) }
+    var quickLaunchAreaOrigin by remember { mutableStateOf(Offset.Zero) }
+    var quickLaunchAreaSize by remember { mutableStateOf(IntSize.Zero) }
+    var quickLaunchBarSize by remember { mutableStateOf(IntSize.Zero) }
     val automationState by scenesViewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = LocalSnackbarHostState.current
 
@@ -392,6 +385,9 @@ fun MainScreen(
             // (returning zero height) if those Scaffold slots were populated.
             // Where the graphs' press-and-hold pill is drawn: over the top bar (see TopBarPillHost)
             val topBarPillHost = remember { TopBarPillHost() }
+            val graphs = topBarPillHost.current
+            val pillShown by remember(graphs) { derivedStateOf { graphs?.inspect?.pill != null } }
+            val summary = topBarPillHost.summaryContent
             val topBarBgInfo by graphViewModel.bgInfoState.collectAsStateWithLifecycle()
             Scaffold { scaffoldPadding ->
                 val hasToolbar = visibleQuickLaunchItems.isNotEmpty()
@@ -421,7 +417,12 @@ fun MainScreen(
                 val masterOrPairedClient by mainViewModel.masterOrPairedClient.collectAsStateWithLifecycle()
                 // (Probe-while-offline is now global — see ComposeMainActivity. This screen still reads
                 // masterReachable for its own gating.)
-                Box(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier.fillMaxSize().onGloballyPositioned {
+                        quickLaunchAreaOrigin = it.positionInRoot()
+                        quickLaunchAreaSize = it.size
+                    }
+                ) {
                     // Main content. The graphs hand their press-and-hold pill to the top bar below (2026-10-27).
                     CompositionLocalProvider(LocalTopBarPillHost provides topBarPillHost) {
                     OverviewScreen(
@@ -481,7 +482,6 @@ fun MainScreen(
                             )
                         },
                         paddingValues = contentPadding,
-                        fabBottomOffset = if (hasToolbar && showChrome && !landscapeNavigation) quickLaunchButtonSize + 8.dp else 0.dp,
                         bolusState = bolusState,
                         pumpStatusText = pumpStatusText,
                         queueStatusText = queueStatusText,
@@ -548,20 +548,6 @@ fun MainScreen(
                         )
                     }
 
-                    // Version overlay. Fixed to the screen, not to the scrolling content. With the top
-                    // bar shown it is lifted into the bar's empty band under the search bar, so it sits
-                    // above the profile chip instead of level with the chip's text. In preview mode the
-                    // content starts right under the status bar, so there it stays at the content's edge.
-                    // The one-column overview shows the version in its own strip, see OverviewScreenStacked
-                    if (!overviewStacked) {
-                        VersionOverlay(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(contentPadding)
-                                .offset(y = if (showChrome) -VERSION_LABEL_LIFT else 0.dp)
-                        )
-                    }
-
                     // Status bar protection scrim — keeps system icons legible
                     // against the floating search bar / graph content
                     Box(
@@ -592,30 +578,29 @@ fun MainScreen(
                             // Clipped under the status bar: it slid over the clock while it went away
                             .clipToBounds()
                     ) {
-                        CompositionLocalProvider(LocalQuickLaunchAnchor provides quickLaunchAnchor) {
-                        MainTopBar(
-                            searchUiState = searchUiState,
-                            onMenuClick = {
-                                scope.launch {
-                                    drawerState.open()
-                                    onMenuClick()
-                                }
-                            },
-                            onPreferencesClick = { onNavigate(NavigationRequest.Element(ElementType.SETTINGS)) },
-                            onSearchQueryChange = onSearchQueryChange,
-                            onSearchClear = onSearchClear,
-                            onSearchActiveChange = onSearchActiveChange,
-                            isSimpleMode = uiState.isSimpleMode,
-                            compact = landscapeNavigation,
-                            // The current BG beside the search field, so it never scrolls away (2026-10-27)
-                            bgInfo = topBarBgInfo.bgInfo,
-                            // Guard against transient 0 heights during AnimatedVisibility exit:
-                            // the resulting contentPadding invalidation can schedule a remeasure
-                            // on a node that's losing its owner — crashes in dispatchDraw.
+                        Column(
                             modifier = Modifier.onSizeChanged {
                                 if (it.height > 0 && it.height != topBarHeightPx) topBarHeightPx = it.height
                             }
-                        )
+                        ) {
+                            MainTopBar(
+                                searchUiState = searchUiState,
+                                onMenuClick = {
+                                    scope.launch {
+                                        drawerState.open()
+                                        onMenuClick()
+                                    }
+                                },
+                                onPreferencesClick = { onNavigate(NavigationRequest.Element(ElementType.SETTINGS)) },
+                                onSearchQueryChange = onSearchQueryChange,
+                                onSearchClear = onSearchClear,
+                                onSearchActiveChange = onSearchActiveChange,
+                                isSimpleMode = uiState.isSimpleMode,
+                                compact = landscapeNavigation,
+                                bgInfo = topBarBgInfo.bgInfo,
+                                quickLaunchAnchor = if (landscapeNavigation) null else quickLaunchAnchor
+                            )
+                            VersionOverlay()
                         }
                     }
 
@@ -636,13 +621,10 @@ fun MainScreen(
                         // split toggle the top bar never measured a pill again, see TopBarPillHost.current.
                         val windowSize = LocalWindowInfo.current.containerSize
                         var lastPillPlace by remember { mutableStateOf("") }
-                        val summary = topBarPillHost.summaryContent
-                        val graphs = topBarPillHost.current
                         // Steady pill during a hold (2026-11-16, per explicit request): it was as wide as its text and centred, and
                         // grew and shrank by a row, so it jumped sideways and up and down at every reading (iPhone log 16 Nov:
                         // 830 <-> 1075 px wide, 892 / 951 / 1010 px high, several times a second). Now it is as wide as the bar and
                         // keeps the tallest height of this hold until it closes.
-                        val pillShown by remember(graphs) { derivedStateOf { graphs != null && graphs.inspect.pill != null } }
                         var holdMinHeightPx by remember { mutableIntStateOf(0) }
                         LaunchedEffect(pillShown) { if (!pillShown) holdMinHeightPx = 0 }
                         val holdMinHeight = with(LocalDensity.current) { holdMinHeightPx.toDp() }
@@ -750,7 +732,7 @@ fun MainScreen(
                                     modifier = Modifier.weight(1f),
                                     vertical = true
                                 )
-                                if (hasToolbar) {
+                                if (hasToolbar && !pillShown && summary == null) {
                                     QuickLaunchToolbar(
                                         items = visibleQuickLaunchItems,
                                         onActionClick = handleQuickLaunch,
@@ -784,138 +766,71 @@ fun MainScreen(
                         }
                     }
 
-                    // Quick launch stays on the bottom in portrait only. Landscape puts it in the rail.
-                    // With the bottom bar hidden, bottomBarHeight is 0 and it moves down into the bar's place.
-                    // 2026-11-27, per explicit request: once dragged by its grip, the bar sits where it was left (kept on screen)
-                    // 2026-11-27, per explicit request: and inside the safe area, clear of Android's navigation bar or gesture strip,
-                    // the status bar and any cutout, where touches go to the system and the grip could not be taken again. A bar saved
-                    // outside it is pulled back in at the next layout.
-                    val quickLaunchDensity = LocalDensity.current
-                    val quickLaunchDirection = LocalLayoutDirection.current
-                    val qlSafe = WindowInsets.safeDrawing
-                    val qlInsetLeft = qlSafe.getLeft(quickLaunchDensity, quickLaunchDirection).toFloat()
-                    val qlInsetRight = qlSafe.getRight(quickLaunchDensity, quickLaunchDirection).toFloat()
-                    val qlInsetTop = qlSafe.getTop(quickLaunchDensity).toFloat()
-                    val qlInsetBottom = qlSafe.getBottom(quickLaunchDensity).toFloat()
-                    // 2026-11-28, per explicit request: the grip alone decides a side, so while dragging a horizontal bar only its
-                    // grip has to stay on screen - the rest may slide past the right edge until the grip reaches it
-                    val quickLaunchGripSpanPx = with(LocalDensity.current) { QUICK_LAUNCH_GRIP_SPAN.toPx() }
-                    fun clampQuickLaunch(p: Offset, gripOnly: Boolean = false): Offset {
-                        val keptWidth = if (gripOnly && !quickLaunchVertical) quickLaunchGripSpanPx else quickLaunchBarSize.width.toFloat()
-                        val maxX = (quickLaunchAreaSize.width - keptWidth - qlInsetRight).coerceAtLeast(qlInsetLeft)
-                        val maxY = (quickLaunchAreaSize.height - quickLaunchBarSize.height - qlInsetBottom).coerceAtLeast(qlInsetTop)
-                        return Offset(p.x.coerceIn(qlInsetLeft, maxX), p.y.coerceIn(qlInsetTop, maxY))
-                    }
-                    val quickLaunchSaved = if (quickLaunchSavedX >= 0 && quickLaunchSavedY >= 0)
-                        Offset(quickLaunchSavedX.toFloat(), quickLaunchSavedY.toFloat()) else null
-                    val quickLaunchAt = (quickLaunchDragPos ?: quickLaunchSaved)?.let { clampQuickLaunch(it, gripOnly = quickLaunchDragging) }
-                    // 2026-11-27, per explicit request: left touching the left or right edge, the bar turns vertical and stays on that
-                    // side (a right-side bar is saved as QUICK_LAUNCH_RIGHT_EDGE, which the clamp puts at the edge whatever its width)
-                    val quickLaunchEdgePx = with(LocalDensity.current) { QUICK_LAUNCH_EDGE_SNAP.toPx() }
-                    // 2026-11-28, per explicit request: decided by where the grip is, never by the far end of a wide bar. The grip
-                    // is the left end of a horizontal bar; a vertical bar is as narrow as its grip.
-                    fun quickLaunchSide(x: Float): Int {
-                        if (quickLaunchAreaSize.width <= 0 || quickLaunchBarSize.width <= 0) return 0
-                        val gripWidth = if (quickLaunchVertical) quickLaunchBarSize.width.toFloat() else quickLaunchGripSpanPx
-                        return when {
-                            x <= qlInsetLeft + quickLaunchEdgePx                                           -> -1
-                            x >= quickLaunchAreaSize.width - gripWidth - qlInsetRight - quickLaunchEdgePx -> 1
-                            else                                                                           -> 0
-                        }
-                    }
-                    fun snapQuickLaunchToSide(side: Int, y: Float) {
-                        val x = if (side < 0) 0 else QUICK_LAUNCH_RIGHT_EDGE
-                        quickLaunchDragPos = Offset(x.toFloat(), y)
-                        mainViewModel.preferences.put(IntNonKey.QuickLaunchX, x)
-                        mainViewModel.preferences.put(IntNonKey.QuickLaunchY, y.roundToInt())
-                        mainViewModel.preferences.put(BooleanNonKey.QuickLaunchVertical, true)
-                    }
-                    // At startup: a horizontal bar saved against a side edge (also one saved before this rule) turns vertical once.
-                    // 2026-11-28, per explicit request: decided by where its grip was saved, not by the whole bar. A vertical bar
-                    // dragged off a side is saved at its grip and turns horizontal; a wide bar then reaches the far edge once the clamp
-                    // fits it on screen, which this used to read as a side touch, turning it vertical again at the next start.
-                    LaunchedEffect(quickLaunchSavedX, quickLaunchSavedY, quickLaunchVertical, quickLaunchAreaSize, quickLaunchBarSize) {
-                        if (quickLaunchVertical || quickLaunchSaved == null || quickLaunchDragPos != null) return@LaunchedEffect
-                        val side = quickLaunchSide(quickLaunchSaved.x)
-                        if (side != 0) snapQuickLaunchToSide(side, quickLaunchSaved.y)
-                    }
-                    // 2026-11-28, per explicit request: when the overview opens, the bar is horizontal and centred across, with its
-                    // top at the middle of the top bar's search bar - it covers the bottom half, the top half stays visible (first
-                    // it was level with the TT row). Once per opening: a later drag or double-tap stays until the overview is
-                    // opened again. First turns the bar horizontal, then places it once the horizontal bar has been measured, so
-                    // the centring uses its real width.
-                    LaunchedEffect(quickLaunchAnchor.searchBarMidInRoot, quickLaunchAreaTopInRoot, quickLaunchAreaSize, quickLaunchBarSize, quickLaunchVertical) {
-                        if (quickLaunchPlacedOnOpen || landscapeNavigation) return@LaunchedEffect
-                        val rowTop = quickLaunchAnchor.searchBarMidInRoot ?: return@LaunchedEffect
-                        val areaTop = quickLaunchAreaTopInRoot ?: return@LaunchedEffect
-                        if (quickLaunchAreaSize.width <= 0 || quickLaunchBarSize.width <= 0) return@LaunchedEffect
-                        if (quickLaunchVertical) {
-                            mainViewModel.preferences.put(BooleanNonKey.QuickLaunchVertical, false)
-                            return@LaunchedEffect
-                        }
-                        val placed = clampQuickLaunch(Offset((quickLaunchAreaSize.width - quickLaunchBarSize.width) / 2f, rowTop - areaTop))
-                        quickLaunchDragPos = placed
-                        mainViewModel.preferences.put(IntNonKey.QuickLaunchX, placed.x.roundToInt())
-                        mainViewModel.preferences.put(IntNonKey.QuickLaunchY, placed.y.roundToInt())
-                        quickLaunchPlacedOnOpen = true
-                    }
-                    AnimatedVisibility(
-                        visible = hasToolbar && showChrome && !landscapeNavigation,
-                        enter = slideInVertically { it },
-                        exit = slideOutVertically { it },
-                        modifier = (if (quickLaunchAt != null) Modifier
-                            .align(Alignment.TopStart)
-                            .offset { IntOffset(quickLaunchAt.x.roundToInt(), quickLaunchAt.y.roundToInt()) }
-                        else Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(
-                                bottom = scaffoldPadding.calculateBottomPadding() + bottomBarHeight + 8.dp
-                            ))
-                            .onGloballyPositioned { coords ->
-                                quickLaunchPlacedAt = coords.positionInParent()
-                                quickLaunchBarSize = coords.size
-                                coords.parentLayoutCoordinates?.let {
-                                    quickLaunchAreaSize = it.size
-                                    quickLaunchAreaTopInRoot = it.positionInRoot().y
-                                }
-                            }
+                    val searchBounds = quickLaunchAnchor.searchBounds
+                    val settingsBounds = quickLaunchAnchor.settingsBounds
+                    if (
+                        hasToolbar && !landscapeNavigation && showChrome && !pillShown && summary == null && !searchUiState.isSearchActive &&
+                        searchBounds != null && settingsBounds != null
                     ) {
+                        val left = minOf(searchBounds.left, settingsBounds.left)
+                        val right = maxOf(searchBounds.right, settingsBounds.right)
+                        val toolbarWidth = with(density) { (right - left).toDp() }
+                        val buttonHeightPx = with(density) { quickLaunchButtonSize.toPx() }
+                        val gripWidthPx = with(density) { QuickLaunchGripLength.toPx() }
+                        val edgeSnapPx = with(density) { QUICK_LAUNCH_EDGE_SNAP.toPx() }
+                        val safeInsets = WindowInsets.safeDrawing
+                        val minY = (safeInsets.getTop(density) - quickLaunchAreaOrigin.y).coerceAtLeast(0f)
+                        val bottomInset = safeInsets.getBottom(density)
+                        fun clampPosition(position: Offset, gripOnly: Boolean = false): Offset {
+                            val width = if (gripOnly && !quickLaunchVertical) gripWidthPx else quickLaunchBarSize.width.toFloat()
+                            val maxX = (quickLaunchAreaSize.width - width).coerceAtLeast(0f)
+                            val maxY = (quickLaunchAreaSize.height - quickLaunchBarSize.height - bottomInset).coerceAtLeast(minY)
+                            return Offset(position.x.coerceIn(0f, maxX), position.y.coerceIn(minY, maxY))
+                        }
+                        val initialPosition = Offset(
+                            left - quickLaunchAreaOrigin.x,
+                            (searchBounds.center.y - quickLaunchAreaOrigin.y - buttonHeightPx / 2).coerceAtLeast(minY)
+                        )
+                        val position = quickLaunchDragPos?.let { clampPosition(it, gripOnly = quickLaunchDragging) }
+                            ?: initialPosition
+                        val verticalHeight = with(density) {
+                            (quickLaunchAreaSize.height - minY - bottomInset).coerceAtLeast(0f).toDp()
+                        }
                         QuickLaunchToolbar(
                             items = visibleQuickLaunchItems,
                             onActionClick = handleQuickLaunch,
+                            modifier = Modifier
+                                .align(AbsoluteAlignment.TopLeft)
+                                .absoluteOffset { IntOffset(position.x.roundToInt(), position.y.roundToInt()) }
+                                .then(if (quickLaunchVertical) Modifier.heightIn(max = verticalHeight) else Modifier.width(toolbarWidth))
+                                .onSizeChanged { quickLaunchBarSize = it },
                             vertical = quickLaunchVertical,
                             large = quickLaunchLarge,
+                            scrollState = quickLaunchScroll,
                             onGripDrag = { amount ->
-                                // From where the bar really is (a right-edge mark is far beyond the screen until clamped)
-                                val from = quickLaunchDragPos?.let { clampQuickLaunch(it, gripOnly = true) } ?: quickLaunchAt ?: quickLaunchPlacedAt
-                                quickLaunchDragPos = clampQuickLaunch(from + amount, gripOnly = true)
+                                val from = quickLaunchDragPos?.let { clampPosition(it, gripOnly = true) } ?: position
+                                quickLaunchDragPos = clampPosition(from + amount, gripOnly = true)
                                 quickLaunchDragging = true
                             },
                             onGripDragEnd = {
                                 quickLaunchDragging = false
                                 quickLaunchDragPos?.let {
-                                    val side = quickLaunchSide(it.x)
-                                    if (side != 0) snapQuickLaunchToSide(side, it.y)
-                                    else {
-                                        // Let go away from both sides: the whole bar is pulled back on screen
-                                        val placed = clampQuickLaunch(it)
-                                        quickLaunchDragPos = placed
-                                        mainViewModel.preferences.put(IntNonKey.QuickLaunchX, placed.x.roundToInt())
-                                        mainViewModel.preferences.put(IntNonKey.QuickLaunchY, placed.y.roundToInt())
-                                        // 2026-11-28, per explicit request: let go away from both sides, a vertical bar turns
-                                        // horizontal again (double-tap still turns it either way until the next drag)
-                                        if (quickLaunchVertical) mainViewModel.preferences.put(BooleanNonKey.QuickLaunchVertical, false)
+                                    val gripWidth = if (quickLaunchVertical) quickLaunchBarSize.width.toFloat() else gripWidthPx
+                                    val rightEdge = quickLaunchAreaSize.width - gripWidth
+                                    when {
+                                        it.x <= edgeSnapPx             -> {
+                                            quickLaunchDragPos = Offset(0f, it.y)
+                                            quickLaunchVertical = true
+                                        }
+                                        it.x >= rightEdge - edgeSnapPx -> {
+                                            quickLaunchDragPos = Offset(quickLaunchAreaSize.width.toFloat(), it.y)
+                                            quickLaunchVertical = true
+                                        }
+                                        else                           -> quickLaunchVertical = false
                                     }
                                 }
                             },
-                            onGripDoubleTap = {
-                                // Turning it keeps the top-left corner where it is
-                                if (quickLaunchAt == null) {
-                                    mainViewModel.preferences.put(IntNonKey.QuickLaunchX, quickLaunchPlacedAt.x.roundToInt())
-                                    mainViewModel.preferences.put(IntNonKey.QuickLaunchY, quickLaunchPlacedAt.y.roundToInt())
-                                }
-                                mainViewModel.preferences.put(BooleanNonKey.QuickLaunchVertical, !quickLaunchVertical)
-                            },
+                            onGripDoubleTap = { quickLaunchVertical = !quickLaunchVertical }
                         )
                     }
 
@@ -1042,11 +957,6 @@ private val PREVIEW_MODE_MIN_HEIGHT: Dp = 500.dp
 /** A quick-launch bar let go this close to the left or right edge turns vertical on that side (2026-11-27, per explicit request) */
 private val QUICK_LAUNCH_EDGE_SNAP: Dp = 8.dp
 
-/** From the left end of a horizontal quick launch bar to the far side of its grip: the bar's 16 dp padding and the 22 dp grip. */
-private val QUICK_LAUNCH_GRIP_SPAN: Dp = 38.dp
-
-/** Saved x of a bar on the right edge: far past any screen, so the clamp puts it at the edge whatever its width */
-private const val QUICK_LAUNCH_RIGHT_EDGE = 100_000
 private const val AUTO_HIDE_DELAY_MS = 3000L
 
 /** How long the top bar shows at the start of the app before it hides, see topBarHidden. */
@@ -1054,10 +964,3 @@ private const val TOP_BAR_PEEK_MS = 1500L
 
 /** A scroll step smaller than this does not switch the top bar, so a jitter does not flicker it. */
 private const val TOP_BAR_SCROLL_THRESHOLD_PX = 4f
-
-/**
- * How far the version label is lifted above the content's top edge while the top bar is shown. The
- * bar has 8 dp of nothing under its search bar and the first chip starts a few dp into the content;
- * this centers the 12 dp label between the two.
- */
-private val VERSION_LABEL_LIFT: Dp = 6.dp
