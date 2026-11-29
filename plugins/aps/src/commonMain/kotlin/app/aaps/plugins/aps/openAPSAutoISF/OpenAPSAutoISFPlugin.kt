@@ -406,6 +406,27 @@ open class OpenAPSAutoISFPlugin(
 
     private val profileRoleLock = AapsLock()
 
+    /** The running profile [markSteroidsOnForCourseProfile] last looked at, so it acts once per new profile (memory only). */
+    private var steroidOnCheckedProfile = ""
+
+    /**
+     * 2026-11-30, per explicit request (same as 3426): a Steroid 110-300 profile that has started running sets Steroids ON (see
+     * [steroidCourseProfile]). Checked once for each new running profile, so a later Steroids Off set by hand stays. Only the state;
+     * iobTH and acce stay as they are. Never turns Steroids Off. Not on a client, which only mirrors the loop phone.
+     */
+    private suspend fun markSteroidsOnForCourseProfile() {
+        if (config.AAPSCLIENT) return
+        val running = profileFunction.getOriginalProfileName().trim()
+        if (running == steroidOnCheckedProfile) return
+        steroidOnCheckedProfile = running
+        if (!steroidCourseProfile(running, steroidLadderNames())) return
+        val store = states()
+        if (!store.hasStateValues("Steroids") || store.inState("Steroids", "SteroidsON")) return
+        setNamedState("Steroids", "SteroidsON")
+        carePortalNote("StOnPS")
+        aapsLogger.debug(LTag.APS, "Steroid profile $running active - Steroids set ON")
+    }
+
     override fun alignEffectiveProfileRoles(profileName: String) {
         val standard = standardLadderNames()
         val low = lowLadderNames()
@@ -700,6 +721,7 @@ open class OpenAPSAutoISFPlugin(
         // skipped and the dosing extras passed to determine_basal are neutral. Kept: remote toggles, relay notes, SetRole,
         // the live MJ note, the APK install, and the alerts (hypo alarms without their state writes, UKF avg low, compression).
         val codedOn = preferences.get(BooleanKey.ApsAutoIsfCodedAutomationsEnabled)
+        if (codedOn && statesOn) markSteroidsOnForCourseProfile()
         if (codedOn && nightFrSkipShouldFire(
                 ready = runMarks.ready(RunMark.NIGHT_FR_SKIP, 60, now),
                 profilePercent = profile_percentage,
@@ -6743,6 +6765,13 @@ open class OpenAPSAutoISFPlugin(
         return saved.takeIf { profileRepository.profile.value?.getSpecificProfile(it) != null }
     }
 
+    /** True while a switch with a length runs, or a switch is still pending (see [steroidDropResumeName]). */
+    private suspend fun timedSwitchRuns(): Boolean {
+        if (profileFunction.isProfileChangePending()) return true
+        val running = (profileFunction.getProfile() as? ProfileSealed.EPS)?.value ?: return false
+        return running.originalDuration != 0L
+    }
+
     private suspend fun steroidDropResumeName(next: String?): String? {
         val saved = preferences.get(StringNonKey.ApsAutoIsfSteroidDropResumeProfile).trim()
         if (saved.isBlank()) return null
@@ -6761,6 +6790,12 @@ open class OpenAPSAutoISFPlugin(
         }
         if (preferences.get(LongNonKey.ApsAutoIsfSet50FromStandardAt) != 0L) {
             aapsLogger.debug(LTag.APS, "Steroid restore | saved=$saved | candidate=$target | deferred, Set50 pending")
+            return null
+        }
+        // 2026-11-30, per explicit request (same as 3426): a timed switch (e.g. high night's 30 min Standard) goes back to the dropped
+        // profile by itself, so the drop waits for it instead of being forgotten. Only a permanent switch to another profile ends it.
+        if (timedSwitchRuns()) {
+            aapsLogger.debug(LTag.APS, "Steroid restore | saved=$saved | candidate=$target | deferred, timed switch runs")
             return null
         }
         aapsLogger.debug(LTag.APS, "Steroid restore | saved=$saved | candidate=$target | discarded, dropped profile no longer selected")
