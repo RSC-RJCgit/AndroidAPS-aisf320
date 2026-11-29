@@ -2483,9 +2483,11 @@ open class OpenAPSAutoISFPlugin(
             sendAutoSms("Usual2forTH [b$usualBlock]: g=${decimals(bg / 18.016, 1)} iobTH=$usualTh", noteTag = true)
             carePortalNote("UsuIP-$usualBlock", smsText = lastSmsText)
             aapsLogger.debug(LTag.APS, "Usual2 block $usualBlock")
-        } else if (preferences.get(StringNonKey.ApsAutoIsfSteroidDropResumeProfile).isNotBlank()) {
+        } else if (preferences.get(StringNonKey.ApsAutoIsfSteroidDropResumeProfile).isNotBlank() || pendingSet50Steroid(now) != null) {
             // 2026-11-29, per explicit request: Usual2 itself never runs on Steroids (Steroids-Off and iobTH gates), so the same
             // conditions without those two gates put the saved Steroid tier back. Nothing else of Usual2 is applied.
+            // 2026-11-30, per explicit request (same as 3426): also the Steroid tier profile a Set50 saved, after a Set50 that
+            // ended overnight (see set50SteroidResume).
             val steroidBlock = usual2Block(
                 ready = runMarks.ready(RunMark.USUAL2, 5, now),
                 profilePercent = profilePercent,
@@ -2503,12 +2505,23 @@ open class OpenAPSAutoISFPlugin(
                 ignoreSteroidGates = true,
             )
             if (steroidBlock != null) {
-                steroidDropResumeName(null)?.let { back ->
+                val dropBack = steroidDropResumeName(null)
+                dropBack?.let { back ->
                     if (writeNamedPercent(now, back, 100, 0, "AutoISF: Usual2 back to Steroid tier", reassertSame = true)) {
                         runMarks.mark(RunMark.USUAL2, now)
                         sendAutoSms("SteroidBack [b$steroidBlock]: g=${decimals(bg / 18.016, 1)} -> $back", noteTag = true)
                         carePortalNote("StBack-$steroidBlock", smsText = lastSmsText)
                         aapsLogger.debug(LTag.APS, "Steroid two-tier drop restored to $back (Usual2 block $steroidBlock)")
+                    }
+                }
+                if (dropBack == null) pendingSet50Steroid(now)?.let { back ->
+                    if (writeNamedPercent(now, back, 100, 0, "AutoISF: Usual2 back to Set50 Steroid tier", reassertSame = true)) {
+                        preferences.put(LongNonKey.ApsAutoIsfSet50FromStandardAt, 0L)
+                        preferences.put(StringNonKey.ApsAutoIsfSet50ResumeProfile, "")
+                        runMarks.mark(RunMark.USUAL2, now)
+                        sendAutoSms("Set50 SteroidBack [b$steroidBlock]: g=${decimals(bg / 18.016, 1)} -> $back", noteTag = true)
+                        carePortalNote("S50Bk-$steroidBlock", smsText = lastSmsText)
+                        aapsLogger.debug(LTag.APS, "Set50 Steroid profile restored to $back (Usual2 block $steroidBlock)")
                     }
                 }
             }
@@ -6718,6 +6731,18 @@ open class OpenAPSAutoISFPlugin(
      * to now (null when none). Put back when that, or the running profile, is still the dropped-to profile. While a Set50 is still
      * pending it waits; otherwise anything else running means someone switched away, and the drop is forgotten.
      */
+    /** The Steroid tier profile saved by a Set50 that still waits to come back (see [set50SteroidResume]), or null. */
+    private suspend fun pendingSet50Steroid(now: Long): String? {
+        val saved = set50SteroidResume(
+            saved = preferences.get(StringNonKey.ApsAutoIsfSet50ResumeProfile),
+            running = profileFunction.getOriginalProfileName(),
+            ladder = steroidLadderNames(),
+            markAt = preferences.get(LongNonKey.ApsAutoIsfSet50FromStandardAt),
+            now = now
+        ) ?: return null
+        return saved.takeIf { profileRepository.profile.value?.getSpecificProfile(it) != null }
+    }
+
     private suspend fun steroidDropResumeName(next: String?): String? {
         val saved = preferences.get(StringNonKey.ApsAutoIsfSteroidDropResumeProfile).trim()
         if (saved.isBlank()) return null
