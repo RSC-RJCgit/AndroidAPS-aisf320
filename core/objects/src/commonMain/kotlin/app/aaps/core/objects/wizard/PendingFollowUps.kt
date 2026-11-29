@@ -64,12 +64,6 @@ object PendingFollowUps {
         }
     }
 
-    /** Super heavy activity cancelled the FPU parts of [token]; kept so the cancel holds after a restart. */
-    fun saveSuperHeavyCancel(preferences: Preferences, token: Long) {
-        SuperHeavyFpuCancel.cancel(token)
-        preferences.put(LongNonKey.WizardSuperHeavyCancelledToken, token)
-    }
-
     /** Hands each check taken by [restoreAtStart] back to a [BolusWizard] of its own (for its bolus time in the notes). */
     fun resumeAll(entries: List<JsonObject>, newWizard: () -> BolusWizard): Int {
         entries.forEach { newWizard().resumePendingPart(it) }

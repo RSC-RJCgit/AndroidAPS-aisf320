@@ -24,13 +24,13 @@ fun delayedDoseWalkingFactor(steps5: Int, steps10Bin: Int, steps15Bin: Int, step
 
 /**
  * Super heavy activity (2026-11-20, per explicit request): the loop's own heavy-activity detection that the levels above first
- * used (S5/S10/S15 > 300, S30 > 1500, S60 > 2500), any one limit. An FPU part due then is cancelled, and so are the meal's
- * FPU parts still waiting ([SuperHeavyFpuCancel]). Carb split parts and Tier 3 keep the x0.25 of heavy activity.
+ * used (S5/S10/S15 > 300, S30 > 1500, S60 > 2500), any one limit. Only the FPU part due then is cancelled.
+ * Carb split parts and Tier 3 keep the x0.25 of heavy activity.
  */
 fun delayedDoseSuperHeavy(steps5: Int, steps10Bin: Int, steps15Bin: Int, steps30: Int, steps60: Int): Boolean =
     steps5 > 300 || steps10Bin > 300 || steps15Bin > 300 || steps30 > 1500 || steps60 > 2500
 
-/** The FPU series (its schedule token) that super heavy activity cancelled: its parts still waiting are cancelled too. */
+/** A meal-wide FPU cancellation saved by an older build. */
 object SuperHeavyFpuCancel {
     @Volatile private var cancelledToken = Long.MIN_VALUE
     fun cancel(token: Long) { cancelledToken = token }

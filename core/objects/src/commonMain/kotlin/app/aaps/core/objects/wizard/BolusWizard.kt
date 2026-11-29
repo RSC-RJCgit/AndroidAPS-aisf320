@@ -660,7 +660,7 @@ class BolusWizard(
                     warsawNote("C", planned, "superseded by a newer entry", source, fpuWhat(label, planned))
                     return
                 }
-                // 2026-11-20, per explicit request: super heavy activity at an earlier part's due time cancelled this meal's FPU parts
+                // Honor a meal cancellation already recorded by an older build.
                 if (SuperHeavyFpuCancel.isCancelled(token)) {
                     val why = "super heavy activity (steps) earlier"
                     aapsLogger.info(LTag.CORE, "Warsaw dose $label: $why, cancelling $planned U")
@@ -678,12 +678,10 @@ class BolusWizard(
                 recordCancelledDose(label, planned, expired, iobBaseline, source, useIobRise = false)
                 return
             }
-            // 2026-11-20, per explicit request: only super heavy activity cancels; it cancels this part and the meal's parts
-            // still waiting. Walking, activity and heavy activity only cut each part as it comes due (tryDeliverWarsawDose).
+            // Cancel the part due now. Later parts keep their own timers and check activity when due.
             if (superHeavyNow()) {
-                PendingFollowUps.saveSuperHeavyCancel(preferences, token)
                 val why = "super heavy activity (steps)"
-                aapsLogger.info(LTag.CORE, "Warsaw dose $label: $why, cancelling $planned U and the FPU parts still waiting")
+                aapsLogger.info(LTag.CORE, "Warsaw dose $label: $why, cancelling only this $planned U part")
                 warsawNote("C", planned, why, source, fpuWhat(label, planned))
                 recordCancelledDose(label, planned, why, iobBaseline, source, useIobRise = false)
                 return
