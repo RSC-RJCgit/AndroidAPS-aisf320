@@ -71,3 +71,22 @@ fun delayedFullRelease(glucoseMgdl: Double?, deltaMgdl: Double?, shortDeltaMgdl:
 fun followUpHighFastRise(glucoseMgdl: Double?, deltaMgdl: Double?, shortDeltaMgdl: Double?): Boolean =
     glucoseMgdl != null && deltaMgdl != null && shortDeltaMgdl != null &&
         glucoseMgdl > 153.1 /* 8.5 mmol */ && deltaMgdl >= 3.6 /* 0.2 mmol */ && shortDeltaMgdl >= 2.7 /* 0.15 mmol */
+
+/**
+ * 2026-11-29, per explicit request: a protein/fat part may also go while BG is over 8.0 mmol, Delta and SDelta are both above
+ * -0.2 mmol per 5 min, and a fresh HP1 is 6.0 mmol or more. 29 Nov Live 22:35-22:45: fpu3 (0.25 U) was cancelled at BG
+ * 9.9-10.1, Delta -0.03 to -0.16 and HP1 6.8, because the other rule needs both deltas above -0.05 mmol.
+ */
+fun fpuHighSlowFallAllows(glucoseMgdl: Double?, deltaMgdl: Double?, shortDeltaMgdl: Double?, hpMilliMmol: Long, measuredAt: Long, now: Long): Boolean {
+    if (glucoseMgdl == null || deltaMgdl == null || shortDeltaMgdl == null) return false
+    if (measuredAt <= 0L || measuredAt > now || now - measuredAt > 300_000L) return false
+    return glucoseMgdl > 144.1 /* 8.0 mmol */ && deltaMgdl > -3.6 /* -0.2 mmol */ && shortDeltaMgdl > -3.6 /* -0.2 mmol */ &&
+        hpMilliMmol >= 6_000L
+}
+
+/**
+ * 2026-11-29, per explicit request: a protein/fat part keeps the insulinReq cap while Delta or SDelta is below zero, also when
+ * [insReqCapWaived] would skip it. A part given while BG falls then never goes over what the loop asks for.
+ */
+fun fpuCapWaiverAllowed(deltaMgdl: Double?, shortDeltaMgdl: Double?): Boolean =
+    deltaMgdl != null && shortDeltaMgdl != null && deltaMgdl >= 0.0 && shortDeltaMgdl >= 0.0

@@ -767,7 +767,13 @@ class BolusWizard(
         val percent = profileSwitchPercent(profile)
         if (!warsawPercentOk(percent, allowProfile50)) return if (allowProfile50) "profile at $percent%" else "profile under 100%"
         val status = glucoseStatusProvider.glucoseStatusData
-        if (!warsawDoseBgAllows(status?.glucose, status?.delta, status?.shortAvgDelta)) return "glucose check failed"
+        if (!warsawDoseBgAllows(status?.glucose, status?.delta, status?.shortAvgDelta)) {
+            // 2026-11-29, per explicit request (same as 3426): or BG over 8.0 mmol, both deltas above -0.2 mmol and a fresh HP1
+            // of 6.0 or more (see fpuHighSlowFallAllows)
+            val (hpAt, hp) = followUpHp() ?: return "glucose check failed"
+            if (!fpuHighSlowFallAllows(status?.glucose, status?.delta, status?.shortAvgDelta, hp, hpAt, dateUtil.now())) return "glucose check failed"
+            aapsLogger.info(LTag.CORE, "Warsaw dose: BG high and only slowly falling, HP1 ${hp / 1000.0}, check passed")
+        }
         val liveIob = iobCobCalculator.calculateFromTreatmentsAndTemps(dateUtil.now(), profile).iob
         // 2026-11-20, per explicit request: wait while IOB rose more than FPU_IOB_RISE_HOLD_U in the last 15 minutes
         val iob15MinAgo = iobCobCalculator.calculateFromTreatmentsAndTemps(dateUtil.now() - 15 * 60_000L, profile).iob
@@ -789,7 +795,9 @@ class BolusWizard(
         val walkingPlanned = if (walkFactor < 1.0) Round.roundTo(sizedPlanned * walkFactor, step) else sizedPlanned
         // 2026-11-20, per explicit request: the full insulinReq cap, not half the gap; the rest is checked again (onCappedRemainder)
         // 2026-11-26, per explicit request (same as 3426): no insulinReq cap at BG 7.5 or more with HP1 6.0 or more
-        val dose = if (followUpCapWaived()) walkingPlanned else cappedFollowUpDose(walkingPlanned, step, halfReduction = false)
+        // 2026-11-29, per explicit request (same as 3426): the cap stays while Delta or SDelta is below zero (see fpuCapWaiverAllowed)
+        val capWaived = followUpCapWaived() && fpuCapWaiverAllowed(status?.delta, status?.shortAvgDelta)
+        val dose = if (capWaived) walkingPlanned else cappedFollowUpDose(walkingPlanned, step, halfReduction = false)
         if (dose == null || dose <= 0.0) {
             WarsawCarryOver.add(token, carried)   // not used now: stays for this part's next check or the next part
             return if (dose == null) "insulinReq missing or stale" else "insulinReq cap is below one pump step"
@@ -840,16 +848,20 @@ class BolusWizard(
      * the insulinReq cap. For Trio its lowest prediction over the next hour stands in for HP1, as for the HP1 hold.
      */
     private fun followUpCapWaived(): Boolean {
-        val now = dateUtil.now()
-        val glucose = glucoseStatusProvider.glucoseStatusData?.glucose
-        trioLater?.let { trio ->
-            val (at, value) = trio.lowestPrediction() ?: return false
-            return insReqCapWaived(glucose, value, at, now)
-        }
+        val (at, hp) = followUpHp() ?: return false
+        return insReqCapWaived(glucoseStatusProvider.glucoseStatusData?.glucose, hp, at, dateUtil.now())
+    }
+
+    /**
+     * The HP1 the follow-up checks use, as (measured at, milli-mmol): the last loop cycle's HP1, or for Trio its lowest
+     * prediction over the next hour. Null when there is none, or the HP1 changed while it was read.
+     */
+    private fun followUpHp(): Pair<Long, Long>? {
+        trioLater?.let { trio -> return trio.lowestPrediction() }
         val at = preferences.get(LongNonKey.ApsAutoIsfLastCycleHp1At)
         val hp = preferences.get(LongNonKey.ApsAutoIsfLastCycleHp1MilliMmol)
-        if (at != preferences.get(LongNonKey.ApsAutoIsfLastCycleHp1At)) return false
-        return insReqCapWaived(glucose, hp, at, now)
+        if (at != preferences.get(LongNonKey.ApsAutoIsfLastCycleHp1At)) return null
+        return at to hp
     }
 
     private fun cappedFollowUpDose(candidate: Double, step: Double, halfReduction: Boolean = true): Double? {
