@@ -1319,7 +1319,24 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     // and the MorningRoleSwap block so "which rung am I on" stays consistent.
     private val profileRoleLock = Any()
 
+    // 2026-11-30, per explicit request: a Steroid 110-300 profile that becomes active sets Steroids ON (see steroidCourseProfile).
+    // Only the state; iobTH and acce stay as they are. Never turns Steroids Off. Not on a client, which only mirrors the loop phone.
+    private fun markSteroidsOnForCourseProfile(profileName: String) {
+        if (config.AAPSCLIENT) return
+        if (!steroidCourseProfile(profileName, steroidLadderNames())) return
+        try {
+            if (checkAutomationState("Steroids", "SteroidsON")) return
+            setAutomationState("Steroids", "SteroidsON")
+        } catch (e: IllegalStateException) {
+            aapsLogger.error(LTag.APS, "markSteroidsOnForCourseProfile cannot write SteroidsON", e)
+            return
+        }
+        addCarePortalNote("StOnPS")
+        aapsLogger.debug(LTag.APS, "Steroid profile $profileName active - Steroids set ON")
+    }
+
     override fun alignEffectiveProfileRoles(profileName: String): Unit = synchronized(profileRoleLock) {
+        markSteroidsOnForCourseProfile(profileName)
         val standard = standardRoleLadder.map { preferences.get(it).trim() }
         val low = lowRoleLadder.map { preferences.get(it).trim() }
         val role = configuredProfileRole(profileName, standard, low) ?: return
@@ -1656,6 +1673,12 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             aapsLogger.debug(LTag.APS, "Steroid restore | saved=$saved | candidate=$next | deferred, Set50 pending")
             return null
         }
+        // 2026-11-30, per explicit request: a timed switch (e.g. HighNight00AM's 30 min Standard) goes back to the dropped profile by
+        // itself, so the drop waits for it instead of being forgotten. Only a permanent switch to another profile ends the drop.
+        if (timedSwitchRuns()) {
+            aapsLogger.debug(LTag.APS, "Steroid restore | saved=$saved | candidate=$next | deferred, timed switch runs")
+            return null
+        }
         aapsLogger.debug(LTag.APS, "Steroid restore | saved=$saved | candidate=$next | discarded, dropped profile no longer selected")
         clear()
         return null
@@ -1914,6 +1937,13 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         val index = ladderIndexOf(running, standardRoleLadder).takeIf { it >= 0 } ?: ladderIndexOf(running, lowRoleLadder)
         val rung = if (index >= 0) preferences.get(lowRoleLadder[index]).trim() else ""
         return rung.ifBlank { preferences.get(StringKey.ApsAutoIsfLowProfileName) }
+    }
+
+    // True while a switch with a length runs, or a switch is still pending (see steroidDropResumeName).
+    private fun timedSwitchRuns(): Boolean {
+        if (profileFunction.isProfileChangePending()) return true
+        val running = (profileFunction.getProfile() as? ProfileSealed.EPS)?.value ?: return false
+        return running.originalDuration != 0L
     }
 
     // True when the running profile is not a plain permanent 100% switch, or a switch is still pending (see applyCurrentProfileAt100).

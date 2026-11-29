@@ -33,3 +33,13 @@ internal fun set50SteroidResume(saved: String, running: String, ladder: List<Str
     val dropped = steroidTwoTiersDown(name, ladder) ?: return null
     return name.takeIf { running.trim() == dropped }
 }
+
+/**
+ * 2026-11-30, per explicit request: [name] is a Steroid tier B-G profile (Steroid 110-300) on the [ladder]. A switch to one of these
+ * sets Steroids ON (30 Nov Live 21:31: Steroid190 chosen by hand left Steroids Off, so the night ran as if there were no steroid
+ * course). Steroid100 (A) is not one: it is also the profile the steroid Off button goes to.
+ */
+internal fun steroidCourseProfile(name: String, ladder: List<String>): Boolean {
+    val trimmed = name.trim()
+    return trimmed.isNotBlank() && ladder.drop(1).any { it.trim() == trimmed }
+}
