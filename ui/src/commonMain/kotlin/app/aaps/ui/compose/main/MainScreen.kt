@@ -780,7 +780,7 @@ fun MainScreen(
                         val edgeSnapPx = with(density) { QUICK_LAUNCH_EDGE_SNAP.toPx() }
                         val safeInsets = WindowInsets.safeDrawing
                         val minY = (safeInsets.getTop(density) - quickLaunchAreaOrigin.y).coerceAtLeast(0f)
-                        val bottomInset = safeInsets.getBottom(density)
+                        val bottomInset = safeInsets.getBottom(density).toFloat()
                         fun clampPosition(position: Offset, gripOnly: Boolean = false): Offset {
                             val width = if (gripOnly && !quickLaunchVertical) gripWidthPx else quickLaunchBarSize.width.toFloat()
                             val maxX = (quickLaunchAreaSize.width - width).coerceAtLeast(0f)
