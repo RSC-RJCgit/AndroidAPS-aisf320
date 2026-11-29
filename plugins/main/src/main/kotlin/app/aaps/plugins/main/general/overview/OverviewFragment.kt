@@ -1379,7 +1379,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     preferences.get(BooleanKey.AutomationStatesEnabled) &&
                     !config.AAPSCLIENT &&
                     (profile as? ProfileSealed.EPS)?.value?.originalPercentage == 100 &&
-                    profileName == preferences.get(StringKey.ApsAutoIsfApsAutoIsfSteroid250ProfileName) &&
+                    profileName == preferences.get(StringKey.ApsAutoIsfSteroid250ProfileName) &&
                     try {
                         activePlugin.activeAPS.algorithm.name == "AUTO_ISF" &&
                             automationStateService.getState("Steroids") == "SteroidsON" &&

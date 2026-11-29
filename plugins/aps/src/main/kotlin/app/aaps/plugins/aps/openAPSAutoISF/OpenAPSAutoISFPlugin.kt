@@ -830,7 +830,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                         (automationStateService.inState("Steroids", "SteroidsON") &&
                             automationStateService.inState("MJ", "NOMJremains") &&
                             (profileFunction.getProfile() as? ProfileSealed.EPS)?.value?.originalPercentage == 100 &&
-                            (!steroidKotlinButtonsEnabled || profileFunction.getProfileName() == preferences.get(StringKey.ApsAutoIsfApsAutoIsfSteroid250ProfileName)))
+                            (!steroidKotlinButtonsEnabled || profileFunction.getProfileName() == preferences.get(StringKey.ApsAutoIsfSteroid250ProfileName)))
 
                 EventSteroidUserAction.Action.TURN_OFF ->
                     directMenu ||
