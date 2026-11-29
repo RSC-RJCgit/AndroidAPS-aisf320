@@ -1390,15 +1390,25 @@ class BolusWizard(
                 holdThisCheck("pump will not take a bolus")
                 return
             }
-            val hpAt = preferences.get(LongNonKey.ApsAutoIsfLastCycleHp1At)
-            val hpValue = preferences.get(LongNonKey.ApsAutoIsfLastCycleHp1MilliMmol)
-            // For Trio: the lowest of Trio's own predictions over the next hour stands in for HP1
-            val hpCheck = trioLater?.let { trio -> trio.lowestPrediction()?.let { (at, value) -> splitHpCheck(value, at, now) } ?: SplitHpCheck.Wait }
-                ?: if (hpAt == preferences.get(LongNonKey.ApsAutoIsfLastCycleHp1At)) splitHpCheck(hpValue, hpAt, now) else SplitHpCheck.Wait
+            val hpCheck = trioLater?.let { trio ->
+                trio.lowestPrediction()?.let { (at, value) -> splitHpCheck(value, at, now) } ?: SplitHpCheck.Wait
+            } ?: run {
+                val hpAt = preferences.get(LongNonKey.ApsAutoIsfLastCycleHp1At)
+                val hpValue = preferences.get(LongNonKey.ApsAutoIsfLastCycleHp1MilliMmol)
+                val cached = if (hpAt == preferences.get(LongNonKey.ApsAutoIsfLastCycleHp1At)) {
+                    splitHpCheck(hpValue, hpAt, now)
+                } else SplitHpCheck.Wait
+                if (cached != SplitHpCheck.Wait) cached
+                else localSplitHpCheck(glucoseStatusProvider, iobCobCalculator, profile, now)
+            }
             when (hpCheck) {
                 SplitHpCheck.Hold -> {
-                    holdThisCheck("HP1 below 4.0 mmol/L")
-                    return
+                    val status = glucoseStatusProvider.glucoseStatusData
+                    if (!splitHpRisingFloor(status?.glucose, status?.delta, status?.shortAvgDelta)) {
+                        holdThisCheck("HP1 below 4.0 mmol/L")
+                        return
+                    }
+                    aapsLogger.info(LTag.CORE, "Carb split: HP1 below 4.0, but BG is at least 7.0 and rising")
                 }
                 SplitHpCheck.Wait -> {
                     aapsLogger.info(LTag.CORE, "Split leftover waiting: HP1 missing or stale, ${remaining} U left")
