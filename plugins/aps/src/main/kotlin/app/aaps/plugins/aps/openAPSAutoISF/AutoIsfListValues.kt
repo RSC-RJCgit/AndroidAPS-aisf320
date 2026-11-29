@@ -65,6 +65,7 @@ internal fun autoIsfListValues(preferences: Preferences, runningProfile: String)
     profile(5.17, StringKey.ApsAutoIsfSteroid150ProfileName)
     profile(5.172, StringKey.ApsAutoIsfSteroid190ProfileName)
     profile(5.174, StringKey.ApsAutoIsfSteroid250ProfileName)
+    profile(5.268, StringKey.ApsAutoIsfSteroid300ProfileName)
     profile(5.176, StringKey.ApsAutoIsfSteroid100ProfileName)
     number(5.182, DoubleKey.ApsAutoIsfUamBoostScale)
     val cap = DoubleKey.ApsAutoIsfUamBoostMaxBolus
@@ -112,7 +113,8 @@ internal fun autoIsfListValues(preferences: Preferences, runningProfile: String)
         StringKey.ApsAutoIsfSteroid130ProfileName,
         StringKey.ApsAutoIsfSteroid150ProfileName,
         StringKey.ApsAutoIsfSteroid190ProfileName,
-        StringKey.ApsAutoIsfSteroid250ProfileName
+        StringKey.ApsAutoIsfSteroid250ProfileName,
+        StringKey.ApsAutoIsfSteroid300ProfileName,
     ).forEach { key -> put("role:${key.key}", preferences.get(key)) }
     put("runningProfile", runningProfile)
 

@@ -186,4 +186,5 @@ enum class StringKey(
     // both of those are real, separate, device-side steps still needed (see chat).
     ApsAutoIsfSteroid190ProfileName("autoisf_steroid_190_profile_name", "Steroid190"),
     ApsAutoIsfSteroid250ProfileName("autoisf_steroid_250_profile_name", "Steroid250"),
+    ApsAutoIsfSteroid300ProfileName("autoisf_steroid_300_profile_name", "Steroid300"),
 }

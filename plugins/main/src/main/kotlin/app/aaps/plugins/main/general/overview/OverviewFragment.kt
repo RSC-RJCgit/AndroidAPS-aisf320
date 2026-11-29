@@ -1374,6 +1374,47 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     }
                 }
             }
+            val steroid300ButtonAllowed =
+                preferences.get(BooleanKey.ApsAutoIsfSteroidKotlinButtonEnabled) &&
+                    preferences.get(BooleanKey.AutomationStatesEnabled) &&
+                    !config.AAPSCLIENT &&
+                    (profile as? ProfileSealed.EPS)?.value?.originalPercentage == 100 &&
+                    profileName == preferences.get(StringKey.ApsAutoIsfApsAutoIsfSteroid250ProfileName) &&
+                    try {
+                        activePlugin.activeAPS.algorithm.name == "AUTO_ISF" &&
+                            automationStateService.getState("Steroids") == "SteroidsON" &&
+                            automationStateService.getState("MJ") == "NOMJremains"
+                    } catch (_: Exception) {
+                        false
+                    }
+            if (steroid300ButtonAllowed) {
+                val title = "Steroid250 is active. Increase to Steroid300?"
+                context?.let { buttonContext ->
+                    SingleClickButton(buttonContext, null, app.aaps.core.ui.R.attr.customBtnStyle).also { button ->
+                        button.setTextColor(rh.gac(buttonContext, app.aaps.core.ui.R.attr.userOptionColor))
+                        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+                        button.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.5f).also { params ->
+                            params.setMargins(rh.dpToPx(1), 0, rh.dpToPx(1), 0)
+                        }
+                        button.setPadding(rh.dpToPx(1), button.paddingTop, rh.dpToPx(1), button.paddingBottom)
+                        button.text = title
+                        button.setOnClickListener {
+                            OKDialog.showConfirmation(
+                                buttonContext,
+                                rh.gs(R.string.run_question, title),
+                                Runnable {
+                                    rxBus.send(
+                                        EventSteroidUserAction(
+                                            action = EventSteroidUserAction.Action.INCREASE_300
+                                        )
+                                    )
+                                }
+                            )
+                        }
+                        binding.buttonsLayout.userButtonsLayout.addView(button)
+                    }
+                }
+            }
             val steroidOffButtonAllowed =
                 preferences.get(BooleanKey.ApsAutoIsfSteroidKotlinButtonEnabled) &&
                     preferences.get(BooleanKey.AutomationStatesEnabled) &&
@@ -1708,6 +1749,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         STEROID_INCREASE_150("Steroid increase 130 to 150", 5.170),
         STEROID_INCREASE_190("Steroid increase 150 to 190", 5.172),
         STEROID_INCREASE_250("Steroid increase 190 to 250", 5.174),
+        STEROID_INCREASE_300("Steroid increase 250 to 300", 5.268),
         STEROID_TURN_OFF("Steroids OFF", 5.176),
         // Added 2026-08-23: on/off for Tier 3 "UAM Boost" (ApsAutoIsfUamBoostEnabled) -- same toggle the
         // Settings-screen AdaptiveSwitchPreference already exposes, just reachable from List 2 too
@@ -1920,6 +1962,14 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         )
                     )
 
+                BasalDirectAction.STEROID_INCREASE_300 ->
+                    rxBus.send(
+                        EventSteroidUserAction(
+                            action = EventSteroidUserAction.Action.INCREASE_300,
+                            directMenu = true
+                        )
+                    )
+
                 BasalDirectAction.STEROID_TURN_OFF ->
                     rxBus.send(
                         EventSteroidUserAction(
@@ -2015,7 +2065,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             // profileFunction.getProfileName() is unaffected by the above -- it reflects real NS-synced
             // ProfileSwitch treatments (normal sync), not a bespoke preference, so it's already correct on Client.
             BasalDirectAction.STEROID_START, BasalDirectAction.STEROID_INCREASE_130, BasalDirectAction.STEROID_INCREASE_150,
-            BasalDirectAction.STEROID_INCREASE_190, BasalDirectAction.STEROID_INCREASE_250, BasalDirectAction.STEROID_TURN_OFF -> {
+            BasalDirectAction.STEROID_INCREASE_190, BasalDirectAction.STEROID_INCREASE_250, BasalDirectAction.STEROID_INCREASE_300, BasalDirectAction.STEROID_TURN_OFF -> {
                 val current = "Current profile: ${profileFunction.getProfileName()}"
                 val target = if (config.AAPSCLIENT) loopListValue(action.clientRelayMmol.toString()) else null
                 if (target == null) current else "$current\n" + rh.gs(R.string.direct_list_loop_target_profile, target)
@@ -2514,6 +2564,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             "St150" to StringKey.ApsAutoIsfSteroid150ProfileName,
             "St190" to StringKey.ApsAutoIsfSteroid190ProfileName,
             "St250" to StringKey.ApsAutoIsfSteroid250ProfileName,
+            "St300" to StringKey.ApsAutoIsfSteroid300ProfileName,
         ).firstOrNull { matches(it.second) }?.let { return it.first }
         if (matches(StringKey.ApsAutoIsfStandardProfileName)) return "S"
         if (matches(StringKey.ApsAutoIsfLowProfileName)) return "L"
@@ -3432,7 +3483,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         StringKey.ApsAutoIsfSteroid130ProfileName,
         StringKey.ApsAutoIsfSteroid150ProfileName,
         StringKey.ApsAutoIsfSteroid190ProfileName,
-        StringKey.ApsAutoIsfSteroid250ProfileName
+        StringKey.ApsAutoIsfSteroid250ProfileName,
+        StringKey.ApsAutoIsfSteroid300ProfileName,
     )
 
     // 2026-09-14: mirrors ProfileSwitchDialog.kt's steroidRoleKeyForProfileName() hasMarker gate --
@@ -3498,7 +3550,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             ProfileRoleSpec("SteroidTierC (ON, 130):", StringKey.ApsAutoIsfSteroid130ProfileName),
             ProfileRoleSpec("SteroidTierD (ON, 150):", StringKey.ApsAutoIsfSteroid150ProfileName),
             ProfileRoleSpec("SteroidTierE (ON, 190):", StringKey.ApsAutoIsfSteroid190ProfileName),
-            ProfileRoleSpec("SteroidTierF (ON, 250):", StringKey.ApsAutoIsfSteroid250ProfileName)
+            ProfileRoleSpec("SteroidTierF (ON, 250):", StringKey.ApsAutoIsfSteroid250ProfileName),
+            ProfileRoleSpec("SteroidTierG (ON, 300):", StringKey.ApsAutoIsfSteroid300ProfileName)
         )
         val relayOnly = config.AAPSCLIENT
         val liveRoles = if (relayOnly) mirroredAutoIsfSettings() else emptyMap()

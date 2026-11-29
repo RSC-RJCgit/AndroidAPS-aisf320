@@ -208,6 +208,7 @@ class ProfileSwitchDialog : DialogFragmentWithDate() {
         fun hasStandaloneNumber(n: Int) = Regex("(?<!\\d)${n}(?!\\d)").containsMatchIn(name)
         return when {
             hasStandaloneNumber(250) -> StringKey.ApsAutoIsfSteroid250ProfileName
+            hasStandaloneNumber(300) -> StringKey.ApsAutoIsfSteroid300ProfileName
             hasStandaloneNumber(190) -> StringKey.ApsAutoIsfSteroid190ProfileName
             hasStandaloneNumber(150) -> StringKey.ApsAutoIsfSteroid150ProfileName
             hasStandaloneNumber(130) -> StringKey.ApsAutoIsfSteroid130ProfileName
@@ -258,7 +259,8 @@ class ProfileSwitchDialog : DialogFragmentWithDate() {
         RoleOption("SteroidTierC (Note)", StringKey.ApsAutoIsfSteroid130ProfileName),
         RoleOption("SteroidTierD (Note)", StringKey.ApsAutoIsfSteroid150ProfileName),
         RoleOption("SteroidTierE (Note)", StringKey.ApsAutoIsfSteroid190ProfileName),
-        RoleOption("SteroidTierF (Note)", StringKey.ApsAutoIsfSteroid250ProfileName)
+        RoleOption("SteroidTierF (Note)", StringKey.ApsAutoIsfSteroid250ProfileName),
+        RoleOption("SteroidTierG (Note)", StringKey.ApsAutoIsfSteroid300ProfileName)
     )
 
     private val standardTierKeys = setOf(
@@ -277,7 +279,8 @@ class ProfileSwitchDialog : DialogFragmentWithDate() {
         StringKey.ApsAutoIsfSteroid130ProfileName,
         StringKey.ApsAutoIsfSteroid150ProfileName,
         StringKey.ApsAutoIsfSteroid190ProfileName,
-        StringKey.ApsAutoIsfSteroid250ProfileName
+        StringKey.ApsAutoIsfSteroid250ProfileName,
+        StringKey.ApsAutoIsfSteroid300ProfileName,
     )
 
     // Same A/B/C order as standardTierKeys/lowTierKeys above, kept as ordered lists (rather than
@@ -360,7 +363,7 @@ class ProfileSwitchDialog : DialogFragmentWithDate() {
             appendLine("LowCurrent ${roleDisplay(StringKey.ApsAutoIsfLowProfileName)}")
             appendLine("Standard A/B/C ${roleDisplay(StringKey.ApsAutoIsfStandard100ProfileName)} / ${roleDisplay(StringKey.ApsAutoIsfStandard105ProfileName)} / ${roleDisplay(StringKey.ApsAutoIsfStandard110ProfileName)}")
             appendLine("Low A/B/C ${roleDisplay(StringKey.ApsAutoIsfLow70ProfileName)} / ${roleDisplay(StringKey.ApsAutoIsfLow80ProfileName)} / ${roleDisplay(StringKey.ApsAutoIsfLow90ProfileName)}")
-            append("Steroid A–F ${roleDisplay(StringKey.ApsAutoIsfSteroid100ProfileName)} / ${roleDisplay(StringKey.ApsAutoIsfSteroid110ProfileName)} / ${roleDisplay(StringKey.ApsAutoIsfSteroid130ProfileName)} / ${roleDisplay(StringKey.ApsAutoIsfSteroid150ProfileName)} / ${roleDisplay(StringKey.ApsAutoIsfSteroid190ProfileName)} / ${roleDisplay(StringKey.ApsAutoIsfSteroid250ProfileName)}")
+            append("Steroid A–G ${roleDisplay(StringKey.ApsAutoIsfSteroid100ProfileName)} / ${roleDisplay(StringKey.ApsAutoIsfSteroid110ProfileName)} / ${roleDisplay(StringKey.ApsAutoIsfSteroid130ProfileName)} / ${roleDisplay(StringKey.ApsAutoIsfSteroid150ProfileName)} / ${roleDisplay(StringKey.ApsAutoIsfSteroid190ProfileName)} / ${roleDisplay(StringKey.ApsAutoIsfSteroid250ProfileName)} / ${roleDisplay(StringKey.ApsAutoIsfSteroid300ProfileName)}")
         }
     }
 

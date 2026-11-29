@@ -825,6 +825,13 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                             (profileFunction.getProfile() as? ProfileSealed.EPS)?.value?.originalPercentage == 100 &&
                             (!steroidKotlinButtonsEnabled || profileFunction.getProfileName() == preferences.get(StringKey.ApsAutoIsfSteroid190ProfileName)))
 
+                EventSteroidUserAction.Action.INCREASE_300 ->
+                    directMenu ||
+                        (automationStateService.inState("Steroids", "SteroidsON") &&
+                            automationStateService.inState("MJ", "NOMJremains") &&
+                            (profileFunction.getProfile() as? ProfileSealed.EPS)?.value?.originalPercentage == 100 &&
+                            (!steroidKotlinButtonsEnabled || profileFunction.getProfileName() == preferences.get(StringKey.ApsAutoIsfApsAutoIsfSteroid250ProfileName)))
+
                 EventSteroidUserAction.Action.TURN_OFF ->
                     directMenu ||
                         (automationStateService.inState("Steroids", "SteroidsON") &&
@@ -881,6 +888,14 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 preferences.put(IntKey.ApsAutoIsfIobThPercent, 88)   // retuned 2026-08-27, was 76
                 setBgAccelIsfWeight(0.70)
                 addCarePortalNote("Steroids250", smsText = lastSmsText)
+            }
+
+            EventSteroidUserAction.Action.INCREASE_300 -> {
+                val target = preferences.get(StringKey.ApsAutoIsfSteroid300ProfileName).trim()
+                if (!switchProfileIfNeeded(target, automation = "Steroid300 QuickLaunch")) return
+                setAutomationState("Steroids", "SteroidsON")
+                sendSms("Steroid tier G: $target", noteTag = true)
+                addCarePortalNote("Steroids300", smsText = lastSmsText)
             }
 
             EventSteroidUserAction.Action.TURN_OFF -> {
@@ -1230,7 +1245,8 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         StringKey.ApsAutoIsfSteroid130ProfileName,
         StringKey.ApsAutoIsfSteroid150ProfileName,
         StringKey.ApsAutoIsfSteroid190ProfileName,
-        StringKey.ApsAutoIsfSteroid250ProfileName
+        StringKey.ApsAutoIsfSteroid250ProfileName,
+        StringKey.ApsAutoIsfSteroid300ProfileName,
     )
 
     private val steroidsOffRoleKeys = setOf(
@@ -1587,14 +1603,15 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         if (steroidTierProfileRunning()) profileFunction.getOriginalProfileName().trim().let { steroidTwoTiersDown(it, steroidLadderNames()) ?: it }
         else lowNameForRunningTier()
 
-    /** The Steroid tier profiles A-F in order: Steroid 100, 110, 130, 150, 190, 250 (2026-11-29). */
+    /** The Steroid tier profiles A-G in order: Steroid 100, 110, 130, 150, 190, 250, 300 (2026-11-29). */
     private fun steroidLadderNames(): List<String> = listOf(
         StringKey.ApsAutoIsfSteroid100ProfileName, StringKey.ApsAutoIsfSteroid110ProfileName, StringKey.ApsAutoIsfSteroid130ProfileName,
-        StringKey.ApsAutoIsfSteroid150ProfileName, StringKey.ApsAutoIsfSteroid190ProfileName, StringKey.ApsAutoIsfSteroid250ProfileName
+        StringKey.ApsAutoIsfSteroid150ProfileName, StringKey.ApsAutoIsfSteroid190ProfileName, StringKey.ApsAutoIsfSteroid250ProfileName,
+        StringKey.ApsAutoIsfSteroid300ProfileName
     ).map { preferences.get(it).trim() }
 
     /**
-     * Steroid two-tier drop (2026-11-29, per explicit request): when a Tier A reset fires while a Steroid 110-250 profile runs, switch
+     * Steroid two-tier drop (2026-11-29, per explicit request): when a Tier A reset fires while a Steroid 110-300 profile runs, switch
      * to the Steroid profile two tiers lower at 100% (e.g. Steroid190 -> Steroid130) and save the one that ran, for the Usual2forTH
      * conditions to put back. Once per pending drop, and not within 3 h of the previous drop. True when the switch was requested.
      */
@@ -1855,6 +1872,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             preferences.get(StringKey.ApsAutoIsfSteroid150ProfileName) -> "150"
             preferences.get(StringKey.ApsAutoIsfSteroid190ProfileName) -> "190"
             preferences.get(StringKey.ApsAutoIsfSteroid250ProfileName) -> "250"
+            preferences.get(StringKey.ApsAutoIsfSteroid300ProfileName) -> "300"
             else                                                       -> "100"
         }
         return ProfileRoleClassification(strength, steroidTier)
@@ -4893,6 +4911,15 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             markRun("SteroidIncrease250ActionTT")
         }
 
+        if (readyToRun("SteroidIncrease300ActionTT", 2) && activeTtNear(5.268, 0.0001)) {
+            cancelCurrentTempTarget()
+            handleDirectSteroidUserAction(
+                action = EventSteroidUserAction.Action.INCREASE_300,
+                directMenu = true
+            )
+            markRun("SteroidIncrease300ActionTT")
+        }
+
         if (readyToRun("SteroidTurnOffActionTT", 2) && activeTtNear(5.176, 0.0001)) {
             cancelCurrentTempTarget()
             handleDirectSteroidUserAction(
@@ -6297,6 +6324,13 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                     "Steroids190" -> {
                         switchProfileIfNeeded(preferences.get(StringKey.ApsAutoIsfSteroid190ProfileName))
                         sendSms("Steroid event relay: profile -> 190")
+                    }
+
+                    "Steroids300" -> {
+                        if (switchProfileIfNeeded(preferences.get(StringKey.ApsAutoIsfSteroid300ProfileName), automation = "Steroid300 relay")) {
+                            setAutomationState("Steroids", "SteroidsON")
+                            sendSms("Steroid event relay: profile -> 300")
+                        }
                     }
 
                     "Steroids250" -> {

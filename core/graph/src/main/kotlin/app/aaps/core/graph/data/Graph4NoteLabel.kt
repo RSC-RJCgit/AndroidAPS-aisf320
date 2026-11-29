@@ -32,6 +32,7 @@ object Graph4NoteLabel {
         "Steroids150" to "St150",
         "Steroids190" to "St190",
         "Steroids250" to "St250",
+        "Steroids300" to "St300",
         "OldSensorOff" to "OSOff",
         "OldSensorNewDay1" to "OSNd1",
         "OldSensorNewDay2" to "OSNd2",

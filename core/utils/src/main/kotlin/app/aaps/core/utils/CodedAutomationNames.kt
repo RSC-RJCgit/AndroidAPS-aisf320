@@ -82,7 +82,7 @@ object CodedAutomationNames {
         "SensorAgeToggleTT", "SensorS1hr", "SensorS2hr", "ShizukuApkInstallTT", "Shower12", "SkittlesHypoRisk",
         "SmbDeliveryDownTT", "SmbDeliveryUpTT", "SmbOffsetDownTT", "SmbOffsetUpTT", "StageAaps333NewestTT",
         "StepsSteroidsOff", "SteroidIncrease130ActionTT", "SteroidIncrease150ActionTT", "SteroidIncrease190ActionTT",
-        "SteroidIncrease250ActionTT", "SteroidKotlinButtonToggleTT", "SteroidStartActionTT",
+        "SteroidIncrease250ActionTT", "SteroidIncrease300ActionTT", "SteroidKotlinButtonToggleTT", "SteroidStartActionTT",
         "SteroidTurnOffActionTT", "StuckHighRescue", "StuckRisingSlowly", "Sub75HeavyDelivery", "T80Off3ok", "TT57Reversal", "Test3",
         "Tier3BoostToggleTT", "T3UnrestrictedToggleTT", "InsulinTotalsToggleTT", "TodOffset0002DownTT", "TodOffset0002UpTT", "TodOffset0204DownTT", "TodOffset0204UpTT",
         "TodOffset0406DownTT", "TodOffset0406UpTT", "TodOffset0609DownTT", "TodOffset0609UpTT",
