@@ -990,7 +990,24 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     // wrote a switch, sent the basal program to the pod and set off two autosens recalculations (Live 22 Nov: Profile70 at
     // 01:38:51 and again at 01:39:14). A timed switch, a different %, or a pending change still goes through.
     // [reassertSame] true: always switch (the role changes, whose effective-profile event writes the Low/Standard roles).
-    private fun switchProfileIfNeeded(targetProfileName: String, durationInMinutes: Int = 0, reassertSame: Boolean = false): Boolean {
+    private fun profileSwitchAudit(automation: String, target: String, percentage: Int): String {
+        val running = (profileFunction.getProfile() as? ProfileSealed.EPS)?.value
+        val oldName = profileFunction.getOriginalProfileName().ifBlank { "unknown" }
+        val oldPercent = running?.originalPercentage?.let { "$it%" } ?: "unknown"
+        val before = sharedRoleLadderIndex()
+        val role = configuredProfileRole(
+            target, standardRoleLadder.map { preferences.get(it).trim() }, lowRoleLadder.map { preferences.get(it).trim() }
+        )
+        val expected = role?.index?.takeUnless { isSteroidMarkedProfileName(target) } ?: before
+        return "$automation | profile=$oldName ($oldPercent) -> $target ($percentage%) | shared tier=${'A' + before} -> ${'A' + expected} (requested)"
+    }
+
+    private fun switchProfileIfNeeded(
+        targetProfileName: String,
+        durationInMinutes: Int = 0,
+        reassertSame: Boolean = false,
+        automation: String = "AutoISF profile switch"
+    ): Boolean {
         val profileStore = activePlugin.activeProfileSource.profile ?: return false
         if (profileStore.getSpecificProfile(targetProfileName) == null) return false
         val running = (profileFunction.getProfile() as? ProfileSealed.EPS)?.value
@@ -1010,7 +1027,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             timestamp = dateUtil.now(),
             action = Action.PROFILE_SWITCH,
             source = Sources.Automation,
-            note = "AutoISF code-based profile switch",
+            note = profileSwitchAudit(automation, targetProfileName, 100),
             listValues = listOf(
                 ValueWithUnit.SimpleString(targetProfileName),
                 ValueWithUnit.Percent(100)
@@ -1034,7 +1051,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             timestamp = dateUtil.now(),
             action = Action.PROFILE_SWITCH,
             source = Sources.Automation,
-            note = "AutoISF SetRole: profile held indefinite",
+            note = profileSwitchAudit("SetRole (held indefinite)", targetProfileName, 100),
             listValues = listOf(
                 ValueWithUnit.SimpleString(targetProfileName),
                 ValueWithUnit.Percent(100)
@@ -1299,12 +1316,13 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         val oldStandard = preferences.get(StringKey.ApsAutoIsfStandardProfileName).trim()
         val oldLow = preferences.get(StringKey.ApsAutoIsfLowProfileName).trim()
         if (oldStandard == newStandard && oldLow == newLow) return
-        val previousBand = roleTierBandForIndex(sharedRoleLadderIndex(oldStandard, oldLow))
+        val previousTier = sharedRoleLadderIndex(oldStandard, oldLow)
+        val previousBand = roleTierBandForIndex(previousTier)
         preferences.put(StringKey.ApsAutoIsfStandardProfileName, newStandard)
         preferences.put(StringKey.ApsAutoIsfLowProfileName, newLow)
         applyRoleTierDeliveryNudge(previousBand, roleTierBandForIndex(role.index))
         keepSteroidsOff()
-        aapsLogger.debug(LTag.APS, "Effective profile $profileName aligned Standard=$newStandard Low=$newLow")
+        aapsLogger.debug(LTag.APS, "Effective profile $profileName aligned Standard=$newStandard Low=$newLow | shared tier=${'A' + previousTier} -> ${'A' + sharedRoleLadderIndex()}")
     }
 
     private val standardRoleLadder = listOf(
@@ -1446,16 +1464,26 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         }
         if (switchRunning && target.isNotBlank()) {
             // v3 persistence is asynchronous. The effective-profile event writes roles after activation.
-            val requested = switchProfileIfNeeded(target, reassertSame = true)
+            val requested = switchProfileIfNeeded(target, reassertSame = true, automation = reason)
             if (requested && announce) sendSms("$reason: Low=$newLow Standard=$newStandard")
             return requested
         }
         synchronized(profileRoleLock) {
-            val previousBand = roleTierBandForIndex(sharedRoleLadderIndex())
+            val previousTier = sharedRoleLadderIndex()
+            val previousBand = roleTierBandForIndex(previousTier)
             preferences.put(StringKey.ApsAutoIsfLowProfileName, newLow)
             preferences.put(StringKey.ApsAutoIsfStandardProfileName, newStandard)
             applyRoleTierDeliveryNudge(previousBand, roleTierBandForIndex(newIndex))
             keepSteroidsOff()
+            val currentTier = sharedRoleLadderIndex()
+            if (currentTier != previousTier) {
+                val shortNote = "ToTr${'A' + currentTier}"
+                val fullNote = "$reason | profile=$currentProfileName | shared tier=${'A' + previousTier} -> ${'A' + currentTier}"
+                val now = dateUtil.now()
+                val noteTimestamp = NoteTimestampAllocator.next(now)
+                NoteSmsTexts.save(preferences, noteTimestamp, shortNote, fullNote, now)
+                saveCarePortalNote(shortNote, noteTimestamp)
+            }
         }
         if (announce) sendSms("$reason: Low=$newLow Standard=$newStandard")
         return previousLow != newLow || previousStandard != newStandard || currentProfileName == previousLow || currentProfileName == previousStandard
@@ -1463,7 +1491,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
 
     // Overnight / MJ / hypo Standard↔Low: align both Currents to the letter already in force,
     // then switch to that role. No new StandardCurrentTier key — the letter is sourceRoleRung().
-    // 2026-11-27, per explicit request: the automatic Low/Standard switches leave a running Steroid profile (110-250) alone.
+    // 2026-11-27, per explicit request: the automatic Low/Standard switches leave an active Steroid profile alone.
     // [evenOnSteroid] is for the deliberate ones: StepsSteroidsOff (it ends steroids), the MJ buttons and List 1's Standard/Low codes.
     private fun switchToLowAtSharedTier(durationInMinutes: Int = 0, evenOnSteroid: Boolean = false) {
         if (!evenOnSteroid && steroidTierProfileRunning()) {
@@ -1476,7 +1504,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         if (target.isNotBlank()) switchProfileIfNeeded(target, durationInMinutes)
     }
 
-    private fun switchToStandardAtSharedTier(durationInMinutes: Int = 0, evenOnSteroid: Boolean = false) {
+    private fun switchToStandardAtSharedTier(durationInMinutes: Int = 0, evenOnSteroid: Boolean = false, automation: String = "AutoISF Standard switch") {
         if (!evenOnSteroid && steroidTierProfileRunning()) {
             aapsLogger.debug(LTag.APS, "switchToStandardAtSharedTier: Steroid profile ${profileFunction.getOriginalProfileName()} runs - left as it is")
             return
@@ -1484,22 +1512,19 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         val idx = sourceRoleRung()
         if (idx < 0) return
         val target = preferences.get(standardRoleLadder[idx]).trim()
-        if (target.isNotBlank()) switchProfileIfNeeded(target, durationInMinutes)
+        if (target.isNotBlank()) switchProfileIfNeeded(target, durationInMinutes, automation = automation)
     }
 
     /**
-     * 2026-11-27, per explicit request: the running profile is one of the Steroid 110/130/150/190/250 profiles (Steroid 100 is the
-     * "Steroids OFF" profile) and not also a Standard/Low ladder profile.
+     * Steroid100 is the baseline of an active steroid course and also the QuickLaunch turn-off target.
+     * The explicit Steroids state distinguishes those two uses of that profile.
      */
     private fun steroidTierProfileRunning(): Boolean {
         val running = profileFunction.getOriginalProfileName().trim()
         if (running.isBlank()) return false
-        val steroidNames = listOf(
-            StringKey.ApsAutoIsfSteroid110ProfileName, StringKey.ApsAutoIsfSteroid130ProfileName, StringKey.ApsAutoIsfSteroid150ProfileName,
-            StringKey.ApsAutoIsfSteroid190ProfileName, StringKey.ApsAutoIsfSteroid250ProfileName
-        ).map { preferences.get(it).trim() }.filter { it.isNotBlank() }
-        if (running !in steroidNames) return false
-        return (standardRoleLadder + lowRoleLadder).none { preferences.get(it).trim() == running }
+        val ladder = steroidLadderNames()
+        if (running in ladder.drop(1)) return true
+        return running == ladder.first() && checkAutomationState("Steroids", "SteroidsON")
     }
 
     /**
@@ -1580,7 +1605,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         if (now - preferences.get(LongKey.ApsAutoIsfSteroidDropAt) < STEROID_DROP_REPEAT_MS) return false
         val running = profileFunction.getOriginalProfileName().trim()
         val lower = steroidTwoTiersDown(running, steroidLadderNames()) ?: return false
-        if (!switchProfileIfNeeded(lower, reassertSame = true)) return false
+        if (!switchProfileIfNeeded(lower, reassertSame = true, automation = "StDrop2 ($reason)")) return false
         preferences.put(StringKey.ApsAutoIsfSteroidDropResumeProfile, running)
         preferences.put(StringKey.ApsAutoIsfSteroidDropProfile, lower)
         preferences.put(LongKey.ApsAutoIsfSteroidDropAt, now)
@@ -1605,9 +1630,16 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         }
         if (next.trim() == dropped) {
             clear()
-            return saved.takeIf { activePlugin.activeProfileSource.profile?.getSpecificProfile(it) != null }
+            val available = activePlugin.activeProfileSource.profile?.getSpecificProfile(saved) != null
+            val decision = if (available) "selected, dropped profile matched" else "blocked, saved profile missing"
+            aapsLogger.debug(LTag.APS, "Steroid restore | saved=$saved | candidate=$next | $decision")
+            return saved.takeIf { available }
         }
-        if (preferences.get(LongKey.ApsAutoIsfSet50FromStandardAt) != 0L) return null
+        if (preferences.get(LongKey.ApsAutoIsfSet50FromStandardAt) != 0L) {
+            aapsLogger.debug(LTag.APS, "Steroid restore | saved=$saved | candidate=$next | deferred, Set50 pending")
+            return null
+        }
+        aapsLogger.debug(LTag.APS, "Steroid restore | saved=$saved | candidate=$next | discarded, dropped profile no longer selected")
         clear()
         return null
     }
@@ -1617,7 +1649,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     // Usual2forTH is applied. Kept out of invoke() (JVM method size).
     private fun restoreSteroidDropAtUsual2(u2block: String, g: Double) {
         val back = steroidDropResumeName(profileFunction.getOriginalProfileName()) ?: return
-        if (!switchProfileIfNeeded(back, reassertSame = true)) return
+        if (!switchProfileIfNeeded(back, reassertSame = true, automation = "SteroidBack (Usual2forTH $u2block)")) return
         sendSms("SteroidBack [b$u2block]: g=${String.format("%.1f", g / 18.016)} -> $back", noteTag = true)
         addCarePortalNote("StBack-$u2block", smsText = lastSmsText)
         aapsLogger.debug(LTag.APS, "Steroid two-tier drop restored to $back (Usual2forTH block $u2block)")
@@ -1841,7 +1873,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     // End a temporary percentage switch at 100%, using a role explicitly identified at onset or by the actual base name.
     // [set50Standard] (2026-11-27): only PP50.Off and Usual2forTH pass true; the hypo-risk callers (Skittles, Extra50 ...) never
     // go back to Standard here and leave the Set50 mark as it is.
-    private fun applyCurrentProfileAt100(set50Standard: Boolean = false, steroidDropRestore: Boolean = false) {
+    private fun applyCurrentProfileAt100(automation: String, set50Standard: Boolean = false, steroidDropRestore: Boolean = false) {
         val profileStore = activePlugin.activeProfileSource.profile ?: return
         val originalName = profileFunction.getOriginalProfileName()
         val savedRole = preferences.get(StringKey.ApsAutoIsfLastReductionRoleKey)
@@ -1874,6 +1906,17 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 ?.let { profileName = it }
         }
         // 2026-11-29, per explicit request: Usual2forTH also puts a pending Steroid two-tier drop back to the saved Steroid tier
+        if (set50At != 0L) {
+            val decision = when {
+                !set50Standard -> "blocked, caller does not restore saved tier"
+                !set50Live -> "blocked, saved timestamp outside restore window"
+                !set50Dropped -> "blocked, current profile does not match reduced role"
+                keepSet50Mark -> "deferred, overnight Low window"
+                profileName == set50Saved -> "selected saved profile"
+                else -> "saved profile unavailable, selected $profileName"
+            }
+            aapsLogger.debug(LTag.APS, "$automation | Set50 restore | saved=$set50Saved | $decision")
+        }
         if (steroidDropRestore) steroidDropResumeName(profileName)?.let { profileName = it }
         if (set50Standard && set50At != 0L && !keepSet50Mark && (!set50Live || !set50Dropped)) {
             preferences.put(LongKey.ApsAutoIsfSet50FromStandardAt, 0L)
@@ -1892,7 +1935,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             profileStore = profileStore, profileName = profileName, durationInMinutes = 0,
             percentage = 100, timeShiftInHours = 0, timestamp = dateUtil.now(),
             action = Action.PROFILE_SWITCH, source = Sources.Automation,
-            note = "AutoISF: reset to 100%",
+            note = profileSwitchAudit(automation, profileName, 100),
             listValues = listOf(ValueWithUnit.SimpleString(profileName), ValueWithUnit.Percent(100))
         )
         if (requested) preferences.put(StringKey.ApsAutoIsfLastReductionRoleKey, "")
@@ -1921,7 +1964,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     // startProfile130For60 — all identical apart from percentage/duration/profileName.
     // Default to the ORIGINAL (base) profile name, not getProfileName() — see applyCurrentProfileAt100:
     // the customized/decorated name (e.g. "... (50%)") can't be resolved by createProfileSwitch.
-    private fun startProfilePercentFor(percentage: Int, durationMinutes: Int, profileName: String = profileFunction.getOriginalProfileName()) {
+    private fun startProfilePercentFor(percentage: Int, durationMinutes: Int, profileName: String = profileFunction.getOriginalProfileName(), automation: String) {
         val profileStore = activePlugin.activeProfileSource.profile ?: return
         // Stash which role (if any) [profileName] currently belongs to, so applyCurrentProfileAt100()
         // can re-resolve that role's CURRENT target when this reduction is later cancelled, rather
@@ -1937,7 +1980,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             timestamp = dateUtil.now(),
             action = Action.PROFILE_SWITCH,
             source = Sources.Automation,
-            note = "AutoISF: $percentage% for $durationMinutes min",
+            note = profileSwitchAudit("$automation (${durationMinutes} min)", profileName, percentage),
             listValues = listOf(ValueWithUnit.Percent(percentage), ValueWithUnit.Minute(durationMinutes))
         )
         if (requested) preferences.put(StringKey.ApsAutoIsfLastReductionRoleKey, roleKeyForProfileName(profileName)?.key ?: "")
@@ -6431,7 +6474,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                                             // keep BolusGiven's strengthened SMB delivery
                 preferences.put(DoubleKey.ApsAutoIsfPpWeight, preferences.get(DoubleKey.ApsAutoIsfPpWeightNormal))   // restore ppWeight baseline
                 markSet50FromStandard()   // 2026-11-27: before the drop, see applyCurrentProfileAt100
-                startProfilePercentFor(50, 360, set50ProfileName())   // the Low rung (a Steroid profile: two Steroid tiers lower), then 50% for 360 min as usual
+                startProfilePercentFor(50, 360, set50ProfileName(), "Set50")   // the Low rung (a Steroid profile: two Steroid tiers lower), then 50% for 360 min as usual
                 setAutomationState("LowBG", "50recent")
                 sendSms("prepare Set50% [b$p50block]: g=${String.format("%.1f", g / 18.016)} d=${String.format("%.2f", d / 18.016)}", noteTag = true)
                 addCarePortalNote("Set50-$p50block", smsText = lastSmsText)
@@ -7080,7 +7123,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
 
             val p50block = when { p50b1->"1"; p50b2->"2"; p50b3->"3"; p50b4->"4"; p50b5->"5"; p50b6->"6"; else->null }
             if (p50block != null) {
-                applyCurrentProfileAt100(set50Standard = true)
+                applyCurrentProfileAt100("PP50.Off", set50Standard = true)
                 setBgAccelIsfWeight(0.50)
                 setAutomationState("LowBG", "NO50rec")
                 sendSms("PP50.Off [b$p50block]: g=${String.format("%.1f", g / 18.016)} d=${String.format("%.2f", d / 18.016)}", noteTag = true)
@@ -7137,7 +7180,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 setBgAccelIsfWeight(0.02)
                 setSmbDeliveryRatio(preferences.get(DoubleKey.ApsAutoIsfSmbDeliveryBaseline))   // restore delivery baseline on hypo-risk protection
                 preferences.put(DoubleKey.ApsAutoIsfPpWeight, preferences.get(DoubleKey.ApsAutoIsfPpWeightNormal))   // restore ppWeight baseline
-                applyCurrentProfileAt100()
+                applyCurrentProfileAt100("Skittles")
                 setAutomationState("LowBG", "50recent")
                 sendSms("Skittles $block: hypo risk — TT 5.7 set", noteTag = true)
                 addCarePortalNote("TT3-$block", smsText = lastSmsText)
@@ -7230,7 +7273,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             if (xBlock != null) {
                 setBgAccelIsfWeight(0.07)
                 preferences.put(IntKey.ApsAutoIsfIobThPercent, 50)
-                applyCurrentProfileAt100()
+                applyCurrentProfileAt100("Extra50")
                 setAutomationState("LowBG", "50recent")
                 sendSms("Extra50% [b$xBlock]: g=${String.format("%.1f", g / 18.016)} d=${String.format("%.2f", d / 18.016)}", noteTag = true)
                 addCarePortalNote("X50-$xBlock", smsText = lastSmsText)
@@ -7761,7 +7804,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 else -> ""
             }
             if (restoredTarget.isNotBlank()) {
-                if (!switchProfileIfNeeded(restoredTarget, reassertSame = true)) return@run
+                if (!switchProfileIfNeeded(restoredTarget, reassertSame = true, automation = "StuckHighTierC restore")) return@run
                 // Current roles and delivery band follow the effective-profile event, not this request.
             } else {
                 if (restoredLow.isNotBlank()) preferences.put(StringKey.ApsAutoIsfLowProfileName, restoredLow)
@@ -8002,8 +8045,8 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 val steroidRunning = steroidTierProfileRunning()
                 val targetProfile = if (steroidRunning) profileFunction.getOriginalProfileName() else preferences.get(StringKey.ApsAutoIsfStandardProfileName)
                 startTempTargetIfNeeded(90.1 /* 5.0 mmol */, 5)
-                if (!steroidRunning) switchProfileIfNeeded(targetProfile, 30)
-                startProfilePercentFor(110, 5, targetProfile)
+                if (!steroidRunning) switchProfileIfNeeded(targetProfile, 30, automation = "HighOldPod")
+                startProfilePercentFor(110, 5, targetProfile, "HighOldPod")
                 setBgAccelIsfWeight(preferences.get(DoubleKey.ApsAutoIsfBgAccelWeightNormal))
                 preferences.put(DoubleKey.ApsAutoIsfPpWeight, preferences.get(DoubleKey.ApsAutoIsfPpWeightHigh))
                 addCarePortalNote("Old")
@@ -8423,7 +8466,8 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 // strengthening layer on top of the delivery-ratio bump above.
                 // 2026-11-28, per explicit request: on a running Steroid profile the 110% goes on that profile, not Standard
                 if (!bg3CautionFactor) startProfilePercentFor(110, 2,
-                    if (steroidTierProfileRunning()) profileFunction.getOriginalProfileName() else preferences.get(StringKey.ApsAutoIsfStandardProfileName))//WAS duration = 10,
+                    if (steroidTierProfileRunning()) profileFunction.getOriginalProfileName() else preferences.get(StringKey.ApsAutoIsfStandardProfileName),
+                    "BolusGiven71")//WAS duration = 10,
                 startTempTargetIfNeeded(75.7 /* 4.2 mmol */, 2)//WAS duration = 5,
             }
         }
@@ -8669,7 +8713,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             if (which != null) {
                 cancelCurrentTempTarget()
                 setBgAccelIsfWeight(0.50)
-                applyCurrentProfileAt100()
+                applyCurrentProfileAt100("TToff")
                 setAutomationState("LowBG", "NO50rec")
                 sendSms("TT 5.7 ended [$which]: g=${String.format("%.1f", g / 18.016)} d=${String.format("%.2f", d / 18.016)}", noteTag = true)
                 addCarePortalNote("TToff-$which", smsText = lastSmsText)
@@ -8861,7 +8905,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             ) {
                 cancelCurrentTempTarget()
                 setBgAccelIsfWeight(0.50)
-                applyCurrentProfileAt100()
+                applyCurrentProfileAt100("CarbsStopTT1")
                 sendSms("carbsStopTT1: g=${String.format("%.1f", g / 18.016)} d=${String.format("%.2f", d / 18.016)} iob=${String.format("%.2f", iob)}", noteTag = true)
                 addCarePortalNote("Coff4", smsText = lastSmsText)
                 aapsLogger.debug(LTag.APS, "carbsStopTT1: g=${String.format("%.1f", g / 18.016)}mmol tt=${String.format("%.1f", tt / 18.016)} d=${String.format("%.2f", d / 18.016)} iob=${String.format("%.2f", iob)}")
@@ -8895,7 +8939,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 val cBlock = when { cb1 -> "1"; cb2 -> "2"; cb3 -> "3"; else -> null }
                 if (cBlock != null) {
                     cancelCurrentTempTarget()
-                    applyCurrentProfileAt100()
+                    applyCurrentProfileAt100("CarbsStopTT")
                     setBgAccelIsfWeight(0.50)
                     setAutomationState("LowBG", "NO50rec")
                     sendSms("CarbsStopTT [b$cBlock]: g=${String.format("%.1f", g / 18.016)} tt=${String.format("%.1f", tt / 18.016)}", noteTag = true)
@@ -8974,7 +9018,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 restoreSmbDeliveryBaselineUnlessBoostThisCycle()   // daytime "back to usual" recovery restores delivery baseline
                 preferences.put(DoubleKey.ApsAutoIsfPpWeight, preferences.get(DoubleKey.ApsAutoIsfPpWeightNormal))   // restore ppWeight baseline
                 setAutomationState("LowBG", "NO50rec")
-                applyCurrentProfileAt100(set50Standard = true, steroidDropRestore = true)
+                applyCurrentProfileAt100("Usual2forTH", set50Standard = true, steroidDropRestore = true)
                 sendSms("Usual2forTH [b$u2block]: g=${String.format("%.1f", g / 18.016)} iobTH=$iobTH", noteTag = true)
                 addCarePortalNote("UsuIP-$u2block", smsText = lastSmsText)
                 aapsLogger.debug(LTag.APS, "Usual2forTH block $u2block: g=${String.format("%.1f", g / 18.016)}mmol iobTH=$iobTH steps60=$steps60 steps180=$steps180 cob=${cob.toInt()} sd=${String.format("%.2f", sd / 18.016)}")
@@ -9168,7 +9212,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 && d >= 3.6 /* 0.2 mmol */
                 && isTimeBetween(7, 0, 0, 0)
                 && onLowFamily) {
-                switchToStandardAtSharedTier()
+                switchToStandardAtSharedTier(automation = "BasalUp")
                 setBgAccelIsfWeight(0.50)
                 sendSms("BasalUp Acce", noteTag = true)
                 addCarePortalNote("BsUp", smsText = lastSmsText)
@@ -9299,7 +9343,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             val h6b3 = g >= 108.1 /* 6.0 mmol */ && mealData.mealCOB >= 10.0 && tt <= 75.7 /* 4.2 mmol */
                 && d <= 5.4 /* 0.3 mmol */ && d >= 1.8 /* 0.1 mmol */
             if (h6b1 || h6b2 || h6b3) {
-                startProfilePercentFor(120, 5)
+                startProfilePercentFor(120, 5, automation = "High6PP")
                 preferences.put(DoubleKey.ApsAutoIsfPpWeight, preferences.get(DoubleKey.ApsAutoIsfPpWeightHigh))
                 sendSms("High6PP Acce", noteTag = true)
                 addCarePortalNote("P120", smsText = lastSmsText)
@@ -9341,7 +9385,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 && isTimeBetween(10, 0, 18, 0)) {
                 switchToStandardAtSharedTier()
                 setAutomationState("Profile", "C100")
-                startProfilePercentFor(130, 60)
+                startProfilePercentFor(130, 60, automation = "PodChangeHighPP130")
                 preferences.put(DoubleKey.ApsAutoIsfPpWeight, preferences.get(DoubleKey.ApsAutoIsfPpWeightHigh))
                 sendSms("PodChangeHighPP130 Acce", noteTag = true)
                 addCarePortalNote("Pod130", smsText = lastSmsText)
@@ -9469,7 +9513,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 && iobData.iob <= 4.0
                 && g >= 108.0 /* 6.0 mmol */
                 && lastBolusMin >= 30) {
-                startProfilePercentFor(130, 5)
+                startProfilePercentFor(130, 5, automation = "RecentPod")
                 startTempTargetIfNeeded(75.7 /* 4.2 mmol */, 5)
                 setBgAccelIsfWeight(preferences.get(DoubleKey.ApsAutoIsfBgAccelWeightHigh))
                 preferences.put(DoubleKey.ApsAutoIsfPpWeight, preferences.get(DoubleKey.ApsAutoIsfPpWeightHigh))
