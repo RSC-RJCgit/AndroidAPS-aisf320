@@ -92,7 +92,7 @@ class MaintenancePlugin @Inject constructor(
      *  upload AIV first, then re-enter with false from the cloud-completion callback to perform only the
      *  log portion. The automatic and long-press paths likewise call the false continuation after their
      *  own AIV work, preventing duplicate AIV files while preserving strict result-note ordering. */
-    fun sendLogs(alsoExportAiv: Boolean = true, trigger: String = "MANUAL") {
+    fun sendLogs(alsoExportAiv: Boolean = true, trigger: String = "MANUAL", uploadLogs: Boolean = true) {
         // AIV backup is an independent part of a manual/remote export. Start it before checking for
         // source log files so NO_SOURCE_LOGS, ZIP_CREATE, or another log-only failure cannot suppress
         // the CSV/TXT/settings files, combined file, or their cloud upload. The log-only continuation
@@ -113,7 +113,7 @@ class MaintenancePlugin @Inject constructor(
                 )
                 autoIsfHistoryExporter.addExportCarePortalNote(if (writtenFiles.size == expect) "AVLs" else "AVLf")
                 uploadAivFilesToCloud(writtenFiles, trigger) {
-                    sendLogs(alsoExportAiv = false, trigger = trigger)
+                    sendLogs(alsoExportAiv = false, trigger = trigger, uploadLogs = uploadLogs)
                 }
             }
             return
@@ -149,6 +149,7 @@ class MaintenancePlugin @Inject constructor(
         }
         aapsLogger.debug("zipFile: ${localZip.name}")
         saveLogsLocally(localZip, trigger)
+        if (!uploadLogs) return
         if (localZip.length() < 1024) {
             addCloudLogCarePortalNote(trigger, success = false)
             return
@@ -166,17 +167,18 @@ class MaintenancePlugin @Inject constructor(
         }
     }
 
-    /** Added 2026-09-13: explicit, deliberate log-sharing action -- unlike the removed automatic
-     *  cloud-failure fallback (which used to fire unprompted from sendLogs() on any cloud error), this
-     *  only ever runs when the user presses the dedicated Share Logs button. Builds its own fresh zip
-     *  independently of sendLogs()'s cloud-upload flow (same source files/naming, via the same
-     *  getLogFiles()/constructName()/zipLogsToFile() helpers) and hands it to the system share sheet via
-     *  a proper FileProvider content:// Uri (the manifest's existing ${'$'}{applicationId}.fileprovider,
-     *  already covering external storage -- see app/src/main/res/xml/filepaths.xml) and
-     *  Intent.createChooser(), instead of the SAF-copy dance the old email fallback used. */
+    /** Shares fresh logs and the AIV backup files through the system share sheet. */
     fun shareLogs() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
+                val now = System.currentTimeMillis()
+                val files = autoIsfHistoryExporter.exportLast6Hours(now)
+                autoIsfHistoryExporter.buildCombinedExport(now)
+                val success = files.size == AutoIsfHistoryExporter.AIV_EXPORT_FILE_COUNT
+                val result = if (success) "SUCCESS" else "FAILURE"
+                aapsLogger.info(LTag.CORE, "EXPORT_STATUS trigger=SHARE_MANUAL component=AIV_LOCAL result=$result files=${files.size}")
+                autoIsfHistoryExporter.addExportCarePortalNote(if (success) "AVLs" else "AVLf")
+
                 val amount = preferences.get(IntKey.MaintenanceLogsAmount)
                 val logs = getLogFiles(amount)
                 if (logs.isEmpty()) {
@@ -185,7 +187,7 @@ class MaintenancePlugin @Inject constructor(
                 }
                 val zipName = constructName()
                 val localZip = File(localLogsDir(), zipName)
-                zipLogsToFile(localZip, logs)
+                zipLogsToFile(localZip, logs + files)
                 if (localZip.length() < 1024) {
                     withContext(Dispatchers.Main) { ToastUtils.errorToast(context, rh.gs(R.string.logs_upload_under_1kb)) }
                     return@launch

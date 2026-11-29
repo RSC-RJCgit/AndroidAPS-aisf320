@@ -151,35 +151,26 @@ class KeepAliveWorker(
         maintenancePlugin.deleteLogs(30*24)
         workerDbStatus()
         databaseCleanup()
-        val automaticLogsDue = preferences.get(BooleanKey.MaintenanceAutoExportLogsToCloud) &&
-            preferences.get(LongNonKey.LastCloudLogExport) < dateUtil.now() - T.hours(6).msecs()
-        if (automaticLogsDue) {
-            // Reserve the six-hour slot before starting asynchronous cloud work, preventing another
-            // KeepAlive instance from launching a duplicate sequence while this one is still running.
-            preferences.put(LongNonKey.LastCloudLogExport, dateUtil.now())
-            exportAutoIsfHistoryIfDue(force = true) {
-                maintenancePlugin.sendLogs(alsoExportAiv = false, trigger = "AUTOMATIC_6H")
-            }
-        } else {
-            exportAutoIsfHistoryIfDue()
-        }
+        exportAutoIsfHistoryIfDue()
 
         return Result.success()
     }
 
     // Automatic AutoISF history export (CSV + text + settings + UserEntries 30h) every 6 hours, so the files land in
-    // aapsLogs alongside the rolling log files without needing to open the history dialog. Same
-    // same 6-hour throttle as the cloud log export above. Also uploads the same files to cloud storage
+    // aapsLogs alongside the exported log ZIP. Also uploads AIV files to cloud storage
     // (CloudConstants.CLOUD_PATH_AIV — same "/AAPS/export/<name>" convention as logs/preferences),
     // in addition to (not instead of) the local aapsLogs write, whenever cloud storage is configured.
     // No progress/success toasts here — this already runs silently in the background like the log
     // export above; failures are logged only, matching the "no popup for cloud export" request.
     // buildCombinedExport() also runs here (not just from the history dialog) so combined<Name>.txt
     // and its dated aapsLogs/<Name>datedAIV/ copy stay current even when the dialog is never opened.
-    private suspend fun exportAutoIsfHistoryIfDue(force: Boolean = false, onCloudComplete: (() -> Unit)? = null) {
+    private fun exportAutoIsfHistoryIfDue() {
         val lastRun = preferences.get(LongNonKey.LastAutoIsfHistoryExport)
-        if (force || lastRun < dateUtil.now() - T.hours(6).msecs()) {
-            val now = dateUtil.now()
+        val now = dateUtil.now()
+        if (lastRun < now - T.hours(6).msecs()) {
+            // Reserve the slot before exporting so the background jobs share one schedule.
+            preferences.put(LongNonKey.LastAutoIsfHistoryExport, now)
+            val uploadLogs = preferences.get(BooleanKey.MaintenanceAutoExportLogsToCloud)
             val writtenFiles = autoIsfHistoryExporter.exportLast6Hours(now)
             autoIsfHistoryExporter.buildCombinedExport(now)
             val expect = AutoIsfHistoryExporter.AIV_EXPORT_FILE_COUNT
@@ -192,9 +183,10 @@ class KeepAliveWorker(
                 else "EXPORT_STATUS trigger=AUTOMATIC_6H component=AIV_LOCAL result=FAILURE files=${writtenFiles.size}/$expect"
             )
             autoIsfHistoryExporter.addExportCarePortalNote(if (writtenFiles.size == expect) "AVLs" else "AVLf")
-            preferences.put(LongNonKey.LastAutoIsfHistoryExport, now)
-            maintenancePlugin.uploadAivFilesToCloud(writtenFiles, "AUTOMATIC_6H", onCloudComplete)
-        } else onCloudComplete?.invoke()
+            maintenancePlugin.uploadAivFilesToCloud(writtenFiles, "AUTOMATIC_6H") {
+                maintenancePlugin.sendLogs(alsoExportAiv = false, trigger = "AUTOMATIC_6H", uploadLogs = uploadLogs)
+            }
+        }
     }
 
     private suspend fun uploadAivFilesToCloud(files: List<java.io.File>) {

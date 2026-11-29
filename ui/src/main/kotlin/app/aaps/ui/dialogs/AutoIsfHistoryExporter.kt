@@ -330,12 +330,14 @@ class AutoIsfHistoryExporter @Inject constructor(
             exportTableAsText(dir, stamp, rows)?.let { written.add(it) }
             exportSettingsText(dir, stamp)?.let { written.add(it) }
             exportUkfCheckText(stamp)
-            // Fourth AIV file: dated UserEntries 30h TXT, written synchronously so it rides the
-            // same local list and cloud upload as the AIV csv/txt/settings trio. UKFcheck stays
-            // out of `written` (its own UKCs note). Expected size is AIV_EXPORT_FILE_COUNT.
-            importExportPrefs.get().writeUserEntriesAivFile()?.let { written.add(it) }
         } catch (e: Exception) {
             aapsLogger.error(LTag.UI, "AutoISF CSV export failed", e)
+        }
+        // Save User Entries even if a history file could not be written.
+        try {
+            importExportPrefs.get().writeUserEntriesAivFile()?.let { written.add(it) }
+        } catch (e: Exception) {
+            aapsLogger.error(LTag.UI, "AutoISF User Entries export failed", e)
         }
         return written
     }
