@@ -1,5 +1,11 @@
 package app.aaps.core.objects.wizard
 
+import app.aaps.core.interfaces.iob.GlucoseStatusProvider
+import app.aaps.core.interfaces.iob.IobCobCalculator
+import app.aaps.core.interfaces.profile.Profile
+import app.aaps.core.objects.extensions.round
+import kotlin.math.roundToLong
+
 enum class SplitHpCheck { Wait, Hold, Allow }
 
 /** Follow-up carb doses need a recent HP1 prediction from the glucose sample. */
@@ -7,6 +13,34 @@ fun splitHpCheck(hpMilliMmol: Long, measuredAt: Long, now: Long): SplitHpCheck {
     if (measuredAt <= 0L || measuredAt > now || now - measuredAt > 300_000L) return SplitHpCheck.Wait
     return if (hpMilliMmol < 4_000L) SplitHpCheck.Hold else SplitHpCheck.Allow
 }
+
+
+/** Estimate HP1 from recent glucose and the active profile when AutoISF has no usable reading. */
+internal fun localSplitHpCheck(
+    glucoseStatusProvider: GlucoseStatusProvider,
+    iobCobCalculator: IobCobCalculator,
+    profile: Profile?,
+    now: Long,
+): SplitHpCheck {
+    if (profile == null) return SplitHpCheck.Wait
+    val glucose = glucoseStatusProvider.getGlucoseStatusData() ?: return SplitHpCheck.Wait
+    if (glucose.date <= 0L || glucose.date > now || now - glucose.date > 300_000L) return SplitHpCheck.Wait
+    val mmol = 18.0182
+    val isf = (profile.getIsfMgdl("localSplitHpCheck") / mmol).takeIf { it.isFinite() && it > 0.0 }
+        ?: return SplitHpCheck.Wait
+    val ic = profile.getIc().takeIf { it.isFinite() && it > 0.0 } ?: return SplitHpCheck.Wait
+    val iob = iobCobCalculator.calculateIobFromBolus().round().iob +
+        iobCobCalculator.calculateIobFromTempBasalsIncludingConvertedExtended().round().basaliob
+    val cob = iobCobCalculator.getCobInfo("localSplitHpCheck").displayCob ?: return SplitHpCheck.Wait
+    val predicted = glucose.glucose / mmol - iob * isf +
+        0.25 * (glucose.shortAvgDelta + glucose.delta) / mmol + cob * isf / ic
+    if (!predicted.isFinite()) return SplitHpCheck.Wait
+    return splitHpCheck((predicted * 1000.0).roundToLong(), glucose.date, now)
+}
+
+internal fun splitHpRisingFloor(glucoseMgdl: Double?, deltaMgdl: Double?, shortDeltaMgdl: Double?): Boolean =
+    glucoseMgdl != null && deltaMgdl != null && shortDeltaMgdl != null &&
+        glucoseMgdl >= 126.1 /* 7.0 mmol */ && deltaMgdl > 0.0 && shortDeltaMgdl > 0.0
 
 /**
  * 2026-11-26, per explicit request: the insulinReq cap on carb-split and protein/fat parts is skipped while BG is 7.5 mmol or

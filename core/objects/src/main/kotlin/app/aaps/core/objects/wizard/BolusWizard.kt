@@ -1995,14 +1995,24 @@ class BolusWizard @Inject constructor(
                 holdThisCheck("superbolus active")
                 return@postDelayed
             }
-            val hpAt = preferences.get(LongKey.ApsAutoIsfLastCycleHp1At)
-            val hpValue = preferences.get(LongKey.ApsAutoIsfLastCycleHp1MilliMmol)
-            val hpCheck = if (hpAt == preferences.get(LongKey.ApsAutoIsfLastCycleHp1At))
-                splitHpCheck(hpValue, hpAt, dateUtil.now()) else SplitHpCheck.Wait
+            val hpNow = dateUtil.now()
+            val hpCheck = run {
+                val hpAt = preferences.get(LongKey.ApsAutoIsfLastCycleHp1At)
+                val hpValue = preferences.get(LongKey.ApsAutoIsfLastCycleHp1MilliMmol)
+                val cached = if (hpAt == preferences.get(LongKey.ApsAutoIsfLastCycleHp1At)) {
+                    splitHpCheck(hpValue, hpAt, hpNow)
+                } else SplitHpCheck.Wait
+                if (cached != SplitHpCheck.Wait) cached
+                else localSplitHpCheck(glucoseStatusProvider, iobCobCalculator, profileFunction.getProfile(), hpNow)
+            }
             when (hpCheck) {
                 SplitHpCheck.Hold -> {
-                    holdThisCheck("HP1 below 4.0 mmol/L")
-                    return@postDelayed
+                    val status = glucoseStatusProvider.glucoseStatusData
+                    if (!splitHpRisingFloor(status?.glucose, status?.delta, status?.shortAvgDelta)) {
+                        holdThisCheck("HP1 below 4.0 mmol/L")
+                        return@postDelayed
+                    }
+                    aapsLogger.info(LTag.CORE, "Carb split: HP1 below 4.0, but BG is at least 7.0 and rising")
                 }
                 SplitHpCheck.Wait -> {
                     aapsLogger.info(LTag.CORE, "ReducedSplitBolus: HP1 missing or stale — retrying in 2min, remaining ${remainingResidual}U")
