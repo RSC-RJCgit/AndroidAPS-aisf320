@@ -1,0 +1,38 @@
+Tandem dev4 bolus calculator, addon15
+
+Apply after tmobi001patchbolus-full-014.patch:
+  git apply --check tmobi001patchbolus-addon15.patch
+  git apply tmobi001patchbolus-addon15.patch
+
+A missing, stale, or inconsistent AutoISF HP1 now uses a fresh local HP1 if available. A valid low HP1 still runs the existing safety check. The split waits when no valid prediction is available.
+
+diff --git a/core/objects/src/commonMain/kotlin/app/aaps/core/objects/wizard/BolusWizard.kt b/core/objects/src/commonMain/kotlin/app/aaps/core/objects/wizard/BolusWizard.kt
+index 4764c6bc957fea66cfefc8347893000f61482ff2..6fac00862b7abe13f82a6e2f48731e481b460ffc 100644
+--- a/core/objects/src/commonMain/kotlin/app/aaps/core/objects/wizard/BolusWizard.kt
++++ b/core/objects/src/commonMain/kotlin/app/aaps/core/objects/wizard/BolusWizard.kt
+@@ -1140,12 +1140,19 @@ class BolusWizard(
+                 holdThisCheck("pump will not take a bolus")
+                 return@launch
+             }
+-            val hpAt = preferences.get(LongNonKey.ApsAutoIsfLastCycleHp1At)
+-            val hpValue = preferences.get(LongNonKey.ApsAutoIsfLastCycleHp1MilliMmol)
+-            // For Trio: the lowest of Trio's own predictions over the next hour stands in for HP1
+-            val hpCheck = trioLater?.let { trio -> trio.lowestPrediction()?.let { (at, value) -> splitHpCheck(value, at, now) } ?: SplitHpCheck.Wait }
+-                ?: if (hpAt == 0L) localHp1(glucoseStatusProvider, iobCobCalculator, profile)?.let { (at, value) -> splitHpCheck(value, at, now) } ?: SplitHpCheck.Wait
+-                else if (hpAt == preferences.get(LongNonKey.ApsAutoIsfLastCycleHp1At)) splitHpCheck(hpValue, hpAt, now) else SplitHpCheck.Wait
++            // Trio uses its own lowest prediction over the next hour.
++            val hpCheck = trioLater?.let { trio ->
++                trio.lowestPrediction()?.let { (at, value) -> splitHpCheck(value, at, now) } ?: SplitHpCheck.Wait
++            } ?: run {
++                val hpAt = preferences.get(LongNonKey.ApsAutoIsfLastCycleHp1At)
++                val hpValue = preferences.get(LongNonKey.ApsAutoIsfLastCycleHp1MilliMmol)
++                val cached = if (hpAt == preferences.get(LongNonKey.ApsAutoIsfLastCycleHp1At)) {
++                    splitHpCheck(hpValue, hpAt, now)
++                } else SplitHpCheck.Wait
++                if (cached != SplitHpCheck.Wait) cached
++                else localHp1(glucoseStatusProvider, iobCobCalculator, profile)
++                    ?.let { (at, value) -> splitHpCheck(value, at, now) } ?: SplitHpCheck.Wait
++            }
+             when (hpCheck) {
+                 SplitHpCheck.Hold -> {
+                     // 2026-11-27, per explicit request: no HP1 hold at BG 7.0 or more with both deltas rising (splitHpRisingFloor)

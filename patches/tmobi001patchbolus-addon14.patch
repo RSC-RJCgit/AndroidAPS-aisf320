@@ -1,0 +1,94 @@
+Tandem dev4 bolus calculator, addon14
+
+Apply after tmobi001patchbolus-full-013.patch:
+  git apply --check tmobi001patchbolus-addon14.patch
+  git apply tmobi001patchbolus-addon14.patch
+
+Super-heavy activity cancels just the FPU part that is due. Later parts stay scheduled and check activity when due.
+
+diff --git a/core/objects/src/commonMain/kotlin/app/aaps/core/objects/wizard/BolusWizard.kt b/core/objects/src/commonMain/kotlin/app/aaps/core/objects/wizard/BolusWizard.kt
+index c120b2b8e85f2a6ac4ef5f8bee5266d4f7de7908..4764c6bc957fea66cfefc8347893000f61482ff2 100644
+--- a/core/objects/src/commonMain/kotlin/app/aaps/core/objects/wizard/BolusWizard.kt
++++ b/core/objects/src/commonMain/kotlin/app/aaps/core/objects/wizard/BolusWizard.kt
+@@ -593,14 +593,6 @@ class BolusWizard(
+                     warsawNote("C", planned, "superseded by a newer entry", source, fpuWhat(label, planned))
+                     return
+                 }
+-                // 2026-11-20, per explicit request: super heavy activity at an earlier part's due time cancelled this meal's FPU parts
+-                if (SuperHeavyFpuCancel.isCancelled(token)) {
+-                    val why = "super heavy activity (steps) earlier"
+-                    aapsLogger.info(LTag.CORE, "Warsaw dose $label: $why, cancelling $planned U")
+-                    warsawNote("C", planned, why, source, fpuWhat(label, planned))
+-                    recordCancelledDose(label, planned, why, iobBaseline, source, useIobRise = false)
+-                    return
+-                }
+                 val wait = dueAt - dateUtil.now()
+                 if (wait <= 0L) break
+                 delay(min(wait, 120_000L))
+@@ -611,12 +603,10 @@ class BolusWizard(
+                 recordCancelledDose(label, planned, expired, iobBaseline, source, useIobRise = false)
+                 return
+             }
+-            // 2026-11-20, per explicit request: only super heavy activity cancels; it cancels this part and the meal's parts
+-            // still waiting. Walking, activity and heavy activity only cut each part as it comes due (tryDeliverWarsawDose).
++            // Cancel the part due now. Later parts check activity at their own due times.
+             if (superHeavyNow()) {
+-                SuperHeavyFpuCancel.cancel(token)
+                 val why = "super heavy activity (steps)"
+-                aapsLogger.info(LTag.CORE, "Warsaw dose $label: $why, cancelling $planned U and the FPU parts still waiting")
++                aapsLogger.info(LTag.CORE, "Warsaw dose $label: $why, cancelling only this $planned U part")
+                 warsawNote("C", planned, why, source, fpuWhat(label, planned))
+                 recordCancelledDose(label, planned, why, iobBaseline, source, useIobRise = false)
+                 return
+diff --git a/core/objects/src/commonMain/kotlin/app/aaps/core/objects/wizard/DelayedDoseSteps.kt b/core/objects/src/commonMain/kotlin/app/aaps/core/objects/wizard/DelayedDoseSteps.kt
+index 6a164eb8f09b31e213ac88a6a63e297920f5759c..00cbd16050c955f8e7abfb1ccaf162b8f988b765 100644
+--- a/core/objects/src/commonMain/kotlin/app/aaps/core/objects/wizard/DelayedDoseSteps.kt
++++ b/core/objects/src/commonMain/kotlin/app/aaps/core/objects/wizard/DelayedDoseSteps.kt
+@@ -12,8 +12,7 @@ import kotlin.concurrent.Volatile
+  *   20 Nov 13:39 S5 199, S30 495, S60 495 counted only as little walking)
+  * - little walking, the loop's "moving" test for the SMB cut (S5 > 10, S15 > 30, S30 > 100, S60 > 300): x0.75
+  * - otherwise x1
+- * Each part is checked again when it is due; these levels never cancel the parts still to come. Only super heavy activity
+- * ([delayedDoseSuperHeavy]) does that, for protein/fat (FPU) parts.
++ * Each part is checked again when it is due. The activity levels here only reduce the part being checked.
+  */
+ fun delayedDoseWalkingFactor(steps5: Int, steps10Bin: Int, steps15Bin: Int, steps30: Int, steps60: Int): Double = when {
+     steps5 > 100 || steps10Bin > 100 || steps15Bin > 100 || steps30 > 300 || steps60 > 500 -> 0.25
+@@ -24,19 +23,12 @@ fun delayedDoseWalkingFactor(steps5: Int, steps10Bin: Int, steps15Bin: Int, step
+ 
+ /**
+  * Super heavy activity (2026-11-20, per explicit request): the loop's own heavy-activity detection that the levels above first
+- * used (S5/S10/S15 > 300, S30 > 1500, S60 > 2500), any one limit. An FPU part due then is cancelled, and so are the meal's
+- * FPU parts still waiting ([SuperHeavyFpuCancel]). Carb split parts and Tier 3 keep the x0.25 of heavy activity.
++ * used (S5/S10/S15 > 300, S30 > 1500, S60 > 2500), any one limit. Only the FPU part due then is cancelled.
++ * Carb split parts and Tier 3 keep the x0.25 of heavy activity.
+  */
+ fun delayedDoseSuperHeavy(steps5: Int, steps10Bin: Int, steps15Bin: Int, steps30: Int, steps60: Int): Boolean =
+     steps5 > 300 || steps10Bin > 300 || steps15Bin > 300 || steps30 > 1500 || steps60 > 2500
+ 
+-/** The FPU series (its schedule token) that super heavy activity cancelled: its parts still waiting are cancelled too. */
+-object SuperHeavyFpuCancel {
+-    @Volatile private var cancelledToken = Long.MIN_VALUE
+-    fun cancel(token: Long) { cancelledToken = token }
+-    fun isCancelled(token: Long): Boolean = cancelledToken == token
+-}
+-
+ /** The name of the level for the notes and the log. */
+ fun delayedDoseWalkingLevel(factor: Double): String = when {
+     factor <= 0.25 -> "heavy activity"
+diff --git a/core/objects/src/commonTest/kotlin/app/aaps/core/objects/wizard/DelayedDoseStepsTest.kt b/core/objects/src/commonTest/kotlin/app/aaps/core/objects/wizard/DelayedDoseStepsTest.kt
+index c4f84504b21ce694f2b03eedf06569a03ac768a6..2297dd9feacad976b6b0f0108e269525a0ffc9fe 100644
+--- a/core/objects/src/commonTest/kotlin/app/aaps/core/objects/wizard/DelayedDoseStepsTest.kt
++++ b/core/objects/src/commonTest/kotlin/app/aaps/core/objects/wizard/DelayedDoseStepsTest.kt
+@@ -57,11 +57,4 @@ class DelayedDoseStepsTest {
+         assertFalse(delayedDoseSuperHeavy(steps5 = 199, steps10Bin = 0, steps15Bin = 0, steps30 = 495, steps60 = 495))
+         assertFalse(delayedDoseSuperHeavy(steps5 = 300, steps10Bin = 300, steps15Bin = 300, steps30 = 1500, steps60 = 2500))
+     }
+-
+-    @Test
+-    fun superHeavyCancelMarksOnlyItsOwnSeries() {
+-        SuperHeavyFpuCancel.cancel(42L)
+-        assertTrue(SuperHeavyFpuCancel.isCancelled(42L))
+-        assertFalse(SuperHeavyFpuCancel.isCancelled(43L))
+-    }
+ }
