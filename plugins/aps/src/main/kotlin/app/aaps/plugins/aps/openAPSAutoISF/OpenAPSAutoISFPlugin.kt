@@ -1916,13 +1916,23 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         return rung.ifBlank { preferences.get(StringKey.ApsAutoIsfLowProfileName) }
     }
 
+    // True when the running profile is not a plain permanent 100% switch, or a switch is still pending (see applyCurrentProfileAt100).
+    private fun reductionStillRuns(): Boolean {
+        if (profileFunction.isProfileChangePending()) return true
+        val running = (profileFunction.getProfile() as? ProfileSealed.EPS)?.value ?: return true
+        return !plainPermanent100(running.originalPercentage, running.originalTimeshift, running.originalDuration)
+    }
+
     // End a temporary percentage switch at 100%, using a role explicitly identified at onset or by the actual base name.
     // [set50Standard] (2026-11-27): only PP50.Off and Usual2forTH pass true; the hypo-risk callers (Skittles, Extra50 ...) never
     // go back to Standard here and leave the Set50 mark as it is.
     private fun applyCurrentProfileAt100(automation: String, set50Standard: Boolean = false, steroidDropRestore: Boolean = false) {
         val profileStore = activePlugin.activeProfileSource.profile ?: return
         val originalName = profileFunction.getOriginalProfileName()
-        val savedRole = preferences.get(StringKey.ApsAutoIsfLastReductionRoleKey)
+        // 2026-11-30, per explicit request: the role saved by a reduction is used only while a reduction still runs (a percentage,
+        // time shift or length, or a switch still pending). 30 Nov Live 01:55: Extra50% on Steroid190 at 100% read the Standard
+        // role saved by a 2 min 110% boost at 20:35 and switched to Profile110, so the Steroid profile was lost.
+        val savedRole = if (reductionStillRuns()) preferences.get(StringKey.ApsAutoIsfLastReductionRoleKey) else ""
         val savedName = listOf(StringKey.ApsAutoIsfStandardProfileName, StringKey.ApsAutoIsfLowProfileName)
             .singleOrNull { it.key == savedRole }?.let { preferences.get(it).trim() }
             ?.takeIf { it.isNotBlank() && profileStore.getSpecificProfile(it) != null }
