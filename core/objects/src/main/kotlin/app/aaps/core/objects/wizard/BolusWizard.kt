@@ -2251,7 +2251,14 @@ class BolusWizard @Inject constructor(
             // not falling (neither delta -0.05 mmol or lower), as v4. The insulinReq cap below still decides how much, if any.
             val rising = gs != null && gs.glucose > 99.1 /* 5.5 mmol */ && gs.delta >= 0.90 /* 0.05 mmol */ && gs.shortAvgDelta >= 0.90 /* 0.05 mmol */
             val highNotFalling = gs != null && gs.glucose >= 126.0 /* 7.0 mmol */ && gs.delta > -0.90 /* -0.05 mmol */ && gs.shortAvgDelta > -0.90 /* -0.05 mmol */
-            val bgOk = rising || highNotFalling
+            // 2026-11-29, per explicit request: or BG over 8.0 mmol, both deltas above -0.2 mmol and a fresh HP1 of 6.0 or more
+            val hp1At = preferences.get(LongKey.ApsAutoIsfLastCycleHp1At)
+            val hp1 = preferences.get(LongKey.ApsAutoIsfLastCycleHp1MilliMmol)
+            val highSlowFall = !rising && !highNotFalling && hp1At == preferences.get(LongKey.ApsAutoIsfLastCycleHp1At) &&
+                fpuHighSlowFallAllows(gs?.glucose, gs?.delta, gs?.shortAvgDelta, hp1, hp1At, dateUtil.now())
+            if (highSlowFall)
+                aapsLogger.info(LTag.CORE, "DelayedDose($label): BG high and only slowly falling, HP1 ${hp1 / 1000.0} — check passed (${gateGlucoseText(gs?.glucose, gs?.delta, gs?.shortAvgDelta, profileFunction.getUnits())})")
+            val bgOk = rising || highNotFalling || highSlowFall
             if (!bgOk) {
                 deferOrCancel("BG safety check failed (${gateGlucoseText(gs?.glucose, gs?.delta, gs?.shortAvgDelta, profileFunction.getUnits())})", "BG safety check failed")
                 return@postDelayed
@@ -2283,7 +2290,8 @@ class BolusWizard @Inject constructor(
             val walkingNote = if (walkFactor < 1.0) " ${delayedDoseWalkingLevel(walkFactor)} (steps): dose x$walkFactor, ${decimalFormatter.to2Decimal(max(0.0, sizedDose - iobAdjustedDose))}U held." else ""
             // 2026-11-20, per explicit request: protein/fat parts take the full insulinReq cap, not half the gap; what the cap
             // leaves is checked again in 10 minutes as before (capRemaining below)
-            val capWaived = followUpCapWaived()
+            // 2026-11-29, per explicit request: the cap stays while Delta or SDelta is below zero (see fpuCapWaiverAllowed)
+            val capWaived = followUpCapWaived() && fpuCapWaiverAllowed(gs?.delta, gs?.shortAvgDelta)
             val thisDose = if (capWaived) iobAdjustedDose else cappedFollowUpDose(iobAdjustedDose, pumpStep, halfReduction = false)
             if (thisDose == null || thisDose <= 0.0) {
                 FpuCarryOver.add(myScheduleToken, carried)   // not used now: stays for this part's next check or the next part
