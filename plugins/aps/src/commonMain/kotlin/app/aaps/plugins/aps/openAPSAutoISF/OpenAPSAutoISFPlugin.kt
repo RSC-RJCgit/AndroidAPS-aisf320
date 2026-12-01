@@ -6609,9 +6609,15 @@ open class OpenAPSAutoISFPlugin(
             )
         ) return
         startBrakeTarget(now, 90.1, "AutoISF: HighOldPod 5.0", 5)
-        // 2026-11-28, per explicit request (same as 3426): a running Steroid profile gets the 110% itself, not Standard
-        val standardName = if (steroidTierProfileRunning()) profileFunction.getOriginalProfileName().trim()
-        else preferences.get(StringKey.ApsAutoIsfStandardProfileName).trim()
+        if (steroidTierProfileRunning()) {
+            if (requestHighOldPodSteroidIncrease(now)) {
+                preferences.put(DoubleKey.ApsAutoIsfBgAccelWeight, preferences.get(DoubleKey.ApsAutoIsfBgAccelWeightNormal))
+                preferences.put(DoubleKey.ApsAutoIsfPpWeight, preferences.get(DoubleKey.ApsAutoIsfPpWeightHigh))
+            }
+            runMarks.mark(RunMark.HIGH_OLD_POD, now)
+            return
+        }
+        val standardName = preferences.get(StringKey.ApsAutoIsfStandardProfileName).trim()
         val switched = if (standardName.isBlank()) {
             profileFunction.createProfileSwitch(
                 durationInMinutes = 5,
@@ -6723,6 +6729,24 @@ open class OpenAPSAutoISFPlugin(
     /** The last [steroidTierProfileRunning] answer, for [keepSteroidsOff], which is called where the profile cannot be read. Each loop
      *  refreshes it ([updateHp1AndStepBrakes]). */
     @Volatile private var steroidProfileRunningNow = false
+
+    private suspend fun requestHighOldPodSteroidIncrease(now: Long): Boolean {
+        val lastIncrease = preferences.get(LongNonKey.ApsAutoIsfHighOldPodSteroidIncreaseAt)
+        if (lastIncrease != 0L && now - lastIncrease < 3 * 3_600_000L) return false
+        if (timedSwitchRuns()) return false
+
+        val running = profileFunction.getOriginalProfileName().trim()
+        val ladder = steroidLadderNames()
+        val tier = ladder.indexOf(running)
+        if (running.isBlank() || tier < 0) return false
+        val target = ladder.getOrNull(tier + 1)?.takeIf { it.isNotBlank() && it != running } ?: return false
+        if (!writeNamedPercent(now, target, 100, 0, "AutoISF: HighOldPod steroid tier increase")) return false
+
+        preferences.put(LongNonKey.ApsAutoIsfHighOldPodSteroidIncreaseAt, now)
+        carePortalNote("StUp1")
+        aapsLogger.debug(LTag.APS, "HighOldPod steroid tier increase requested: $running -> $target")
+        return true
+    }
 
     /** The Steroid tier profiles A-G in order: Steroid 100, 110, 130, 150, 190, 250, 300 (2026-11-29). */
     private fun steroidLadderNames(): List<String> = listOf(
