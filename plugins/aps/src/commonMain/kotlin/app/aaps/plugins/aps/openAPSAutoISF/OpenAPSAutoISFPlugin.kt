@@ -2500,7 +2500,8 @@ open class OpenAPSAutoISFPlugin(
             val set50Back = set50StandardName(now, minuteOfDay)
             val steroidBack = steroidDropResumeName(set50Back)
             (steroidBack ?: set50Back)?.let {
-                writeNamedPercent(now, it, 100, 0, if (steroidBack != null) "AutoISF: Usual2 back to Steroid tier" else "AutoISF: Usual2 back to Standard")
+                val written = writeNamedPercent(now, it, 100, 0, if (steroidBack != null) "AutoISF: Usual2 back to Steroid tier" else "AutoISF: Usual2 back to Standard")
+                if (written && steroidBack != null) clearSteroidDropResume()
             }
             sendAutoSms("Usual2forTH [b$usualBlock]: g=${decimals(bg / 18.016, 1)} iobTH=$usualTh", noteTag = true)
             carePortalNote("UsuIP-$usualBlock", smsText = lastSmsText)
@@ -2531,6 +2532,7 @@ open class OpenAPSAutoISFPlugin(
                 dropBack?.let { back ->
                     if (writeNamedPercent(now, back, 100, 0, "AutoISF: Usual2 back to Steroid tier", reassertSame = true)) {
                         runMarks.mark(RunMark.USUAL2, now)
+                        clearSteroidDropResume()
                         sendAutoSms("SteroidBack [b$steroidBlock]: g=${decimals(bg / 18.016, 1)} -> $back", noteTag = true)
                         carePortalNote("StBack-$steroidBlock", smsText = lastSmsText)
                         aapsLogger.debug(LTag.APS, "Steroid two-tier drop restored to $back (Usual2 block $steroidBlock)")
@@ -6739,20 +6741,27 @@ open class OpenAPSAutoISFPlugin(
         val lower = steroidTwoTiersDown(running, steroidLadderNames()) ?: return false
         if (profileRepository.profile.value?.getSpecificProfile(lower) == null) return false
         if (!writeNamedPercent(now, lower, 100, 0, "AutoISF: StDrop2 ($reason)", reassertSame = true)) return false
-        preferences.put(StringNonKey.ApsAutoIsfSteroidDropResumeProfile, running)
+        // When StDrop2 supersedes a steroid Set50, carry forward the pre-Set50 profile.
+        val resume = set50SteroidResume(
+            saved = preferences.get(StringNonKey.ApsAutoIsfSet50ResumeProfile),
+            running = running,
+            ladder = steroidLadderNames(),
+            markAt = preferences.get(LongNonKey.ApsAutoIsfSet50FromStandardAt),
+            now = now
+        )
+        preferences.put(StringNonKey.ApsAutoIsfSteroidDropResumeProfile, resume ?: running)
         preferences.put(StringNonKey.ApsAutoIsfSteroidDropProfile, lower)
         preferences.put(LongNonKey.ApsAutoIsfSteroidDropAt, now)
+        if (resume != null) {
+            preferences.put(LongNonKey.ApsAutoIsfSet50FromStandardAt, 0L)
+            preferences.put(StringNonKey.ApsAutoIsfSet50ResumeProfile, "")
+        }
         sendAutoSms("SteroidDrop2 ($reason): $running -> $lower", noteTag = true)
         carePortalNote("StDrop2", smsText = lastSmsText)
         aapsLogger.debug(LTag.APS, "Steroid two-tier drop $running -> $lower ($reason)")
         return true
     }
 
-    /**
-     * The Steroid profile to put back after a two-tier drop (2026-11-29), or null. [next] is the profile a Set50 restore would switch
-     * to now (null when none). Put back when that, or the running profile, is still the dropped-to profile. While a Set50 is still
-     * pending it waits; otherwise anything else running means someone switched away, and the drop is forgotten.
-     */
     /** The Steroid tier profile saved by a Set50 that still waits to come back (see [set50SteroidResume]), or null. */
     private suspend fun pendingSet50Steroid(now: Long): String? {
         val saved = set50SteroidResume(
@@ -6777,30 +6786,22 @@ open class OpenAPSAutoISFPlugin(
         if (saved.isBlank()) return null
         val dropped = preferences.get(StringNonKey.ApsAutoIsfSteroidDropProfile).trim()
         val target = next ?: profileFunction.getOriginalProfileName().trim()
-        val clear = {
-            preferences.put(StringNonKey.ApsAutoIsfSteroidDropResumeProfile, "")
-            preferences.put(StringNonKey.ApsAutoIsfSteroidDropProfile, "")
+        val age = dateUtil.now() - preferences.get(LongNonKey.ApsAutoIsfSteroidDropAt)
+        val decision = when {
+            age !in 0L..SET50_STEROID_RESUME_MAX_MS -> "expired, outside restore window"
+            timedSwitchRuns() -> "deferred, timed switch or profile change pending"
+            target != dropped -> "deferred, dropped profile no longer selected"
+            profileRepository.profile.value?.getSpecificProfile(saved) == null -> "blocked, saved profile missing"
+            else -> "selected, dropped profile matched"
         }
-        if (target == dropped) {
-            clear()
-            val available = profileRepository.profile.value?.getSpecificProfile(saved) != null
-            val decision = if (available) "selected, dropped profile matched" else "blocked, saved profile missing"
-            aapsLogger.debug(LTag.APS, "Steroid restore | saved=$saved | candidate=$target | $decision")
-            return saved.takeIf { available }
-        }
-        if (preferences.get(LongNonKey.ApsAutoIsfSet50FromStandardAt) != 0L) {
-            aapsLogger.debug(LTag.APS, "Steroid restore | saved=$saved | candidate=$target | deferred, Set50 pending")
-            return null
-        }
-        // 2026-11-30, per explicit request (same as 3426): a timed switch (e.g. high night's 30 min Standard) goes back to the dropped
-        // profile by itself, so the drop waits for it instead of being forgotten. Only a permanent switch to another profile ends it.
-        if (timedSwitchRuns()) {
-            aapsLogger.debug(LTag.APS, "Steroid restore | saved=$saved | candidate=$target | deferred, timed switch runs")
-            return null
-        }
-        aapsLogger.debug(LTag.APS, "Steroid restore | saved=$saved | candidate=$target | discarded, dropped profile no longer selected")
-        clear()
-        return null
+        aapsLogger.debug(LTag.APS, "Steroid restore | saved=$saved | candidate=$target | $decision")
+        if (age !in 0L..SET50_STEROID_RESUME_MAX_MS) clearSteroidDropResume()
+        return saved.takeIf { decision == "selected, dropped profile matched" }
+    }
+
+    private fun clearSteroidDropResume() {
+        preferences.put(StringNonKey.ApsAutoIsfSteroidDropResumeProfile, "")
+        preferences.put(StringNonKey.ApsAutoIsfSteroidDropProfile, "")
     }
 
     private suspend fun steroidTierProfileCheck(): Boolean {
