@@ -7,6 +7,7 @@ package app.aaps.core.graph.data
 object Graph4NoteLabel {
 
     private val exact = mapOf(
+        "Failed to update basal profile" to "BsErr",
         "HiBrk" to "HiBrk",
         "HiBrkCut" to "HBCut",
         "HiBrkDay" to "HBDay",

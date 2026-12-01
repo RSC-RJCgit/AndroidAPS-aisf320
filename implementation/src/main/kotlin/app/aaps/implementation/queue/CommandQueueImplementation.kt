@@ -15,9 +15,11 @@ import app.aaps.annotations.OpenForTesting
 import app.aaps.core.data.model.BS
 import app.aaps.core.data.model.EPS
 import app.aaps.core.data.model.PS
+import app.aaps.core.data.model.TE
 import app.aaps.core.data.time.T
 import app.aaps.core.data.ue.Action
 import app.aaps.core.data.ue.Sources
+import app.aaps.core.data.ue.ValueWithUnit
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.constraints.ConstraintsChecker
 import app.aaps.core.interfaces.db.PersistenceLayer
@@ -48,6 +50,7 @@ import app.aaps.core.interfaces.rx.weardata.EventData
 import app.aaps.core.interfaces.ui.UiInteraction
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.interfaces.utils.DecimalFormatter
+import app.aaps.core.interfaces.utils.NoteTimestampAllocator
 import app.aaps.core.interfaces.utils.fabric.FabricPrivacy
 import app.aaps.core.objects.constraints.ConstraintObject
 import app.aaps.core.objects.extensions.getCustomizedName
@@ -79,6 +82,7 @@ import io.reactivex.rxjava3.disposables.CompositeDisposable
 import io.reactivex.rxjava3.kotlin.plusAssign
 import java.util.LinkedList
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Provider
 import javax.inject.Singleton
@@ -110,6 +114,7 @@ class CommandQueueImplementation @Inject constructor(
     internal var handler = Handler(HandlerThread(this::class.simpleName + "Handler").also { it.start() }.looper)
 
     private val queue = LinkedList<Command>()
+    private val basalUpdateFailureNoted = AtomicBoolean()
     override var waitingForDisconnect = false
 
     @Volatile var performing: Command? = null
@@ -128,8 +133,9 @@ class CommandQueueImplementation @Inject constructor(
                                setProfile(ProfileSealed.PS(it, activePlugin), it.ids.nightscoutId != null, object : Callback() {
                                    override fun run() {
                                        if (!result.success) {
-                                           uiInteraction.runAlarm(result.comment, rh.gs(app.aaps.core.ui.R.string.failed_update_basal_profile), app.aaps.core.ui.R.raw.boluserror)
+                                           recordBasalUpdateFailure(it.profileName, result.comment)
                                        } else /* if (result.enacted || effective != null && effective.originalEnd < dateUtil.now() && effective.originalDuration != 0L) */ {
+                                           basalUpdateFailureNoted.set(false)
                                            // Pump may return enacted == false if basal profile is the same, but IC/ISF can be different
                                            val nonCustomized = ProfileSealed.PS(it, activePlugin).convertToNonCustomizedProfile(dateUtil)
                                            EPS(
@@ -159,6 +165,28 @@ class CommandQueueImplementation @Inject constructor(
          * Clear old WorkManager jobs, because they survive restart
          */
         workManager.cancelUniqueWork(jobName.name)
+    }
+
+    private fun recordBasalUpdateFailure(profileName: String, reason: String) {
+        val note = "Failed to update basal profile | $profileName | $reason"
+        aapsLogger.error(LTag.PROFILE, note)
+        if (!basalUpdateFailureNoted.compareAndSet(false, true)) return
+
+        val therapyEvent = TE(
+            timestamp = NoteTimestampAllocator.next(dateUtil.now()),
+            type = TE.Type.NOTE,
+            glucoseUnit = profileFunction.getUnits()
+        ).apply { this.note = note }
+        disposable += persistenceLayer.insertPumpTherapyEventIfNewByTimestamp(
+            therapyEvent = therapyEvent,
+            action = Action.CAREPORTAL,
+            source = Sources.Automation,
+            note = "Basal profile update failure",
+            listValues = listOf(ValueWithUnit.SimpleString(note))
+        ).subscribe(
+            { },
+            { error -> aapsLogger.error(LTag.PROFILE, "Failed to save basal profile failure note", error) }
+        )
     }
 
     // Expiry of a timed profile switch fires no event on its own and KeepAliveWorker
