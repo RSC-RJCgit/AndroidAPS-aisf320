@@ -629,8 +629,10 @@ fun NavGraphBuilder.appNavGraph(
 
     composable(AppRoute.QuickLaunchConfig.route) {
         val quickLaunchConfigViewModel: QuickLaunchConfigViewModel = metroViewModel()
+        val large by preferences.observe(BooleanNonKey.QuickLaunchLargeButtons).collectAsStateWithLifecycle()
         QuickLauchConfigScreen(
             viewModel = quickLaunchConfigViewModel,
+            large = large,
             onNavigateBack = { navController.safePopBackStack() }
         )
     }

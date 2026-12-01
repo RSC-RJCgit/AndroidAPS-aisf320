@@ -160,7 +160,7 @@ fun OverviewChipsColumn(
                 onDoubleClick = onSensitivityChipDoubleClick,
                 modifier = Modifier.weight(1f)
             )
-            SimpleGraphsSwitch()
+            SimpleGraphsSwitch(large = largeQuickLaunch)
         }
     }
 }
@@ -258,7 +258,7 @@ private fun GlucoseChipTooltip(description: String, modifier: Modifier, content:
  */
 // 2026-11-27, per explicit request: three modes, D -> S -> U -> D. U draws the main and IOB graphs with upstream's own code.
 @Composable
-private fun SimpleGraphsSwitch() {
+private fun SimpleGraphsSwitch(large: Boolean) {
     if (LocalInspectionMode.current) return
     val preferences = LocalPreferences.current
     val simpleGraphs by preferences.observe(BooleanNonKey.ApsAutoIsfSimpleGraphs).collectAsStateWithLifecycle()
@@ -275,7 +275,7 @@ private fun SimpleGraphsSwitch() {
             upstreamMode -> stringResource(UiStrings.graph_mode_detailed_short)
             else         -> stringResource(UiStrings.graph_mode_simple_short)
         },
-        style = MaterialTheme.typography.titleMedium,
+        style = if (large) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleMedium,
         fontWeight = FontWeight.Bold,
         modifier = Modifier
             .clickable(role = Role.Button) {
@@ -291,7 +291,7 @@ private fun SimpleGraphsSwitch() {
                     }
                 }
             }
-            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .padding(horizontal = if (large) 12.dp else 8.dp, vertical = if (large) 6.dp else 4.dp)
             .semantics { contentDescription = name }
     )
 }

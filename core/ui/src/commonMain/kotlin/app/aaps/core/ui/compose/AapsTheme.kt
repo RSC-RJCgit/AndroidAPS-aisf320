@@ -16,12 +16,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.profile.ProfileUtil
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.interfaces.utils.DecimalFormatter
+import app.aaps.core.keys.BooleanNonKey
 import app.aaps.core.keys.StringKey
 import app.aaps.core.keys.interfaces.ClientRole
 import app.aaps.core.keys.interfaces.Preferences
@@ -78,6 +83,8 @@ fun typographyScaleFor(shortSideDp: Int, longSideDp: Int): Float {
  * (icon sizes, custom shapes) so they match the scaled typography.
  */
 val LocalAapsScale = compositionLocalOf { 1f }
+
+val LocalLargeQuickLaunchLandscape = compositionLocalOf { false }
 
 /**
  * CompositionLocal providing access to user preferences for theme configuration.
@@ -372,6 +379,13 @@ fun AapsTheme(
     // Scale typography up on tablets, as far as the room allows. Orientation-independent.
     val typographyScale = typographyScaleFor(smallestScreenWidthDp(), longestScreenSideDp())
     val scaledMaterialTypography = remember(typographyScale) { Typography().withoutFontPadding().scaled(typographyScale) }
+    val largeQuickLaunch by preferences.observe(BooleanNonKey.QuickLaunchLargeButtons).collectAsState()
+    val density = LocalDensity.current
+    val windowSize = LocalWindowInfo.current.containerSize
+    val largeLandscape = largeQuickLaunch && windowSize.width > windowSize.height &&
+        windowSize.width >= with(density) { 600.dp.roundToPx() }
+    val themeDensity = if (largeLandscape) Density(density.density, density.fontScale * 1.5625f) else density
+
 
     CompositionLocalProvider(
         LocalProfileHelperColors provides profileViewerColors,
@@ -379,6 +393,8 @@ fun AapsTheme(
         LocalGeneralColors provides generalColors,
         LocalSnackbarColors provides snackbarColors,
         LocalAapsScale provides typographyScale,
+        LocalLargeQuickLaunchLandscape provides largeLandscape,
+        LocalDensity provides themeDensity,
     ) {
         MaterialTheme(
             colorScheme = scheme,

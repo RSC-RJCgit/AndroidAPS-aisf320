@@ -82,7 +82,7 @@ fun RunningModeChip(
 
     val haptic = LocalHapticFeedback.current
     val enlargeClosedLoop = largeIcon && mode == RM.Mode.CLOSED_LOOP
-    val iconSize = if (enlargeClosedLoop) 40.dp else AapsSpacing.chipIconSize
+    val iconSize = if (enlargeClosedLoop) 50.dp else AapsSpacing.chipIconSize
     val chipHeight = AapsSpacing.chipHeight * LocalAapsScale.current
 
     // Disable the clickable Surface's 48dp minimum interactive size so this content-width chip

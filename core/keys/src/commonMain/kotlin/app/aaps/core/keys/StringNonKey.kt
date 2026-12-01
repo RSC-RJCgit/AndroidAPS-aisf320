@@ -106,6 +106,9 @@ enum class StringNonKey(
     // The value is a JSON object of title to allowed (true or false). A missing title is not reviewed yet.
     CodedAutomationDecisions(key = "automation_coded_decisions", defaultValue = ""),
     QuickLaunchActions(key = "quick_launch_actions", defaultValue = "[{\"type\":\"bolus_wizard\"},{\"type\":\"plugin\",\"id\":\"NSClientSourcePlugin\"},{\"type\":\"quick_launch_config\"}]"),
+    QuickLaunchCatalogOrder("quick_launch_catalog_order", "", exportable = false),
+    ManageItemOrder("manage_item_order", "", exportable = false),
+    TreatmentItemOrder("treatment_item_order", "", exportable = false),
     InsulinConfiguration("insulin_configuration", "{}", sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)),
     // Fork: the insulin a read-only client chose in Insulin settings (one ICfg as JSON, "" = none). This phone only, never
     // synced: it stamps the master's records that arrive with no insulin (a v3 master sends none).

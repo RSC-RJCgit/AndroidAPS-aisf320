@@ -53,6 +53,8 @@ import app.aaps.core.ui.compose.NumberInputRow
 import app.aaps.core.ui.compose.TonalIcon
 import app.aaps.core.ui.compose.reorderActions
 import app.aaps.core.ui.compose.stringResource
+import app.aaps.core.keys.StringNonKey
+import app.aaps.core.ui.compose.LocalPreferences
 import app.aaps.ui.UiStrings
 import kotlinx.coroutines.launch
 import sh.calvin.reorderable.ReorderableItem
@@ -62,8 +64,9 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 fun QuickLauchConfigScreen(
     viewModel: QuickLaunchConfigViewModel,
     onNavigateBack: () -> Unit,
-    modifier: Modifier = Modifier
-) {
+    modifier: Modifier = Modifier,
+    large: Boolean = false
+) = QuickLaunchScreenSizing(large) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var editingProfileIndex by remember { mutableIntStateOf(-1) }
     val editingProfileAction = (state.selectedItems.getOrNull(editingProfileIndex)?.action as? QuickLaunchAction.ProfileAction)
@@ -83,9 +86,52 @@ fun QuickLauchConfigScreen(
         )
     }
 
+    val treatmentItems = state.availableStaticItems.filter {
+        it.action.elementType?.category in setOf(ElementCategory.TREATMENT, ElementCategory.CGM)
+    }
+    val manageItems = state.availableStaticItems.filter {
+        it.action is QuickLaunchAction.CodedAction || it.action.elementType?.category == ElementCategory.MANAGEMENT
+    }
+    val careItems = state.availableStaticItems.filter {
+        it.action.elementType?.category in setOf(ElementCategory.CAREPORTAL, ElementCategory.DEVICE)
+    }
+    val catalogSections = mapOf(
+        "treatment" to treatmentItems,
+        "manage" to manageItems,
+        "care" to careItems,
+        "qw" to state.availableQuickWizardItems,
+        "scene" to state.availableSceneItems,
+        "auto" to state.availableAutomationItems,
+        "tt" to state.availableTtPresetItems,
+        "profile" to state.availableProfileItems,
+    ) + state.availablePluginGroups.associate { "plugin_${it.pluginType}" to it.items }
+    val catalogPreferences = if (large) LocalPreferences.current else null
+    val savedOrder = if (catalogPreferences != null) {
+        val encoded by catalogPreferences.observe(StringNonKey.QuickLaunchCatalogOrder).collectAsStateWithLifecycle()
+        decodeOrder(encoded)
+    } else emptyList()
+    val orderedSections = catalogSections.mapValues { (section, entries) ->
+        val byId = entries.associateBy { catalogKey(section, it) }
+        (savedOrder.filter { it in byId } + byId.keys).distinct().map { byId.getValue(it) }
+    }
     val lazyListState = rememberLazyListState()
     val reorderableState = rememberReorderableLazyListState(lazyListState) { from, to ->
-        viewModel.moveItem(from.index - 1, to.index - 1) // -1 to account for the header item
+        val fromKey = from.key as? String ?: return@rememberReorderableLazyListState
+        val toKey = to.key as? String ?: return@rememberReorderableLazyListState
+        if (fromKey.startsWith("selected_") && toKey.startsWith("selected_")) {
+            viewModel.moveItem(from.index - 1, to.index - 1)
+        } else if (catalogPreferences != null) {
+            for ((section, entries) in orderedSections) {
+                val ids = entries.map { catalogKey(section, it) }
+                val fromIndex = ids.indexOf(fromKey)
+                val toIndex = ids.indexOf(toKey)
+                if (fromIndex >= 0 && toIndex >= 0 && fromIndex != toIndex) {
+                    val reordered = ids.toMutableList().apply { add(toIndex, removeAt(fromIndex)) }
+                    saveSectionOrder(catalogPreferences, StringNonKey.QuickLaunchCatalogOrder, reordered)
+                    break
+                }
+            }
+        }
     }
     val coroutineScope = rememberCoroutineScope()
     var previousSelectedCount by remember { mutableIntStateOf(state.selectedItems.size) }
@@ -170,131 +216,36 @@ fun QuickLauchConfigScreen(
                 }
             }
 
-            // ── Available: Treatment ── (whole section hidden when empty — e.g. all visibility-filtered on a client)
-            val treatmentItems = state.availableStaticItems.filter {
-                it.action.elementType?.category in setOf(ElementCategory.TREATMENT, ElementCategory.CGM)
-            }
-            if (treatmentItems.isNotEmpty()) {
-                item(key = "divider_treatment") {
-                    HorizontalDivider()
-                }
-                item(key = "header_treatment") {
-                    SectionHeader(stringResource(UiStrings.quick_launch_category_treatment))
-                }
-                items(treatmentItems, key = { "avail_${it.action.typeId}" }) { item ->
-                    AvailableActionItem(item = item, onAdd = { viewModel.addAction(item.action) }, modifier = Modifier.animateItem())
-                }
-            }
-
-            // ── Available: Manage ── (hidden when empty)
-            // Same header string as the Manage sheet, so the two lists name this group the same way.
-            val manageItems = state.availableStaticItems.filter {
-                it.action is QuickLaunchAction.CodedAction || it.action.elementType?.category == ElementCategory.MANAGEMENT
-            }
-            if (manageItems.isNotEmpty()) {
-                item(key = "divider_manage") {
-                    HorizontalDivider()
-                }
-                item(key = "header_manage") {
-                    SectionHeader(stringResource(CoreUiStrings.manage))
-                }
-                items(manageItems, key = { "avail_${it.action.typeId}" }) { item ->
-                    AvailableActionItem(item = item, onAdd = { viewModel.addAction(item.action) }, modifier = Modifier.animateItem())
+            fun catalogSection(section: String, title: @Composable () -> String) {
+                val entries = orderedSections.getValue(section)
+                if (entries.isEmpty()) return
+                item(key = "divider_$section") { HorizontalDivider() }
+                item(key = "header_$section") { SectionHeader(title()) }
+                items(entries, key = { catalogKey(section, it) }) { item ->
+                    val id = catalogKey(section, item)
+                    if (large && entries.size > 1) {
+                        ReorderableItem(reorderableState, key = id, modifier = Modifier.animateItem()) { _ ->
+                            AvailableActionItem(
+                                item = item,
+                                onAdd = { viewModel.addAction(item.action) },
+                                modifier = Modifier.longPressDraggableHandle()
+                            )
+                        }
+                    } else {
+                        AvailableActionItem(item, { viewModel.addAction(item.action) }, Modifier.animateItem())
+                    }
                 }
             }
-
-            // ── Available: Care Portal ── (hidden when empty)
-            val careItems = state.availableStaticItems.filter {
-                it.action.elementType?.category in setOf(ElementCategory.CAREPORTAL, ElementCategory.DEVICE)
-            }
-            if (careItems.isNotEmpty()) {
-                item(key = "divider_care") {
-                    HorizontalDivider()
-                }
-                item(key = "header_care") {
-                    SectionHeader(stringResource(UiStrings.quick_launch_category_care))
-                }
-                items(careItems, key = { "avail_${it.action.typeId}" }) { item ->
-                    AvailableActionItem(item = item, onAdd = { viewModel.addAction(item.action) }, modifier = Modifier.animateItem())
-                }
-            }
-
-            // ── Dynamic: Quick Wizard ── (hidden when empty)
-            if (state.availableQuickWizardItems.isNotEmpty()) {
-                item(key = "divider_qw") {
-                    HorizontalDivider()
-                }
-                item(key = "header_qw") {
-                    SectionHeader(stringResource(UiStrings.quick_launch_category_quick_wizard))
-                }
-                items(state.availableQuickWizardItems, key = { "avail_qw_${it.action.dynamicId}" }) { item ->
-                    AvailableActionItem(item = item, onAdd = { viewModel.addAction(item.action) }, modifier = Modifier.animateItem())
-                }
-            }
-
-            // ── Dynamic: Scenes ──
-            if (state.availableSceneItems.isNotEmpty()) {
-                item(key = "divider_scenes") {
-                    HorizontalDivider(modifier = Modifier.padding(start = 56.dp))
-                }
-                item(key = "header_scenes") {
-                    SectionHeader(stringResource(CoreUiStrings.scenes))
-                }
-                items(state.availableSceneItems, key = { "avail_scene_${it.action.dynamicId}" }) { item ->
-                    AvailableActionItem(item = item, onAdd = { viewModel.addAction(item.action) }, modifier = Modifier.animateItem())
-                }
-            }
-
-            // ── Dynamic: Automation ── (hidden when empty)
-            if (state.availableAutomationItems.isNotEmpty()) {
-                item(key = "divider_auto") {
-                    HorizontalDivider()
-                }
-                item(key = "header_auto") {
-                    SectionHeader(stringResource(UiStrings.quick_launch_category_automation))
-                }
-                items(state.availableAutomationItems, key = { "avail_auto_${it.action.dynamicId}" }) { item ->
-                    AvailableActionItem(item = item, onAdd = { viewModel.addAction(item.action) }, modifier = Modifier.animateItem())
-                }
-            }
-
-            // ── Dynamic: TT Presets ── (hidden when empty)
-            if (state.availableTtPresetItems.isNotEmpty()) {
-                item(key = "divider_tt") {
-                    HorizontalDivider()
-                }
-                item(key = "header_tt") {
-                    SectionHeader(stringResource(UiStrings.quick_launch_category_temp_target))
-                }
-                items(state.availableTtPresetItems, key = { "avail_tt_${it.action.dynamicId}" }) { item ->
-                    AvailableActionItem(item = item, onAdd = { viewModel.addAction(item.action) }, modifier = Modifier.animateItem())
-                }
-            }
-
-            // ── Dynamic: Profiles ── (hidden when empty)
-            if (state.availableProfileItems.isNotEmpty()) {
-                item(key = "divider_profiles") {
-                    HorizontalDivider()
-                }
-                item(key = "header_profiles") {
-                    SectionHeader(stringResource(UiStrings.quick_launch_category_profile))
-                }
-                items(state.availableProfileItems, key = { "avail_profile_${it.action.dynamicId}" }) { item ->
-                    AvailableActionItem(item = item, onAdd = { viewModel.addAction(item.action) }, modifier = Modifier.animateItem())
-                }
-            }
-
-            // ── Dynamic: Plugins (grouped by type) ──
+            catalogSection("treatment") { stringResource(UiStrings.quick_launch_category_treatment) }
+            catalogSection("manage") { stringResource(CoreUiStrings.manage) }
+            catalogSection("care") { stringResource(UiStrings.quick_launch_category_care) }
+            catalogSection("qw") { stringResource(UiStrings.quick_launch_category_quick_wizard) }
+            catalogSection("scene") { stringResource(CoreUiStrings.scenes) }
+            catalogSection("auto") { stringResource(UiStrings.quick_launch_category_automation) }
+            catalogSection("tt") { stringResource(UiStrings.quick_launch_category_temp_target) }
+            catalogSection("profile") { stringResource(UiStrings.quick_launch_category_profile) }
             state.availablePluginGroups.forEach { group ->
-                item(key = "divider_plugin_${group.pluginType}") {
-                    HorizontalDivider()
-                }
-                item(key = "header_plugin_${group.pluginType}") {
-                    SectionHeader(stringResource(group.labelResId))
-                }
-                items(group.items, key = { "avail_plugin_${it.action.dynamicId}" }) { item ->
-                    AvailableActionItem(item = item, onAdd = { viewModel.addAction(item.action) }, modifier = Modifier.animateItem())
-                }
+                catalogSection("plugin_${group.pluginType}") { stringResource(group.labelResId) }
             }
 
             // Bottom spacing
@@ -302,6 +253,9 @@ fun QuickLauchConfigScreen(
         }
     }
 }
+
+private fun catalogKey(section: String, item: ResolvedQuickLaunchItem): String =
+    "catalog:${section}:${item.action.typeId}:${item.action.dynamicId.orEmpty()}"
 
 @Composable
 private fun SectionHeader(text: String) {
@@ -344,7 +298,11 @@ private fun SelectedActionItem(
         headlineContent = {
             Text(text = item.label, color = color)
         },
-        supportingContent = item.description?.let { desc ->
+        supportingContent = item.description?.takeIf {
+            !LocalLargeQuickLaunchScreen.current || item.action is QuickLaunchAction.QuickWizardAction ||
+                item.action is QuickLaunchAction.TempTargetPreset || item.action is QuickLaunchAction.SceneAction ||
+                item.action is QuickLaunchAction.AutomationAction
+        }?.let { desc ->
             { Text(text = desc, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         },
         leadingContent = {
@@ -409,7 +367,11 @@ private fun AvailableActionItem(
         headlineContent = {
             Text(text = item.label, color = color)
         },
-        supportingContent = item.description?.let { desc ->
+        supportingContent = item.description?.takeIf {
+            !LocalLargeQuickLaunchScreen.current || item.action is QuickLaunchAction.QuickWizardAction ||
+                item.action is QuickLaunchAction.TempTargetPreset || item.action is QuickLaunchAction.SceneAction ||
+                item.action is QuickLaunchAction.AutomationAction
+        }?.let { desc ->
             { Text(text = desc, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         },
         leadingContent = {

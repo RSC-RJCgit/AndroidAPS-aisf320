@@ -72,6 +72,11 @@ import app.aaps.core.ui.compose.navigation.label
 import app.aaps.core.ui.compose.rememberBringIntoViewOnExpand
 import app.aaps.core.ui.compose.stringResource
 import app.aaps.core.ui.compose.stringResourceOrNull
+import app.aaps.core.keys.StringNonKey
+import app.aaps.ui.compose.quickLaunch.orderedQuickLaunchSection
+import app.aaps.ui.compose.quickLaunch.LocalLargeQuickLaunchScreen
+import app.aaps.ui.compose.quickLaunch.QuickLaunchScreenSizing
+import app.aaps.ui.compose.quickLaunch.largeQuickLaunchEnabled
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -104,7 +109,7 @@ fun ManageBottomSheet(
     onCancelTempBasalClick: () -> Unit,
     onCancelExtendedBolusClick: () -> Unit,
     onCustomActionClick: (CustomAction) -> Unit
-) {
+) = QuickLaunchScreenSizing(largeQuickLaunchEnabled()) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     ModalBottomSheet(
@@ -381,7 +386,7 @@ internal fun ManageBottomSheetContent(
                             )
                         }
                     } else if (showTempBasal) {
-                        add(ElementType.TEMP_BASAL) { modifier ->
+                        add(ElementType.TEMP_BASAL, id = "alternate:TEMP_BASAL") { modifier ->
                             ManageGridItem(
                                 elementType = ElementType.TEMP_BASAL,
                                 text = stringResource(CoreUiStrings.tempbasal_button),
@@ -404,7 +409,7 @@ internal fun ManageBottomSheetContent(
                             )
                         }
                     } else if (showExtendedBolus) {
-                        add(ElementType.EXTENDED_BOLUS) { modifier ->
+                        add(ElementType.EXTENDED_BOLUS, id = "alternate:EXTENDED_BOLUS") { modifier ->
                             ManageGridItem(
                                 elementType = ElementType.EXTENDED_BOLUS,
                                 text = stringResource(CoreUiStrings.extended_bolus_button),
@@ -493,7 +498,7 @@ internal fun ManageBottomSheetContent(
             val pumpColor = ElementType.PUMP.color()
             GridSection(modifier = Modifier.padding(horizontal = 16.dp)) {
                 customActions.forEach { action ->
-                    add { modifier ->
+                    add(id = "pump:${action.name}") { modifier ->
                         ManageGridItem(
                             text = stringResource(action.name),
                             icon = action.icon,
@@ -544,26 +549,20 @@ private fun GridSection(
     val items = GridSectionScope(LocalClientRole.current).apply(content).items
     if (items.isEmpty()) return
     header?.invoke()
-    Column(
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = modifier
-    ) {
-        items.chunked(2).forEach { rowItems ->
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(IntrinsicSize.Max)
-            ) {
-                rowItems.forEach { item ->
-                    item(
-                        Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                    )
-                }
-                if (rowItems.size == 1) {
-                    Spacer(modifier = Modifier.weight(1f))
+    orderedQuickLaunchSection(StringNonKey.ManageItemOrder, items.keys.toList()) { ordered, dragModifier ->
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = modifier
+        ) {
+            ordered.chunked(2).forEach { rowItems ->
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max)
+                ) {
+                    rowItems.forEach { id ->
+                        items.getValue(id)(Modifier.weight(1f).fillMaxHeight().then(dragModifier(id)))
+                    }
+                    if (rowItems.size == 1) Spacer(modifier = Modifier.weight(1f))
                 }
             }
         }
@@ -572,11 +571,11 @@ private fun GridSection(
 
 private class GridSectionScope(private val role: ClientRole) {
 
-    val items = mutableListOf<@Composable (Modifier) -> Unit>()
+    val items = linkedMapOf<String, @Composable (Modifier) -> Unit>()
 
     /** Adds [item], unless it opens [elementType] and this phone's role cannot use that (the master would refuse it). */
-    fun add(elementType: ElementType? = null, item: @Composable (Modifier) -> Unit) {
-        if (elementType == null || role.allows(elementType.role)) items.add(item)
+    fun add(elementType: ElementType? = null, id: String = requireNotNull(elementType).name, item: @Composable (Modifier) -> Unit) {
+        if (elementType == null || role.allows(elementType.role)) items[id] = item
     }
 }
 
@@ -643,7 +642,7 @@ private fun ManageGridItem(
     val color = elementType.color()
     val label = text ?: (stringResourceOrNull(elementType.label()) ?: "")
     val desc = elementType.description()
-    val description = stringResourceOrNull(desc)
+    val description = if (LocalLargeQuickLaunchScreen.current) null else stringResourceOrNull(desc)
     // A relayed action (visible only to master/paired-client) is also DISABLED when the master is unreachable or
     // has remote control turned off — not just hidden when unpaired. Non-relayed entries (Pump, Pair-with-master)
     // use their own visibility lambda, so they stay enabled (the only thing you can still do is re-pair).

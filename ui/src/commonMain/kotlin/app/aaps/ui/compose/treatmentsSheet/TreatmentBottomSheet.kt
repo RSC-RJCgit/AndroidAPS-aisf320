@@ -1,6 +1,7 @@
 package app.aaps.ui.compose.treatmentsSheet
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -58,6 +59,11 @@ import app.aaps.core.ui.compose.stringResource
 import app.aaps.core.ui.compose.stringResourceOrNull
 import app.aaps.ui.UiStrings
 import app.aaps.ui.compose.main.QuickWizardItem
+import app.aaps.core.keys.StringNonKey
+import app.aaps.ui.compose.quickLaunch.orderedQuickLaunchSection
+import app.aaps.ui.compose.quickLaunch.LocalLargeQuickLaunchScreen
+import app.aaps.ui.compose.quickLaunch.QuickLaunchScreenSizing
+import app.aaps.ui.compose.quickLaunch.largeQuickLaunchEnabled
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -82,7 +88,7 @@ fun TreatmentBottomSheet(
     onQuickWizardTrio: ((String) -> Unit)? = null,
     // What Trio remote control still lacks; while not empty the Trio buttons are greyed out and say so (2026-11-07)
     quickWizardTrioMissing: List<TextRef> = emptyList(),
-) {
+) = QuickLaunchScreenSizing(largeQuickLaunchEnabled()) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var showSettings by remember { mutableStateOf(false) }
 
@@ -192,74 +198,80 @@ internal fun TreatmentSelectionContent(
 
         // QuickWizard entries (left out, with their divider, for a role below meal assistant)
         val quickWizardShown = if (LocalClientRole.current.allows(ElementType.QUICK_WIZARD.role)) quickWizardItems else emptyList()
-        quickWizardShown.forEach { item ->
-            val itemEnabled = item.isEnabled && editingEnabled
-            val itemIcon = when (item.mode) {
-                1    -> IcBolus    // INSULIN
-                2    -> IcCarbs    // CARBS
-                else -> ElementType.QUICK_WIZARD.icon() // WIZARD
-            }
-            val itemColor = when (item.mode) {
-                1    -> ElementType.INSULIN.color()
-                2    -> ElementType.CARBS.color()
-                else -> ElementType.QUICK_WIZARD.color()
-            }
-            val supportingText = if (itemEnabled) item.detail
-            else item.disabledReason?.let { reason ->
-                if (item.detail != null) "${item.detail} — $reason" else reason
-            } ?: item.detail
-            ListItem(
-                headlineContent = {
-                    Text(
-                        text = item.buttonText,
-                        color = if (itemEnabled) itemColor
-                        else MaterialTheme.colorScheme.onSurface.copy(alpha = disabledAlpha)
-                    )
-                },
-                supportingContent = supportingText?.let {
-                    {
-                        Text(
-                            text = it,
-                            color = if (itemEnabled) MaterialTheme.colorScheme.onSurfaceVariant
-                            else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = disabledAlpha)
-                        )
+        val wizardById = quickWizardShown.associateBy { "wizard:${it.guid}" }
+        orderedQuickLaunchSection(StringNonKey.TreatmentItemOrder, wizardById.keys.toList()) { ordered, dragModifier ->
+            ordered.forEach { id ->
+                val item = wizardById.getValue(id)
+                Box(modifier = dragModifier(id)) {
+                    val itemEnabled = item.isEnabled && editingEnabled
+                    val itemIcon = when (item.mode) {
+                        1    -> IcBolus    // INSULIN
+                        2    -> IcCarbs    // CARBS
+                        else -> ElementType.QUICK_WIZARD.icon() // WIZARD
                     }
-                },
-                leadingContent = {
-                    TonalIcon(
-                        icon = itemIcon,
-                        color = if (itemEnabled) itemColor
-                        else MaterialTheme.colorScheme.onSurface.copy(alpha = disabledAlpha),
-                        enabled = itemEnabled
-                    )
-                },
-                // Trio button (2026-11-07, per explicit request): sends this entry to Trio instead, worked out on this
-                // phone. Shown whenever Trio remote control is set up, even when the AAPS route is disabled.
-                trailingContent = onQuickWizardTrio?.let { sendToTrio ->
-                    {
-                        // Greyed out while Trio remote control is incomplete; a tap then says what is missing (2026-11-07)
-                        val trioMissing = quickWizardTrioMissing.isNotEmpty()
-                        TextButton(onClick = {
-                            if (trioMissing) showTrioMissing = true
-                            else {
-                                onDismiss()
-                                sendToTrio(item.guid)
-                            }
-                        }) {
+                    val itemColor = when (item.mode) {
+                        1    -> ElementType.INSULIN.color()
+                        2    -> ElementType.CARBS.color()
+                        else -> ElementType.QUICK_WIZARD.color()
+                    }
+                    val supportingText = if (itemEnabled) item.detail
+                    else item.disabledReason?.let { reason ->
+                        if (item.detail != null) "${item.detail} — $reason" else reason
+                    } ?: item.detail
+                    ListItem(
+                        headlineContent = {
                             Text(
-                                stringResource(UiStrings.quickwizard_trio),
-                                color = if (trioMissing) MaterialTheme.colorScheme.onSurface.copy(alpha = disabledAlpha)
-                                else MaterialTheme.colorScheme.primary
+                                text = item.buttonText,
+                                color = if (itemEnabled) itemColor
+                                else MaterialTheme.colorScheme.onSurface.copy(alpha = disabledAlpha)
                             )
-                        }
-                    }
-                },
-                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
-                modifier = if (itemEnabled) Modifier.clickable {
-                    onDismiss()
-                    onNavigate(NavigationRequest.QuickWizard(item.guid))
-                } else Modifier
-            )
+                        },
+                        supportingContent = supportingText?.let {
+                            {
+                                Text(
+                                    text = it,
+                                    color = if (itemEnabled) MaterialTheme.colorScheme.onSurfaceVariant
+                                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = disabledAlpha)
+                                )
+                            }
+                        },
+                        leadingContent = {
+                            TonalIcon(
+                                icon = itemIcon,
+                                color = if (itemEnabled) itemColor
+                                else MaterialTheme.colorScheme.onSurface.copy(alpha = disabledAlpha),
+                                enabled = itemEnabled
+                            )
+                        },
+                        // Trio button (2026-11-07, per explicit request): sends this entry to Trio instead, worked out on this
+                        // phone. Shown whenever Trio remote control is set up, even when the AAPS route is disabled.
+                        trailingContent = onQuickWizardTrio?.let { sendToTrio ->
+                            {
+                                // Greyed out while Trio remote control is incomplete; a tap then says what is missing (2026-11-07)
+                                val trioMissing = quickWizardTrioMissing.isNotEmpty()
+                                TextButton(onClick = {
+                                    if (trioMissing) showTrioMissing = true
+                                    else {
+                                        onDismiss()
+                                        sendToTrio(item.guid)
+                                    }
+                                }) {
+                                    Text(
+                                        stringResource(UiStrings.quickwizard_trio),
+                                        color = if (trioMissing) MaterialTheme.colorScheme.onSurface.copy(alpha = disabledAlpha)
+                                        else MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                        },
+                        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
+                        modifier = if (itemEnabled) Modifier.clickable {
+                            onDismiss()
+                            onNavigate(NavigationRequest.QuickWizard(item.guid))
+                        } else Modifier
+                    )
+                }
+            }
         }
 
         // Divider between QuickWizard and other buttons
@@ -267,71 +279,30 @@ internal fun TreatmentSelectionContent(
             HorizontalDivider(modifier = Modifier.padding(start = 56.dp))
         }
 
-        // CGM: the active BG source's screen (a CGM driver) or its vendor app, with that source's icon
-        if (showCgm) {
-            TreatmentItem(
-                elementType = ElementType.CGM,
-                icon = cgmIcon,
-                enabled = true,
-                disabledAlpha = disabledAlpha,
-                onDismiss = onDismiss,
-                onClick = { onNavigate(NavigationRequest.Element(ElementType.CGM)) }
-            )
-        }
-
-        // Calibration
-        if (showCalibration) {
-            TreatmentItem(
-                elementType = ElementType.CALIBRATION,
-                enabled = true,
-                disabledAlpha = disabledAlpha,
-                onDismiss = onDismiss,
-                onClick = { onNavigate(NavigationRequest.Element(ElementType.CALIBRATION)) }
-            )
-        }
-
-        // Treatment
-        if (showTreatment) {
-            TreatmentItem(
-                elementType = ElementType.TREATMENT,
-                enabled = true,
-                disabledAlpha = disabledAlpha,
-                onDismiss = onDismiss,
-                onClick = { onNavigate(NavigationRequest.Element(ElementType.TREATMENT)) }
-            )
-        }
-
-        // Insulin
-        if (showInsulin) {
-            TreatmentItem(
-                elementType = ElementType.INSULIN,
-                enabled = true,
-                disabledAlpha = disabledAlpha,
-                onDismiss = onDismiss,
-                onClick = { onNavigate(NavigationRequest.Element(ElementType.INSULIN)) }
-            )
-        }
-
-        // Carbs
-        if (showCarbs) {
-            TreatmentItem(
-                elementType = ElementType.CARBS,
-                enabled = true,
-                disabledAlpha = disabledAlpha,
-                onDismiss = onDismiss,
-                onClick = { onNavigate(NavigationRequest.Element(ElementType.CARBS)) }
-            )
-        }
-
-        // Calculator
-        if (showCalculator) {
-            TreatmentItem(
-                elementType = ElementType.BOLUS_WIZARD,
-                enabled = true,
-                disabledAlpha = disabledAlpha,
-                onDismiss = onDismiss,
-                onClick = { onNavigate(NavigationRequest.Element(ElementType.BOLUS_WIZARD)) }
-            )
+        val role = LocalClientRole.current
+        val treatmentTypes = buildList {
+            if (showCgm) add(ElementType.CGM)
+            if (showCalibration) add(ElementType.CALIBRATION)
+            if (showTreatment) add(ElementType.TREATMENT)
+            if (showInsulin) add(ElementType.INSULIN)
+            if (showCarbs) add(ElementType.CARBS)
+            if (showCalculator) add(ElementType.BOLUS_WIZARD)
+        }.filter { role.allows(it.role) }
+        val treatmentById = treatmentTypes.associateBy { it.name }
+        orderedQuickLaunchSection(StringNonKey.TreatmentItemOrder, treatmentById.keys.toList()) { ordered, dragModifier ->
+            ordered.forEach { id ->
+                val type = treatmentById.getValue(id)
+                Box(modifier = dragModifier(id)) {
+                    TreatmentItem(
+                        elementType = type,
+                        icon = cgmIcon.takeIf { type == ElementType.CGM },
+                        enabled = true,
+                        disabledAlpha = disabledAlpha,
+                        onDismiss = onDismiss,
+                        onClick = { onNavigate(NavigationRequest.Element(type)) }
+                    )
+                }
+            }
         }
     }
 }
@@ -391,7 +362,7 @@ private fun TreatmentItem(
                 else MaterialTheme.colorScheme.onSurface.copy(alpha = disabledAlpha)
             )
         },
-        supportingContent = if (desc != null) {
+        supportingContent = if (desc != null && !LocalLargeQuickLaunchScreen.current) {
             {
                 Text(
                     text = stringResource(desc),
