@@ -113,10 +113,12 @@ import app.aaps.ui.UiStrings
 import app.aaps.ui.compose.overview.graphs.deviceChangeOf
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedInject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -135,6 +137,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.max
+import kotlin.time.TimeSource
 
 /**
  * Implementation of OverviewDataCache using MutableStateFlow.
@@ -403,12 +406,24 @@ class OverviewDataCacheImpl(
     // the functions that use them - they were still null when a debounced emission arrived before
     // construction finished, and the collector died with
     // "NullPointerException: ... Mutex.lock(...) on a null object reference".
-    // What the locks are for is explained on rebuildBasalGraph.
     private val runningModeRebuildMutex = Mutex()
     private val targetLineRebuildMutex = Mutex()
-    private val basalRebuildMutex = Mutex()
+    private val basalRebuildRequests = Channel<String>(Channel.CONFLATED)
 
     init {
+        // One rebuild at a time, with one follow-up for changes that arrive while it runs.
+        scope.launch {
+            for (reason in basalRebuildRequests) {
+                try {
+                    rebuildBasalGraph(reason)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    aapsLogger.error(LTag.UI, "Basal graph rebuild failed: $reason", e)
+                }
+            }
+        }
+
         // Scope-agnostic: always bridge calculation progress into the flow.
         scope.launch {
             signals.progress.collect { _calcProgressFlow.value = it }
@@ -426,7 +441,7 @@ class OverviewDataCacheImpl(
                     rebuildEpsGraph()
                     rebuildRunningModeGraph()
                     rebuildTargetLine()
-                    rebuildBasalGraph()
+                    basalRebuildRequests.trySend("visible range")
                     rebuildHeartRateGraph()
                     rebuildStepsGraph()
                 }
@@ -443,7 +458,7 @@ class OverviewDataCacheImpl(
                 .collect {
                     rebuildRunningModeGraph()
                     rebuildTargetLine()
-                    rebuildBasalGraph()
+                    if (observeDatabase && showPredictions) basalRebuildRequests.trySend("predictions")
                 }
         }
 
@@ -459,7 +474,7 @@ class OverviewDataCacheImpl(
                 .collect {
                     rebuildRunningModeGraph()
                     rebuildTargetLine()
-                    rebuildBasalGraph()
+                    basalRebuildRequests.trySend("prediction overlay")
                 }
         }
 
@@ -535,7 +550,7 @@ class OverviewDataCacheImpl(
                         rebuildEpsGraph()
                         rebuildRunningModeGraph()
                         rebuildTargetLine()
-                        rebuildBasalGraph()
+                        basalRebuildRequests.trySend("foreground")
                         rebuildHeartRateGraph()
                         rebuildStepsGraph()
                     }
@@ -629,7 +644,7 @@ class OverviewDataCacheImpl(
                         updateProfileFromDatabase()
                         updateTempTargetFromDatabase()
                         rebuildUnlessPaused { rebuildTargetLine() }
-                        rebuildUnlessPaused { rebuildBasalGraph() }
+                        rebuildUnlessPaused { basalRebuildRequests.trySend("effective profile") }
                     }
             }
 
@@ -639,7 +654,7 @@ class OverviewDataCacheImpl(
                     .compensateForClockSkew(config, dateUtil)
                     .debounce(300)
                     .collect {
-                        rebuildUnlessPaused { rebuildBasalGraph() }
+                        rebuildUnlessPaused { basalRebuildRequests.trySend("temporary basal") }
                         updateTbrFromDatabase()
                     }
             }
@@ -647,7 +662,7 @@ class OverviewDataCacheImpl(
                 persistenceLayer.observeChanges(EB::class)
                     .compensateForClockSkew(config, dateUtil)
                     .debounce(300)
-                    .collect { rebuildUnlessPaused { rebuildBasalGraph() } }
+                    .collect { rebuildUnlessPaused { basalRebuildRequests.trySend("extended bolus") } }
             }
 
             // observeChanges() does not fire when the DB is wiped via clearAllTables().
@@ -1297,24 +1312,8 @@ class OverviewDataCacheImpl(
         _targetLineFlow.value = TargetLineData(targets.finite("target line"))
     }
 
-    /**
-     * Serialises basal rebuilds, and is the reason [graphTimeRange] is read *inside* it.
-     *
-     * Five separate collectors call [rebuildBasalGraph] - the time-range shift, new predictions,
-     * profile changes, `TB` changes and `EB` changes - each on its own coroutine. Without this they
-     * could run at the same time, and since the function captures its `toTime` at the top and writes
-     * the flow at the bottom, **the last writer won rather than the newest**: a rebuild that started
-     * earlier, with an older `toTime`, could finish after a fresher one and overwrite it. The graph
-     * then ended before "now" until something triggered another rebuild.
-     *
-     * That race is not the only way the line can stop short - see [graphEndTime] for the other one,
-     * which needs no timing at all.
-     *
-     * Holding the lock across the read makes "finished last" and "started last" the same rebuild, so
-     * the freshest range always wins. Reading the range before taking the lock would leave the bug
-     * in place.
-     */
-    private suspend fun rebuildBasalGraph(): Unit = basalRebuildMutex.withLock {
+    private suspend fun rebuildBasalGraph(reason: String) {
+        val started = TimeSource.Monotonic.markNow()
         val (fromTime, toTime) = graphTimeRange() ?: return
         val endTime = graphEndTime(toTime)
         val profileBasal = mutableListOf<GraphDataPoint>()
@@ -1396,7 +1395,7 @@ class OverviewDataCacheImpl(
         // says which of the two put it there. `GraphViewModel` logs the axis end under the same
         // tag, and the two lines together are the whole story.
         aapsLogger.debug(LTag.UI) {
-            "Basal graph rebuilt: from=${dateUtil.dateAndTimeAndSecondsString(fromTime)} " +
+            "Basal graph rebuilt: reason=$reason duration=${started.elapsedNow()} from=${dateUtil.dateAndTimeAndSecondsString(fromTime)} " +
                 "rangeEnd=${dateUtil.dateAndTimeAndSecondsString(toTime)} " +
                 "predictions=${loop.lastRun?.constraintsProcessed?.latestPredictionsTime?.let { dateUtil.dateAndTimeAndSecondsString(it) } ?: "none"} " +
                 "drawnTo=${dateUtil.dateAndTimeAndSecondsString(endTime)} " +
