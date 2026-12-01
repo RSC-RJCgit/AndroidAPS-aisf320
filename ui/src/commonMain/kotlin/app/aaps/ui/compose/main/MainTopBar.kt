@@ -67,6 +67,9 @@ fun MainTopBar(
     modifier: Modifier = Modifier,
     quickLaunchAnchor: QuickLaunchAnchor? = null
 ) {
+    val menuAnchor = if (quickLaunchAnchor == null) Modifier else Modifier.onGloballyPositioned { coordinates ->
+        quickLaunchAnchor.menuBounds = Rect(coordinates.positionInRoot(), coordinates.size.toSize())
+    }
     val searchBarAnchor = if (quickLaunchAnchor == null) Modifier else Modifier.onGloballyPositioned { coordinates ->
         quickLaunchAnchor.searchBounds = Rect(coordinates.positionInRoot(), coordinates.size.toSize())
     }
@@ -89,7 +92,7 @@ fun MainTopBar(
                 .height(AapsSpacing.compactTopBarHeight)
                 .padding(horizontal = 4.dp)
         ) {
-            IconButton(onClick = onMenuClick) {
+            IconButton(onClick = onMenuClick, modifier = menuAnchor) {
                 Icon(
                     imageVector = Icons.Default.Menu,
                     contentDescription = stringResource(CoreUiStrings.open_navigation)
@@ -126,7 +129,7 @@ fun MainTopBar(
             }
         },
         navigationIcon = {
-            IconButton(onClick = onMenuClick) {
+            IconButton(onClick = onMenuClick, modifier = menuAnchor) {
                 Icon(
                     imageVector = Icons.Default.Menu,
                     contentDescription = stringResource(CoreUiStrings.open_navigation)

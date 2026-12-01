@@ -1,5 +1,6 @@
 package app.aaps.ui.compose.profileManagement
 
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,7 +27,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.aaps.core.data.model.EPS
 import app.aaps.core.data.time.T
@@ -126,17 +126,16 @@ internal fun ProfileCarouselCard(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                // Profile name. The card has a fixed height: the name takes what the other lines leave,
-                // so with a large font it loses lines and the sum and the active state stay visible.
+                // Scroll long names within the card without taking space from the details below.
                 Text(
                     text = profileName,
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = contentColor,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+                    maxLines = 1,
+                    softWrap = false,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.weight(1f, fill = false)
+                    modifier = Modifier.weight(1f, fill = false).basicMarquee()
                 )
 
                 Spacer(modifier = Modifier.height(4.dp))
@@ -186,7 +185,8 @@ internal fun ProfileCarouselCard(
                         color = if (isModified) contentColor else AapsTheme.generalColors.activeInsulinText,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        softWrap = false,
+                        modifier = Modifier.basicMarquee()
                     )
 
                     // Percentage, timeshift and remaining time for active profile

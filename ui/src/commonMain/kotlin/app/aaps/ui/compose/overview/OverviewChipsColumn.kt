@@ -99,6 +99,10 @@ fun OverviewChipsColumn(
     commandsAllowed: Boolean = true,
     modifier: Modifier = Modifier
 ) {
+    val largeQuickLaunch = if (LocalInspectionMode.current) false else {
+        val large by LocalPreferences.current.observe(BooleanNonKey.QuickLaunchLargeButtons).collectAsStateWithLifecycle()
+        large
+    }
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -111,6 +115,7 @@ fun OverviewChipsColumn(
             runningModeProgress = runningModeProgress,
             runningModeSceneManaged = runningModeSceneManaged,
             smbEnabled = smbEnabled,
+            largeLoopIcon = largeQuickLaunch,
             profileName = profileName,
             isProfileModified = isProfileModified,
             profileProgress = profileProgress,
@@ -140,6 +145,7 @@ fun OverviewChipsColumn(
             IobCobChipsRow(
                 iobUiState = iobUiState,
                 cobUiState = cobUiState,
+                largeCarbSuggestion = largeQuickLaunch,
                 onIobChipClick = onIobChipClick,
                 onIobChipLongClick = onIobChipLongClick,
                 onIobChipDoubleClick = onIobChipDoubleClick,
@@ -304,6 +310,7 @@ private fun NarrowChips(
     runningModeProgress: Float,
     runningModeSceneManaged: Boolean,
     smbEnabled: Boolean,
+    largeLoopIcon: Boolean,
     profileName: String,
     isProfileModified: Boolean,
     profileProgress: Float,
@@ -337,6 +344,7 @@ private fun NarrowChips(
                 remaining = runningModeRemaining,
                 sceneManaged = runningModeSceneManaged,
                 smbEnabled = smbEnabled,
+                largeIcon = largeLoopIcon,
                 enabled = commandsAllowed && LocalClientRole.current.allows(ElementType.RUNNING_MODE.role),
                 onClick = { onNavigate(NavigationRequest.Element(ElementType.RUNNING_MODE)) }
             )

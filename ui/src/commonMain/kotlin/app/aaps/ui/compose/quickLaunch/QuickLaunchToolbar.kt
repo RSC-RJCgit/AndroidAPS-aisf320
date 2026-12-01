@@ -47,6 +47,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.aaps.core.interfaces.navigation.ElementType
@@ -75,6 +76,7 @@ private val ToolbarIconSize = 24.dp
 
 /** The larger buttons (2026-11-26, per explicit request, List 2 "Quick-launch buttons"). */
 internal val QuickLaunchLargeButtonSize = 64.dp
+internal val QuickLaunchVerticalPadding = 4.dp
 private val LargeToolbarIconSize = 32.dp
 
 /**
@@ -99,6 +101,7 @@ fun QuickLaunchToolbar(
     onGripDrag: ((Offset) -> Unit)? = null,
     onGripDragEnd: () -> Unit = {},
     onGripDoubleTap: () -> Unit = {},
+    onGripLongPress: () -> Unit = {},
 ) {
     if (items.isEmpty()) return
     val buttonSize = if (large) QuickLaunchLargeButtonSize else QuickLaunchButtonSize
@@ -110,7 +113,7 @@ fun QuickLaunchToolbar(
         shadowElevation = 6.dp,
         tonalElevation = 6.dp,
         modifier = modifier.padding(
-            horizontal = if (vertical) 4.dp else 0.dp,
+            horizontal = if (vertical) QuickLaunchVerticalPadding else 0.dp,
             vertical = if (vertical) 8.dp else 0.dp
         )
     ) {
@@ -131,7 +134,7 @@ fun QuickLaunchToolbar(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.padding(vertical = 4.dp)
                 ) {
-                    if (onGripDrag != null) QuickLaunchGrip(vertical = true, buttonSize, onGripDrag, onGripDragEnd, onGripDoubleTap)
+                    if (onGripDrag != null) QuickLaunchGrip(vertical = true, buttonSize, onGripDrag, onGripDragEnd, onGripDoubleTap, onGripLongPress)
                     visibleItems.forEach { item ->
                         ToolbarIconButton(item, onActionClick, buttonSize, iconSize, tooltipBeside = true)
                     }
@@ -142,7 +145,7 @@ fun QuickLaunchToolbar(
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     // The grip stays put while the icons scroll
-                    if (onGripDrag != null) QuickLaunchGrip(vertical = false, buttonSize, onGripDrag, onGripDragEnd, onGripDoubleTap)
+                    if (onGripDrag != null) QuickLaunchGrip(vertical = false, buttonSize, onGripDrag, onGripDragEnd, onGripDoubleTap, onGripLongPress)
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
@@ -240,7 +243,7 @@ private fun ToolbarIconButton(
 
 internal val QuickLaunchGripLength = 22.dp
 
-/** Six dots: hold and drag to move the bar, double-tap to turn it (2026-11-27, per explicit request). */
+/** Six dots: drag to move, double-tap to turn, and long-press to toggle button size. */
 @Composable
 private fun QuickLaunchGrip(
     vertical: Boolean,
@@ -248,6 +251,7 @@ private fun QuickLaunchGrip(
     onDrag: (Offset) -> Unit,
     onDragEnd: () -> Unit,
     onDoubleTap: () -> Unit,
+    onLongPress: () -> Unit,
 ) {
     val dotColor = MaterialTheme.colorScheme.onSurfaceVariant
     val gripName = "Move quick launch (double-tap to turn)"
@@ -255,6 +259,7 @@ private fun QuickLaunchGrip(
     val drag by rememberUpdatedState(onDrag)
     val dragEnd by rememberUpdatedState(onDragEnd)
     val doubleTap by rememberUpdatedState(onDoubleTap)
+    val longPress by rememberUpdatedState(onLongPress)
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
@@ -265,8 +270,16 @@ private fun QuickLaunchGrip(
                     drag(amount)
                 }
             }
-            .pointerInput(Unit) { detectTapGestures(onDoubleTap = { doubleTap() }) }
-            .clearAndSetSemantics { contentDescription = gripName }
+            .pointerInput(Unit) {
+                detectTapGestures(onDoubleTap = { doubleTap() }, onLongPress = { longPress() })
+            }
+            .clearAndSetSemantics {
+                contentDescription = gripName
+                onLongClick(label = "Toggle quick-launch button size") {
+                    longPress()
+                    true
+                }
+            }
     ) {
         Canvas(modifier = Modifier.size(if (vertical) 18.dp else 10.dp, if (vertical) 10.dp else 18.dp)) {
             val r = 1.6.dp.toPx()

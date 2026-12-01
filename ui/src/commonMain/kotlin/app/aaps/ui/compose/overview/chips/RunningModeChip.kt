@@ -70,6 +70,7 @@ fun RunningModeChip(
     sceneManaged: Boolean = false,
     smbEnabled: Boolean = false,
     enabled: Boolean = true,
+    largeIcon: Boolean = false,
     onClick: () -> Unit = {}
 ) {
     val iconColor = mode?.toColor() ?: MaterialTheme.colorScheme.onSurfaceVariant
@@ -80,6 +81,9 @@ fun RunningModeChip(
     val containerColor = if (isProblem) iconColor.copy(alpha = CHIP_PROBLEM_FILL_ALPHA) else Color.Transparent
 
     val haptic = LocalHapticFeedback.current
+    val enlargeClosedLoop = largeIcon && mode == RM.Mode.CLOSED_LOOP
+    val iconSize = if (enlargeClosedLoop) 32.dp else AapsSpacing.chipIconSize
+    val chipHeight = AapsSpacing.chipHeight * LocalAapsScale.current
 
     // Disable the clickable Surface's 48dp minimum interactive size so this content-width chip
     // isn't padded to 48dp and centered, which would inset it ~6dp from the column's left edge
@@ -91,7 +95,7 @@ fun RunningModeChip(
             shape = RoundedCornerShape(AapsSpacing.chipCornerRadius),
             color = containerColor,
             modifier = modifier
-                .height(AapsSpacing.chipHeight * LocalAapsScale.current)
+                .height(if (enlargeClosedLoop) maxOf(chipHeight, iconSize + AapsSpacing.small * 2) else chipHeight)
         ) {
             Box(
                 modifier = Modifier
@@ -105,7 +109,7 @@ fun RunningModeChip(
                         .fillMaxHeight()
                         .padding(start = AapsSpacing.medium, end = AapsSpacing.small, top = AapsSpacing.small, bottom = AapsSpacing.small)
                 ) {
-                    Box(modifier = Modifier.size(AapsSpacing.chipIconSize)) {
+                    Box(modifier = Modifier.size(iconSize)) {
                         Icon(
                             imageVector = mode?.toIcon() ?: IcQuestion,
                             contentDescription = text,

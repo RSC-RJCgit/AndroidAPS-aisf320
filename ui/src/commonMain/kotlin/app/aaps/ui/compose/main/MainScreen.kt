@@ -115,6 +115,7 @@ import app.aaps.ui.compose.quickLaunch.QuickLaunchAnchor
 import app.aaps.ui.compose.quickLaunch.QuickLaunchButtonSize
 import app.aaps.ui.compose.quickLaunch.QuickLaunchGripLength
 import app.aaps.ui.compose.quickLaunch.QuickLaunchLargeButtonSize
+import app.aaps.ui.compose.quickLaunch.QuickLaunchVerticalPadding
 import app.aaps.ui.compose.quickLaunch.QuickLaunchToolbar
 import app.aaps.ui.compose.quickLaunch.ResolvedQuickLaunchItem
 import app.aaps.ui.compose.scenesSheet.ScenesBottomSheet
@@ -250,6 +251,7 @@ fun MainScreen(
     val quickLaunchScroll = rememberScrollState()
     var quickLaunchDragPos by remember { mutableStateOf<Offset?>(null) }
     var quickLaunchVertical by remember { mutableStateOf(false) }
+    var quickLaunchDockRight by remember { mutableStateOf(false) }
     var quickLaunchDragging by remember { mutableStateOf(false) }
     var quickLaunchAreaOrigin by remember { mutableStateOf(Offset.Zero) }
     var quickLaunchAreaSize by remember { mutableStateOf(IntSize.Zero) }
@@ -766,23 +768,33 @@ fun MainScreen(
                         }
                     }
 
+                    val menuBounds = quickLaunchAnchor.menuBounds
                     val searchBounds = quickLaunchAnchor.searchBounds
                     val settingsBounds = quickLaunchAnchor.settingsBounds
                     if (
                         hasToolbar && !landscapeNavigation && showChrome && !pillShown && summary == null && !searchUiState.isSearchActive &&
-                        searchBounds != null && settingsBounds != null
+                        menuBounds != null && searchBounds != null && settingsBounds != null
                     ) {
-                        val left = minOf(searchBounds.left, settingsBounds.left)
+                        val left = menuBounds.left
                         val right = maxOf(searchBounds.right, settingsBounds.right)
                         val toolbarWidth = with(density) { (right - left).toDp() }
                         val buttonHeightPx = with(density) { quickLaunchButtonSize.toPx() }
                         val gripWidthPx = with(density) { QuickLaunchGripLength.toPx() }
+                        val verticalWidthPx = with(density) {
+                            (quickLaunchButtonSize + QuickLaunchVerticalPadding * 2).toPx()
+                        }
+                        val rightDockX = (quickLaunchAreaSize.width - verticalWidthPx).coerceAtLeast(0f)
+                        val dockSplitX = rightDockX / 2f
                         val edgeSnapPx = with(density) { QUICK_LAUNCH_EDGE_SNAP.toPx() }
                         val safeInsets = WindowInsets.safeDrawing
                         val minY = (safeInsets.getTop(density) - quickLaunchAreaOrigin.y).coerceAtLeast(0f)
                         val bottomInset = safeInsets.getBottom(density).toFloat()
                         fun clampPosition(position: Offset, gripOnly: Boolean = false): Offset {
-                            val width = if (gripOnly && !quickLaunchVertical) gripWidthPx else quickLaunchBarSize.width.toFloat()
+                            val width = when {
+                                quickLaunchVertical -> verticalWidthPx
+                                gripOnly -> gripWidthPx
+                                else -> with(density) { toolbarWidth.toPx() }
+                            }
                             val maxX = (quickLaunchAreaSize.width - width).coerceAtLeast(0f)
                             val maxY = (quickLaunchAreaSize.height - quickLaunchBarSize.height - bottomInset).coerceAtLeast(minY)
                             return Offset(position.x.coerceIn(0f, maxX), position.y.coerceIn(minY, maxY))
@@ -791,8 +803,10 @@ fun MainScreen(
                             left - quickLaunchAreaOrigin.x,
                             (searchBounds.center.y - quickLaunchAreaOrigin.y - buttonHeightPx / 2).coerceAtLeast(minY)
                         )
-                        val position = quickLaunchDragPos?.let { clampPosition(it, gripOnly = quickLaunchDragging) }
-                            ?: initialPosition
+                        val freePosition = quickLaunchDragPos ?: initialPosition
+                        val position = if (quickLaunchVertical && !quickLaunchDragging) {
+                            clampPosition(Offset(if (quickLaunchDockRight) rightDockX else 0f, freePosition.y))
+                        } else clampPosition(freePosition, gripOnly = quickLaunchDragging)
                         val verticalHeight = with(density) {
                             (quickLaunchAreaSize.height - minY - bottomInset).coerceAtLeast(0f).toDp()
                         }
@@ -808,29 +822,32 @@ fun MainScreen(
                             large = quickLaunchLarge,
                             scrollState = quickLaunchScroll,
                             onGripDrag = { amount ->
-                                val from = quickLaunchDragPos?.let { clampPosition(it, gripOnly = true) } ?: position
+                                val from = if (quickLaunchDragging) quickLaunchDragPos ?: position else position
                                 quickLaunchDragPos = clampPosition(from + amount, gripOnly = true)
                                 quickLaunchDragging = true
                             },
                             onGripDragEnd = {
                                 quickLaunchDragging = false
-                                quickLaunchDragPos?.let {
-                                    val gripWidth = if (quickLaunchVertical) quickLaunchBarSize.width.toFloat() else gripWidthPx
-                                    val rightEdge = quickLaunchAreaSize.width - gripWidth
-                                    when {
-                                        it.x <= edgeSnapPx             -> {
-                                            quickLaunchDragPos = Offset(0f, it.y)
-                                            quickLaunchVertical = true
-                                        }
-                                        it.x >= rightEdge - edgeSnapPx -> {
-                                            quickLaunchDragPos = Offset(quickLaunchAreaSize.width.toFloat(), it.y)
-                                            quickLaunchVertical = true
-                                        }
-                                        else                           -> quickLaunchVertical = false
+                                quickLaunchDragPos?.let { dragged ->
+                                    val horizontalRightEdge = quickLaunchAreaSize.width - gripWidthPx
+                                    if (quickLaunchVertical || dragged.x <= edgeSnapPx || dragged.x >= horizontalRightEdge - edgeSnapPx) {
+                                        quickLaunchDockRight = dragged.x > dockSplitX
+                                        quickLaunchVertical = true
                                     }
                                 }
                             },
-                            onGripDoubleTap = { quickLaunchVertical = !quickLaunchVertical }
+                            onGripDoubleTap = {
+                                if (quickLaunchVertical) {
+                                    quickLaunchDragPos = position
+                                } else {
+                                    quickLaunchDockRight = position.x > dockSplitX
+                                }
+                                quickLaunchVertical = !quickLaunchVertical
+                            },
+                            onGripLongPress = {
+                                val key = BooleanNonKey.QuickLaunchLargeButtons
+                                mainViewModel.preferences.put(key, !mainViewModel.preferences.get(key))
+                            }
                         )
                     }
 

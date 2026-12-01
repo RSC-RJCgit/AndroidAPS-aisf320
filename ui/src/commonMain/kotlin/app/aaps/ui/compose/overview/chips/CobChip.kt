@@ -40,7 +40,8 @@ import app.aaps.core.ui.compose.stringResource
 internal fun CobChip(
     state: CobUiState,
     showIcon: Boolean = true,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    largeCarbSuggestion: Boolean = false
 ) {
     // When carbs are required, flash only the icon (attention cue) and let the text scroll
     // (basicMarquee) instead of wrapping — so the numbers stay crisp/readable while the icon blinks.
@@ -72,6 +73,10 @@ internal fun CobChip(
     // beside the children rather than replacing them, so repeating the value says it twice.
     // See ChipAnnouncementTest.
     val chipDescription = stringResource(CoreUiStrings.cob)
+    val bodyStyle = MaterialTheme.typography.bodyMedium
+    val textStyle = if (largeCarbSuggestion && state.carbsReq > 0) {
+        bodyStyle.copy(fontSize = bodyStyle.fontSize * 1.25f)
+    } else bodyStyle
     Surface(
         shape = RoundedCornerShape(AapsSpacing.chipCornerRadius),
         // A value, not a state: no fill, the icon carries the colour. See chipShade
@@ -98,7 +103,7 @@ internal fun CobChip(
             }
             Text(
                 text = state.text,
-                style = MaterialTheme.typography.bodyMedium,
+                style = textStyle,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 modifier = Modifier

@@ -29,17 +29,23 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -87,6 +93,10 @@ fun StatsScreen(
 
     val pagerState = rememberPagerState(initialPage = state.selectedTab.ordinal) { StatsTab.entries.size }
     val scope = rememberCoroutineScope()
+    var largeText by rememberSaveable { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
+    val density = LocalDensity.current
+    val statsDensity = if (largeText) Density(density.density, density.fontScale * 1.25f) else density
     // A swipe and a tap on a tab both end on a settled page
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.settledPage }.collect { viewModel.selectTab(StatsTab.entries[it]) }
@@ -138,15 +148,24 @@ fun StatsScreen(
             }
             HorizontalPager(
                 state = pagerState,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(focusManager) {
+                        detectTapGestures {
+                            focusManager.clearFocus()
+                            largeText = !largeText
+                        }
+                    }
             ) { page ->
-                when (StatsTab.entries[page]) {
-                    StatsTab.INSULIN       -> InsulinTab(state, viewModel)
-                    StatsTab.TIME_IN_RANGE -> TimeInRangeTab(state)
-                    StatsTab.GLUCOSE       -> GlucoseTab(state, viewModel)
-                    StatsTab.CYCLE         -> CycleTab(state, viewModel)
-                    StatsTab.SENSOR        -> SensorTab(state, viewModel)
-                    StatsTab.POD           -> PodTab(state, viewModel)
+                CompositionLocalProvider(LocalDensity provides statsDensity) {
+                    when (StatsTab.entries[page]) {
+                        StatsTab.INSULIN       -> InsulinTab(state, viewModel)
+                        StatsTab.TIME_IN_RANGE -> TimeInRangeTab(state)
+                        StatsTab.GLUCOSE       -> GlucoseTab(state, viewModel)
+                        StatsTab.CYCLE         -> CycleTab(state, viewModel)
+                        StatsTab.SENSOR        -> SensorTab(state, viewModel)
+                        StatsTab.POD           -> PodTab(state, viewModel)
+                    }
                 }
             }
         }
@@ -415,13 +434,9 @@ private fun GlucoseTab(state: StatsUiState, viewModel: StatsViewModel) {
 /** One tab: its sections, scrolling on their own. */
 @Composable
 private fun StatsPage(content: @Composable ColumnScope.() -> Unit) {
-    // A tap anywhere outside a field closes the keyboard (2026-11-01, per explicit request): the iOS number pad has no
-    // Done key, so a number field left the keyboard open with no way to close it
-    val focusManager = LocalFocusManager.current
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .pointerInput(Unit) { detectTapGestures { focusManager.clearFocus() } }
             .verticalScroll(rememberScrollState())
             .padding(AapsSpacing.medium),
         verticalArrangement = Arrangement.spacedBy(AapsSpacing.medium),
