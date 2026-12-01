@@ -1621,6 +1621,24 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         if (steroidTierProfileRunning()) profileFunction.getOriginalProfileName().trim().let { steroidTwoTiersDown(it, steroidLadderNames()) ?: it }
         else lowNameForRunningTier()
 
+    private fun requestHighOldPodSteroidIncrease(now: Long): Boolean {
+        val lastIncrease = preferences.get(LongKey.ApsAutoIsfHighOldPodSteroidIncreaseAt)
+        if (lastIncrease != 0L && now - lastIncrease < T.hours(3).msecs()) return false
+        if (timedSwitchRuns()) return false
+
+        val running = profileFunction.getOriginalProfileName().trim()
+        val ladder = steroidLadderNames()
+        val tier = ladder.indexOf(running)
+        if (running.isBlank() || tier < 0) return false
+        val target = ladder.getOrNull(tier + 1)?.takeIf { it.isNotBlank() && it != running } ?: return false
+        if (!switchProfileIfNeeded(target, automation = "HighOldPod steroid tier increase")) return false
+
+        preferences.put(LongKey.ApsAutoIsfHighOldPodSteroidIncreaseAt, now)
+        addCarePortalNote("StUp1")
+        aapsLogger.debug(LTag.APS, "HighOldPod steroid tier increase requested: $running -> $target")
+        return true
+    }
+
     /** The Steroid tier profiles A-G in order: Steroid 100, 110, 130, 150, 190, 250, 300 (2026-11-29). */
     private fun steroidLadderNames(): List<String> = listOf(
         StringKey.ApsAutoIsfSteroid100ProfileName, StringKey.ApsAutoIsfSteroid110ProfileName, StringKey.ApsAutoIsfSteroid130ProfileName,
@@ -8161,12 +8179,14 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             if (g >= 180.2 /* 10.0 mmol */ && d in 1.8..5.4 /* 0.1–0.3 mmol */
                 && sd >= 1.8 /* 0.1 mmol */ && ld >= 0.0
                 && lastBolusMin >= 90 && oldOrNew) {
-                // 2026-11-28, per explicit request: a running Steroid profile gets the 110% itself, with no 30 min on Standard first
-                val steroidRunning = steroidTierProfileRunning()
-                val targetProfile = if (steroidRunning) profileFunction.getOriginalProfileName() else preferences.get(StringKey.ApsAutoIsfStandardProfileName)
                 startTempTargetIfNeeded(90.1 /* 5.0 mmol */, 5)
-                if (!steroidRunning) switchProfileIfNeeded(targetProfile, 30, automation = "HighOldPod")
-                startProfilePercentFor(110, 5, targetProfile, "HighOldPod")
+                if (steroidTierProfileRunning()) {
+                    requestHighOldPodSteroidIncrease(dateUtil.now())
+                } else {
+                    val targetProfile = preferences.get(StringKey.ApsAutoIsfStandardProfileName)
+                    switchProfileIfNeeded(targetProfile, 30, automation = "HighOldPod")
+                    startProfilePercentFor(110, 5, targetProfile, "HighOldPod")
+                }
                 setBgAccelIsfWeight(preferences.get(DoubleKey.ApsAutoIsfBgAccelWeightNormal))
                 preferences.put(DoubleKey.ApsAutoIsfPpWeight, preferences.get(DoubleKey.ApsAutoIsfPpWeightHigh))
                 addCarePortalNote("Old")
