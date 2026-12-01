@@ -75,9 +75,9 @@ internal val QuickLaunchButtonSize = 48.dp
 private val ToolbarIconSize = 24.dp
 
 /** The larger buttons (2026-11-26, per explicit request, List 2 "Quick-launch buttons"). */
-internal val QuickLaunchLargeButtonSize = 64.dp
+internal val QuickLaunchLargeButtonSize = 80.dp
 internal val QuickLaunchVerticalPadding = 4.dp
-private val LargeToolbarIconSize = 32.dp
+private val LargeToolbarIconSize = 40.dp
 
 /**
  * Floating pill-shaped toolbar for quick actions.

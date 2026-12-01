@@ -96,7 +96,7 @@ fun StatsScreen(
     var largeText by rememberSaveable { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     val density = LocalDensity.current
-    val statsDensity = if (largeText) Density(density.density, density.fontScale * 1.25f) else density
+    val statsDensity = if (largeText) Density(density.density, density.fontScale * 1.5625f) else density
     // A swipe and a tap on a tab both end on a settled page
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.settledPage }.collect { viewModel.selectTab(StatsTab.entries[it]) }

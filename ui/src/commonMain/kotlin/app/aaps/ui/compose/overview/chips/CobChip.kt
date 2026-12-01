@@ -75,7 +75,7 @@ internal fun CobChip(
     val chipDescription = stringResource(CoreUiStrings.cob)
     val bodyStyle = MaterialTheme.typography.bodyMedium
     val textStyle = if (largeCarbSuggestion && state.carbsReq > 0) {
-        bodyStyle.copy(fontSize = bodyStyle.fontSize * 1.25f)
+        bodyStyle.copy(fontSize = bodyStyle.fontSize * 1.5625f)
     } else bodyStyle
     Surface(
         shape = RoundedCornerShape(AapsSpacing.chipCornerRadius),
