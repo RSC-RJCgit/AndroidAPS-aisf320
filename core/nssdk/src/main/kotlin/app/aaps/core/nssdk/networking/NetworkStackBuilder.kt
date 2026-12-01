@@ -86,7 +86,8 @@ internal object NetworkStackBuilder {
     ): OkHttpClient {
         if (logging) {
             addNetworkInterceptor(
-                HttpLoggingInterceptor(logger).also { it.level = HttpLoggingInterceptor.Level.BODY }
+                // Logging whole Nightscout responses can exhaust the Android heap.
+                HttpLoggingInterceptor(logger).also { it.level = HttpLoggingInterceptor.Level.BASIC }
             )
         }
         cache(Cache(context.cacheDir, OK_HTTP_CACHE_SIZE))
