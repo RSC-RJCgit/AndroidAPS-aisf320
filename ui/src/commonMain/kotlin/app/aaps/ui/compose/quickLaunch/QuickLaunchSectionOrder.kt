@@ -27,7 +27,7 @@ private val orderSerializer = ListSerializer(String.serializer())
 internal fun orderedQuickLaunchSection(
     preference: StringNonKey,
     ids: List<String>,
-    content: @Composable (List<String>, (String) -> Modifier) -> Unit
+    content: @Composable (List<String>, @Composable (String) -> Modifier) -> Unit
 ) {
     if (!LocalLargeQuickLaunchScreen.current || ids.size < 2) {
         content(ids) { Modifier }
@@ -45,6 +45,7 @@ internal fun orderedQuickLaunchSection(
         saveSectionOrder(preferences, preference, reordered)
     }
     content(ordered) { id ->
+        val moveActions = reorderActions(ordered.indexOf(id), ordered.lastIndex, ::move)
         Modifier
             .onGloballyPositioned { bounds[id] = it.boundsInRoot() }
             .pointerInput(id, ordered) {
@@ -60,7 +61,7 @@ internal fun orderedQuickLaunchSection(
                     point += amount
                 }
             }
-            .semantics { customActions = reorderActions(ordered.indexOf(id), ordered.lastIndex, ::move) }
+            .semantics { customActions = moveActions }
     }
 }
 
