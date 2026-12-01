@@ -899,6 +899,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             }
 
             EventSteroidUserAction.Action.TURN_OFF -> {
+                cancelPendingSteroidRestore()
                 switchProfileIfNeeded(preferences.get(StringKey.ApsAutoIsfSteroid100ProfileName))
                 sendSms("Steroids are ON.. press to turn OFF? 71_0.71", noteTag = true)
                 preferences.put(IntKey.ApsAutoIsfIobThPercent, 71)
@@ -1677,6 +1678,20 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         aapsLogger.debug(LTag.APS, "Steroid restore | saved=$saved | candidate=$target | $decision")
         if (age !in 0L..SET50_STEROID_RESUME_MAX_MS) clearSteroidDropResume()
         return saved.takeIf { decision == "selected, dropped profile matched" }
+    }
+
+    private fun cancelPendingSteroidRestore() {
+        val dropSaved = preferences.get(StringKey.ApsAutoIsfSteroidDropResumeProfile).trim()
+        val set50Saved = preferences.get(StringKey.ApsAutoIsfSet50ResumeProfile).trim()
+        val steroidSet50 = set50Saved.isNotEmpty() && set50Saved in steroidLadderNames()
+        if (dropSaved.isNotEmpty()) clearSteroidDropResume()
+        if (steroidSet50) {
+            preferences.put(LongKey.ApsAutoIsfSet50FromStandardAt, 0L)
+            preferences.put(StringKey.ApsAutoIsfSet50ResumeProfile, "")
+        }
+        if (dropSaved.isNotEmpty() || steroidSet50) {
+            aapsLogger.debug(LTag.APS, "Steroid restore cancelled by Steroids Off")
+        }
     }
 
     private fun clearSteroidDropResume() {
