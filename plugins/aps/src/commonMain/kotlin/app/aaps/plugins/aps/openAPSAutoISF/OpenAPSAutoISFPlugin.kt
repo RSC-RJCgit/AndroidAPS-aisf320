@@ -4555,7 +4555,10 @@ open class OpenAPSAutoISFPlugin(
         val isTierG = nameKey == StringKey.ApsAutoIsfSteroid300ProfileName
         if (isTierG && (target.isBlank() || !writeNamedPercent(now, target, 100, 0, note, reassertSame = true))) return
         if (turnOn == true) setNamedState("Steroids", "SteroidsON")
-        if (turnOn == false) setNamedState("Steroids", "Steroids Off")
+        if (turnOn == false) {
+            cancelPendingSteroidRestore()
+            setNamedState("Steroids", "Steroids Off")
+        }
         if (!isTierG) writeNamedPercent(now, target, 100, 0, note, reassertSame = true)
         if (iobTh != null) preferences.put(IntKey.ApsAutoIsfIobThPercent, iobTh)
         if (weight != null) preferences.put(DoubleKey.ApsAutoIsfBgAccelWeight, weight)
@@ -6797,6 +6800,20 @@ open class OpenAPSAutoISFPlugin(
         aapsLogger.debug(LTag.APS, "Steroid restore | saved=$saved | candidate=$target | $decision")
         if (age !in 0L..SET50_STEROID_RESUME_MAX_MS) clearSteroidDropResume()
         return saved.takeIf { decision == "selected, dropped profile matched" }
+    }
+
+    private fun cancelPendingSteroidRestore() {
+        val dropSaved = preferences.get(StringNonKey.ApsAutoIsfSteroidDropResumeProfile).trim()
+        val set50Saved = preferences.get(StringNonKey.ApsAutoIsfSet50ResumeProfile).trim()
+        val steroidSet50 = set50Saved.isNotEmpty() && set50Saved in steroidLadderNames()
+        if (dropSaved.isNotEmpty()) clearSteroidDropResume()
+        if (steroidSet50) {
+            preferences.put(LongNonKey.ApsAutoIsfSet50FromStandardAt, 0L)
+            preferences.put(StringNonKey.ApsAutoIsfSet50ResumeProfile, "")
+        }
+        if (dropSaved.isNotEmpty() || steroidSet50) {
+            aapsLogger.debug(LTag.APS, "Steroid restore cancelled by Steroids Off")
+        }
     }
 
     private fun clearSteroidDropResume() {
