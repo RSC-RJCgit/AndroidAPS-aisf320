@@ -253,16 +253,16 @@ open class PointsWithLabelGraphSeries<E : DataPointWithLabelInterface> : BaseSer
         // started; only the first arrowhead seen since that anchor gets a time label.
         var arrowStackAnchor = Long.MIN_VALUE
         val nearBottomPy = graphTop + graphHeight * 0.88f
-        // The IOB panel's six annotation rows share its lower half. Fit the font to the
-        // row height so short graphs and larger text settings keep the trace area clear.
-        val iobAnnotationTop = graphTop + graphHeight * 0.5f
-        val iobAnnotationRowHeight = minOf(graphHeight / 12f, scaledTextSize * 0.95f)
-        val iobAnnotationStart = graphTop + graphHeight - 6 * iobAnnotationRowHeight
+        val greenLinePy = nearBottomPy + scaledTextSize * 0.5f
+        val insulinIntervalPy = graphTop + graphHeight * 0.22f
+        // Fit the four status rows between the midpoint and the raw-glucose line.
+        val annotationHeight = minOf(graphHeight * 0.38f, scaledTextSize * 3.8f)
+        val annotationRowHeight = annotationHeight / 4f
+        val annotationTop = nearBottomPy - annotationHeight
         fun iobAnnotationBaseline(row: Int, size: Float): Float {
-            mPaint.textSize = minOf(size, iobAnnotationRowHeight * 0.72f)
+            mPaint.textSize = minOf(size, annotationRowHeight * 0.72f)
             val metrics = mPaint.fontMetrics
-            return maxOf(iobAnnotationStart, iobAnnotationTop) +
-                (row + 0.5f) * iobAnnotationRowHeight - (metrics.ascent + metrics.descent) / 2f
+            return annotationTop + (row + 0.5f) * annotationRowHeight - (metrics.ascent + metrics.descent) / 2f
         }
 
         // Note-arrowhead position (Shape.NOTE_ARROWHEAD_GRAPH3) — graph4's top half, 0.2 of that graph's
@@ -640,14 +640,16 @@ open class PointsWithLabelGraphSeries<E : DataPointWithLabelInterface> : BaseSer
                     // point's own timestamp position, which for this "live" single-point annotation sits
                     // at the current-time/"now" position — anchoring there instead of the graph's left
                     // edge was pushing the text off toward/past the right side of the visible graph).
-                    // The bottom annotation row sits just below the steps on graph1.
+                    // Position (greenLinePy, computed once above the loop) is fixed, just below the
+                    // steps row (stepsRowPy) on graph1 — see that computation's own comment.
                     mPaint.strokeWidth = 0f
                     if (value.label.isNotEmpty()) {
                         mPaint.strokeWidth = 0f
+                        mPaint.textSize = (scaledTextSize * 0.6f).toFloat()
                         mPaint.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD))
                         mPaint.style = Paint.Style.FILL
                         mPaint.textAlign = Paint.Align.LEFT
-                        canvas.drawText(value.label, graphLeft + 10f, iobAnnotationBaseline(5, scaledTextSize * 0.6f), mPaint)
+                        canvas.drawText(value.label, graphLeft + 10f, greenLinePy, mPaint)
                     }
                 } else if (value.shape == Shape.SMB_GRAPH2) {
                     if (value.label.isNotEmpty()) {
@@ -669,11 +671,12 @@ open class PointsWithLabelGraphSeries<E : DataPointWithLabelInterface> : BaseSer
                 } else if (value.shape == Shape.INSULIN_INTERVAL_TOTAL) {
                     if (value.label.isNotEmpty()) {
                         mPaint.strokeWidth = 0f
+                        mPaint.textSize = (scaledTextSize * 0.5f).toFloat()
                         mPaint.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD))
                         mPaint.style = Paint.Style.FILL
                         mPaint.color = Color.WHITE
                         mPaint.textAlign = Paint.Align.CENTER
-                        canvas.drawText(value.label, endX, iobAnnotationBaseline(0, scaledTextSize * 0.5f), mPaint)
+                        canvas.drawText(value.label, endX, insulinIntervalPy, mPaint)
                         mPaint.textAlign = Paint.Align.LEFT
                     }
                 } else if (value.shape == Shape.SMB_STACK_TOTAL) {
@@ -716,17 +719,16 @@ open class PointsWithLabelGraphSeries<E : DataPointWithLabelInterface> : BaseSer
                         // Same left-justification as the green line above — anchored to the graph's own
                         // left edge (graphLeft), not to endX/fixedAnnotationAlign.
                         mPaint.textAlign = Paint.Align.LEFT
-                        canvas.drawText(value.label, graphLeft + 10f, iobAnnotationBaseline(4, scaledTextSize * 0.6f), mPaint)
+                        canvas.drawText(value.label, graphLeft + 10f, iobAnnotationBaseline(3, scaledTextSize * 0.6f), mPaint)
                     }
                 } else if (value.shape == Shape.STEPS_EXTRA_ROW) {
-                    // "DR=.../AW=.../LS=..." row, split out of the steps row above — fixed at
-                    // Drawn above the steps row on graph1.
+                    // "DR=.../AW=.../LS=..." row above the steps row on graph1.
                     mPaint.strokeWidth = 0f
                     if (value.label.isNotEmpty()) {
                         mPaint.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD))
                         mPaint.style = Paint.Style.FILL
                         mPaint.textAlign = Paint.Align.LEFT
-                        canvas.drawText(value.label, graphLeft + 10f, iobAnnotationBaseline(3, scaledTextSize * 0.6f), mPaint)
+                        canvas.drawText(value.label, graphLeft + 10f, iobAnnotationBaseline(2, scaledTextSize * 0.6f), mPaint)
                     }
                 } else if (value.shape == Shape.A1_DELTA_POINT || value.shape == Shape.UKF_DELTA_POINT) {
                     // AAPS (smoothed) 1-min delta / UKF 5-min delta labels, attached directly to the
@@ -778,7 +780,7 @@ open class PointsWithLabelGraphSeries<E : DataPointWithLabelInterface> : BaseSer
                         mPaint.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD))
                         mPaint.style = Paint.Style.FILL
                         mPaint.textAlign = Paint.Align.LEFT
-                        canvas.drawText(value.label, graphLeft + 10f, iobAnnotationBaseline(1, scaledTextSize * 0.6f), mPaint)
+                        canvas.drawText(value.label, graphLeft + 10f, iobAnnotationBaseline(0, scaledTextSize * 0.6f), mPaint)
                     }
                 } else if (value.shape == Shape.TARGET_OFFSET_DUT_GRAPH5) {
                     mPaint.strokeWidth = 0f
@@ -818,7 +820,7 @@ open class PointsWithLabelGraphSeries<E : DataPointWithLabelInterface> : BaseSer
                         mPaint.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD))
                         mPaint.style = Paint.Style.FILL
                         mPaint.textAlign = Paint.Align.LEFT
-                        val baseline = iobAnnotationBaseline(2, scaledTextSize * 0.7f)
+                        val baseline = iobAnnotationBaseline(1, scaledTextSize * 0.7f)
                         var xCursor = graphLeft + 10f
                         for ((text, color) in value.segments) {
                             mPaint.color = color
