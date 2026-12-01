@@ -1618,8 +1618,13 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     // 2026-11-29, per explicit request: a Steroid profile drops two tiers for the 50% (e.g. Steroid190 -> Steroid130); the profile
     // that ran (saved by markSet50FromStandard) comes back at 100% when the 50% ends
     private fun set50ProfileName(): String =
-        if (steroidTierProfileRunning()) profileFunction.getOriginalProfileName().trim().let { steroidTwoTiersDown(it, steroidLadderNames()) ?: it }
-        else lowNameForRunningTier()
+        if (steroidTierProfileRunning()) {
+            val running = profileFunction.getOriginalProfileName().trim()
+            val dropPending = running == preferences.get(StringKey.ApsAutoIsfSteroidDropProfile).trim() &&
+                preferences.get(StringKey.ApsAutoIsfSteroidDropResumeProfile).isNotBlank()
+            if (dropPending || pendingSet50Steroid() != null) running
+            else steroidTwoTiersDown(running, steroidLadderNames()) ?: running
+        } else lowNameForRunningTier()
 
     private fun requestHighOldPodSteroidIncrease(now: Long): Boolean {
         val lastIncrease = preferences.get(LongKey.ApsAutoIsfHighOldPodSteroidIncreaseAt)
@@ -1657,23 +1662,23 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         val now = dateUtil.now()
         if (now - preferences.get(LongKey.ApsAutoIsfSteroidDropAt) < STEROID_DROP_REPEAT_MS) return false
         val running = profileFunction.getOriginalProfileName().trim()
-        val lower = steroidTwoTiersDown(running, steroidLadderNames()) ?: return false
-        if (!switchProfileIfNeeded(lower, reassertSame = true, automation = "StDrop2 ($reason)")) return false
-        // When StDrop2 supersedes a steroid Set50, carry forward the pre-Set50 profile.
-        val resume = set50SteroidResume(
+        val ladder = steroidLadderNames()
+        val set50Resume = set50SteroidResume(
             saved = preferences.get(StringKey.ApsAutoIsfSet50ResumeProfile),
             running = running,
-            ladder = steroidLadderNames(),
+            ladder = ladder,
             markAt = preferences.get(LongKey.ApsAutoIsfSet50FromStandardAt),
             now = now
         )
-        preferences.put(StringKey.ApsAutoIsfSteroidDropResumeProfile, resume ?: running)
+        if (set50Resume != null) {
+            aapsLogger.debug(LTag.APS, "StDrop2 skipped: Set50 already reduced $set50Resume to $running")
+            return false
+        }
+        val lower = steroidTwoTiersDown(running, ladder) ?: return false
+        if (!switchProfileIfNeeded(lower, reassertSame = true, automation = "StDrop2 ($reason)")) return false
+        preferences.put(StringKey.ApsAutoIsfSteroidDropResumeProfile, running)
         preferences.put(StringKey.ApsAutoIsfSteroidDropProfile, lower)
         preferences.put(LongKey.ApsAutoIsfSteroidDropAt, now)
-        if (resume != null) {
-            preferences.put(LongKey.ApsAutoIsfSet50FromStandardAt, 0L)
-            preferences.put(StringKey.ApsAutoIsfSet50ResumeProfile, "")
-        }
         sendSms("SteroidDrop2 ($reason): $running -> $lower", noteTag = true)
         addCarePortalNote("StDrop2", smsText = lastSmsText)
         aapsLogger.debug(LTag.APS, "Steroid two-tier drop $running -> $lower ($reason)")
@@ -2070,6 +2075,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     // 2026-11-27, per explicit request: remember whether a Standard-role profile ran when Set50 fired (0 when not), so the daytime
     // end of the 50% (PP50.Off, Usual2forTH) goes back to Standard. Kept out of invoke() (JVM method size).
     private fun markSet50FromStandard() {
+        if (pendingSet50Steroid() != null) return
         val running = profileFunction.getOriginalProfileName().trim()
         val fromStandard = roleKeyForProfileName(running) == StringKey.ApsAutoIsfStandardProfileName
         // 2026-11-28, per explicit request: a Steroid tier profile is remembered too, and the exact profile is saved (any tier,
