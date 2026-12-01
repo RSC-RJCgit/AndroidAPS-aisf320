@@ -6062,7 +6062,12 @@ open class OpenAPSAutoISFPlugin(
             val runningBefore = profileFunction.getOriginalProfileName().trim()
             // 2026-11-29, per explicit request: two Steroid tiers lower at 50% (e.g. Steroid190 -> Steroid130); the saved profile
             // below (the one that ran) comes back at 100% when the 50% ends
-            val lowName = if (steroidBefore) steroidTwoTiersDown(runningBefore, steroidLadderNames()) ?: runningBefore else lowNameForRunning(
+            val alreadyDropped = runningBefore == preferences.get(StringNonKey.ApsAutoIsfSteroidDropProfile).trim() &&
+                preferences.get(StringNonKey.ApsAutoIsfSteroidDropResumeProfile).isNotBlank()
+            val priorSteroidSet50 = pendingSet50Steroid(now)
+            val lowName = if (steroidBefore) {
+                if (alreadyDropped || priorSteroidSet50 != null) runningBefore else steroidTwoTiersDown(runningBefore, steroidLadderNames()) ?: runningBefore
+            } else lowNameForRunning(
                 running = profileFunction.getOriginalProfileName(),
                 standardRungs = standardLadderNames(),
                 lowRungs = lowLadderNames(),
@@ -6073,8 +6078,10 @@ open class OpenAPSAutoISFPlugin(
             // 2026-11-28, per explicit request: and which profile exactly - a Steroid tier profile, or the Standard profile of
             // whatever tier ran (B included) - so the end of the 50% resumes that one (see set50StandardName)
             val resumeAfter = steroidBefore || set50FromStandard
-            preferences.put(LongNonKey.ApsAutoIsfSet50FromStandardAt, if (resumeAfter) now else 0L)
-            preferences.put(StringNonKey.ApsAutoIsfSet50ResumeProfile, if (resumeAfter) runningBefore else "")
+            if (priorSteroidSet50 == null) {
+                preferences.put(LongNonKey.ApsAutoIsfSet50FromStandardAt, if (resumeAfter) now else 0L)
+                preferences.put(StringNonKey.ApsAutoIsfSet50ResumeProfile, if (resumeAfter) runningBefore else "")
+            }
             if (!writeNamedPercent(now, lowName, 50, 360, "AutoISF: Set50-$prepare")) {
                 aapsLogger.debug(LTag.APS, "PrepareSet50 did not write a profile switch")
             }
@@ -6765,24 +6772,24 @@ open class OpenAPSAutoISFPlugin(
         if (preferences.get(StringNonKey.ApsAutoIsfSteroidDropResumeProfile).isNotBlank()) return false
         if (now - preferences.get(LongNonKey.ApsAutoIsfSteroidDropAt) < STEROID_DROP_REPEAT_MS) return false
         val running = profileFunction.getOriginalProfileName().trim()
-        val lower = steroidTwoTiersDown(running, steroidLadderNames()) ?: return false
-        if (profileRepository.profile.value?.getSpecificProfile(lower) == null) return false
-        if (!writeNamedPercent(now, lower, 100, 0, "AutoISF: StDrop2 ($reason)", reassertSame = true)) return false
-        // When StDrop2 supersedes a steroid Set50, carry forward the pre-Set50 profile.
-        val resume = set50SteroidResume(
+        val ladder = steroidLadderNames()
+        val set50Resume = set50SteroidResume(
             saved = preferences.get(StringNonKey.ApsAutoIsfSet50ResumeProfile),
             running = running,
-            ladder = steroidLadderNames(),
+            ladder = ladder,
             markAt = preferences.get(LongNonKey.ApsAutoIsfSet50FromStandardAt),
             now = now
         )
-        preferences.put(StringNonKey.ApsAutoIsfSteroidDropResumeProfile, resume ?: running)
+        if (set50Resume != null) {
+            aapsLogger.debug(LTag.APS, "StDrop2 skipped: Set50 already reduced $set50Resume to $running")
+            return false
+        }
+        val lower = steroidTwoTiersDown(running, ladder) ?: return false
+        if (profileRepository.profile.value?.getSpecificProfile(lower) == null) return false
+        if (!writeNamedPercent(now, lower, 100, 0, "AutoISF: StDrop2 ($reason)", reassertSame = true)) return false
+        preferences.put(StringNonKey.ApsAutoIsfSteroidDropResumeProfile, running)
         preferences.put(StringNonKey.ApsAutoIsfSteroidDropProfile, lower)
         preferences.put(LongNonKey.ApsAutoIsfSteroidDropAt, now)
-        if (resume != null) {
-            preferences.put(LongNonKey.ApsAutoIsfSet50FromStandardAt, 0L)
-            preferences.put(StringNonKey.ApsAutoIsfSet50ResumeProfile, "")
-        }
         sendAutoSms("SteroidDrop2 ($reason): $running -> $lower", noteTag = true)
         carePortalNote("StDrop2", smsText = lastSmsText)
         aapsLogger.debug(LTag.APS, "Steroid two-tier drop $running -> $lower ($reason)")
