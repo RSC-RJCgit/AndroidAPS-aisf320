@@ -138,6 +138,14 @@ class CommandQueueImplementation @Inject constructor(
                                            basalUpdateFailureNoted.set(false)
                                            // Pump may return enacted == false if basal profile is the same, but IC/ISF can be different
                                            val nonCustomized = ProfileSealed.PS(it, activePlugin).convertToNonCustomizedProfile(dateUtil)
+                                           // 2026-12-02, per explicit request: the same switch applied again within a minute (its
+                                           // Nightscout id arriving fires this a second time) writes no second applied row
+                                           val now = dateUtil.now()
+                                           if (repeatsActiveEffectiveSwitch(persistenceLayer.getEffectiveProfileSwitchActiveAt(now), it, now)) {
+                                               aapsLogger.debug(LTag.PROFILE, "Applied switch ${it.profileName} ${it.percentage}% already written under a minute ago, no second one")
+                                               scheduleExpiryCheck(it)
+                                               return
+                                           }
                                            EPS(
                                                timestamp = dateUtil.now(),
                                                basalBlocks = nonCustomized.basalBlocks,
