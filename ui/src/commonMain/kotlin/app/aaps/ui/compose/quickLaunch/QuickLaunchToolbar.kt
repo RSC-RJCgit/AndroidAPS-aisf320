@@ -106,6 +106,7 @@ fun QuickLaunchToolbar(
     if (items.isEmpty()) return
     val buttonSize = if (large) QuickLaunchLargeButtonSize else QuickLaunchButtonSize
     val iconSize = if (large) LargeToolbarIconSize else ToolbarIconSize
+    val gripLength = quickLaunchGripLength(large)
 
     Surface(
         shape = RoundedCornerShape(percent = 50),
@@ -120,7 +121,7 @@ fun QuickLaunchToolbar(
         BoxWithConstraints(if (vertical) Modifier.width(buttonSize) else Modifier.height(buttonSize)) {
             val itemSizePx = with(LocalDensity.current) { buttonSize.toPx() }
             val contentPaddingPx = with(LocalDensity.current) { 8.dp.toPx() }
-            val gripPx = if (onGripDrag != null) with(LocalDensity.current) { QuickLaunchGripLength.toPx() } else 0f
+            val gripPx = if (onGripDrag != null) with(LocalDensity.current) { gripLength.toPx() } else 0f
             val availablePx = (if (vertical) constraints.maxHeight else constraints.maxWidth) - gripPx
             val maxItems = ((availablePx - contentPaddingPx) / itemSizePx).toInt()
                 .coerceAtLeast(1)
@@ -134,7 +135,7 @@ fun QuickLaunchToolbar(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.padding(vertical = 4.dp)
                 ) {
-                    if (onGripDrag != null) QuickLaunchGrip(vertical = true, buttonSize, onGripDrag, onGripDragEnd, onGripDoubleTap, onGripLongPress)
+                    if (onGripDrag != null) QuickLaunchGrip(vertical = true, buttonSize, gripLength, onGripDrag, onGripDragEnd, onGripDoubleTap, onGripLongPress)
                     visibleItems.forEach { item ->
                         ToolbarIconButton(item, onActionClick, buttonSize, iconSize, tooltipBeside = true)
                     }
@@ -145,7 +146,7 @@ fun QuickLaunchToolbar(
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     // The grip stays put while the icons scroll
-                    if (onGripDrag != null) QuickLaunchGrip(vertical = false, buttonSize, onGripDrag, onGripDragEnd, onGripDoubleTap, onGripLongPress)
+                    if (onGripDrag != null) QuickLaunchGrip(vertical = false, buttonSize, gripLength, onGripDrag, onGripDragEnd, onGripDoubleTap, onGripLongPress)
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
@@ -241,13 +242,14 @@ private fun ToolbarIconButton(
     }
 }
 
-internal val QuickLaunchGripLength = 22.dp
+internal fun quickLaunchGripLength(large: Boolean): Dp = if (large) QuickLaunchLargeButtonSize else 22.dp
 
 /** Six dots: drag to move, double-tap to turn, and long-press to toggle button size. */
 @Composable
 private fun QuickLaunchGrip(
     vertical: Boolean,
     buttonSize: Dp,
+    gripLength: Dp,
     onDrag: (Offset) -> Unit,
     onDragEnd: () -> Unit,
     onDoubleTap: () -> Unit,
@@ -263,7 +265,7 @@ private fun QuickLaunchGrip(
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .then(if (vertical) Modifier.width(buttonSize).height(QuickLaunchGripLength) else Modifier.width(QuickLaunchGripLength).height(buttonSize))
+            .then(if (vertical) Modifier.width(buttonSize).height(gripLength) else Modifier.width(gripLength).height(buttonSize))
             .pointerInput(Unit) {
                 detectDragGestures(onDragEnd = { dragEnd() }, onDragCancel = { dragEnd() }) { change, amount ->
                     change.consume()
@@ -281,8 +283,9 @@ private fun QuickLaunchGrip(
                 }
             }
     ) {
-        Canvas(modifier = Modifier.size(if (vertical) 18.dp else 10.dp, if (vertical) 10.dp else 18.dp)) {
-            val r = 1.6.dp.toPx()
+        val dotScale = if (gripLength == buttonSize) 1.5f else 1f
+        Canvas(modifier = Modifier.size((if (vertical) 18.dp else 10.dp) * dotScale, (if (vertical) 10.dp else 18.dp) * dotScale)) {
+            val r = (1.6.dp * dotScale).toPx()
             // 2 x 3 dots across the bar's direction
             for (a in 0..1) for (b in 0..2) {
                 val along = size.width * (if (vertical) (b + 0.5f) / 3f else (a + 0.5f) / 2f)

@@ -22,11 +22,14 @@ internal fun largeQuickLaunchEnabled(): Boolean {
 }
 
 @Composable
-internal fun QuickLaunchScreenSizing(large: Boolean, content: @Composable () -> Unit) {
+internal fun QuickLaunchScreenSizing(
+    large: Boolean,
+    extraFontScale: Float = 1f,
+    content: @Composable () -> Unit
+) {
     val density = LocalDensity.current
-    val screenDensity = if (large && !LocalLargeQuickLaunchLandscape.current) {
-        Density(density.density, density.fontScale * 1.5625f)
-    } else density
+    val baseScale = if (LocalLargeQuickLaunchLandscape.current) 1f else 1.5625f
+    val screenDensity = if (large) Density(density.density, density.fontScale * baseScale * extraFontScale) else density
     CompositionLocalProvider(
         LocalDensity provides screenDensity,
         LocalLargeQuickLaunchScreen provides large,

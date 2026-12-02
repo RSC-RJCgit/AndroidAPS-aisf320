@@ -37,6 +37,8 @@ import app.aaps.core.ui.compose.stringResource
 import app.aaps.ui.UiStrings
 import app.aaps.ui.compose.overview.graphs.GraphViewModel
 import app.aaps.ui.compose.overview.graphs.LocalTopBarPillHost
+import app.aaps.ui.compose.quickLaunch.QuickLaunchScreenSizing
+import app.aaps.ui.compose.quickLaunch.largeQuickLaunchEnabled
 import app.aaps.ui.compose.stats.AgpStatsData
 
 data class OverviewStatsSummary(
@@ -55,12 +57,15 @@ data class OverviewStatsSummary(
 fun OverviewStatsPopupHost(graphViewModel: GraphViewModel, onOpenStats: (days: Int) -> Unit) {
     val host = LocalTopBarPillHost.current ?: return
     val summary by graphViewModel.statsSummary.collectAsStateWithLifecycle()
+    val large = largeQuickLaunchEnabled()
     summary?.let { current ->
-        DisposableEffect(host, current, graphViewModel) {
+        DisposableEffect(host, current, graphViewModel, large) {
             val content: @Composable () -> Unit = {
-                OverviewStatsPopup(current, graphViewModel::openStatsSummary, graphViewModel::closeStatsSummary) {
-                    graphViewModel.closeStatsSummary()
-                    onOpenStats(current.days)
+                QuickLaunchScreenSizing(large) {
+                    OverviewStatsPopup(current, graphViewModel::openStatsSummary, graphViewModel::closeStatsSummary, large) {
+                        graphViewModel.closeStatsSummary()
+                        onOpenStats(current.days)
+                    }
                 }
             }
             host.summaryContent = content
@@ -70,7 +75,7 @@ fun OverviewStatsPopupHost(graphViewModel: GraphViewModel, onOpenStats: (days: I
 }
 
 @Composable
-private fun OverviewStatsPopup(summary: OverviewStatsSummary, onSelectDays: (Int) -> Unit, onClose: () -> Unit, onOpenStats: () -> Unit) {
+private fun OverviewStatsPopup(summary: OverviewStatsSummary, onSelectDays: (Int) -> Unit, onClose: () -> Unit, large: Boolean, onOpenStats: () -> Unit) {
     val dateUtil = LocalDateUtil.current
     Surface(
         shape = RoundedCornerShape(AapsSpacing.extraLarge),
@@ -79,7 +84,7 @@ private fun OverviewStatsPopup(summary: OverviewStatsSummary, onSelectDays: (Int
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = AapsSpacing.large, vertical = AapsSpacing.small),
+            modifier = Modifier.padding(horizontal = AapsSpacing.large, vertical = if (large) AapsSpacing.medium else AapsSpacing.small),
             verticalArrangement = Arrangement.spacedBy(AapsSpacing.small)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -100,14 +105,14 @@ private fun OverviewStatsPopup(summary: OverviewStatsSummary, onSelectDays: (Int
                 summary.failed -> Text(stringResource(UiStrings.agp_load_failed), color = MaterialTheme.colorScheme.error)
                 data == null -> CircularProgressIndicator(modifier = Modifier.size(AapsSpacing.chipIconSize))
                 data.readingCount == 0 -> Text(stringResource(UiStrings.agp_no_data), style = MaterialTheme.typography.bodySmall)
-                else -> OverviewStatsValues(data, onOpenStats)
+                else -> OverviewStatsValues(data, large, onOpenStats)
             }
         }
     }
 }
 
 @Composable
-private fun OverviewStatsValues(data: AgpStatsData, onOpenStats: () -> Unit) {
+private fun OverviewStatsValues(data: AgpStatsData, large: Boolean, onOpenStats: () -> Unit) {
     val profileUtil = LocalProfileUtil.current
     val colors = AapsTheme.generalColors
     val low = data.tir.veryLow + data.tir.low
@@ -118,7 +123,7 @@ private fun OverviewStatsValues(data: AgpStatsData, onOpenStats: () -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(AapsSpacing.medium), verticalAlignment = Alignment.CenterVertically) {
         Canvas(
             modifier = Modifier
-                .size(AapsSpacing.navigationRailWidth)
+                .size(AapsSpacing.navigationRailWidth * if (large) 1.25f else 1f)
                 .clip(CircleShape)
                 .clickable(onClickLabel = openLabel, role = Role.Button, onClick = onOpenStats)
                 .semantics { contentDescription = description }

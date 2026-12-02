@@ -113,9 +113,9 @@ import app.aaps.ui.compose.overview.statusLights.StatusViewModel
 import app.aaps.ui.compose.quickLaunch.QuickLaunchAction
 import app.aaps.ui.compose.quickLaunch.QuickLaunchAnchor
 import app.aaps.ui.compose.quickLaunch.QuickLaunchButtonSize
-import app.aaps.ui.compose.quickLaunch.QuickLaunchGripLength
 import app.aaps.ui.compose.quickLaunch.QuickLaunchLargeButtonSize
 import app.aaps.ui.compose.quickLaunch.QuickLaunchVerticalPadding
+import app.aaps.ui.compose.quickLaunch.quickLaunchGripLength
 import app.aaps.ui.compose.quickLaunch.QuickLaunchToolbar
 import app.aaps.ui.compose.quickLaunch.ResolvedQuickLaunchItem
 import app.aaps.ui.compose.scenesSheet.ScenesBottomSheet
@@ -600,6 +600,7 @@ fun MainScreen(
                                 isSimpleMode = uiState.isSimpleMode,
                                 compact = landscapeNavigation,
                                 bgInfo = topBarBgInfo.bgInfo,
+                                largeBg = quickLaunchLarge,
                                 quickLaunchAnchor = if (landscapeNavigation) null else quickLaunchAnchor
                             )
                             VersionOverlay()
@@ -779,7 +780,7 @@ fun MainScreen(
                         val right = maxOf(searchBounds.right, settingsBounds.right)
                         val toolbarWidth = with(density) { (right - left).toDp() }
                         val buttonHeightPx = with(density) { quickLaunchButtonSize.toPx() }
-                        val gripWidthPx = with(density) { QuickLaunchGripLength.toPx() }
+                        val gripWidthPx = with(density) { quickLaunchGripLength(quickLaunchLarge).toPx() }
                         val verticalWidthPx = with(density) {
                             (quickLaunchButtonSize + QuickLaunchVerticalPadding * 2).toPx()
                         }

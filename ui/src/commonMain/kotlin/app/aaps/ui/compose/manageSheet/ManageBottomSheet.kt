@@ -109,7 +109,7 @@ fun ManageBottomSheet(
     onCancelTempBasalClick: () -> Unit,
     onCancelExtendedBolusClick: () -> Unit,
     onCustomActionClick: (CustomAction) -> Unit
-) = QuickLaunchScreenSizing(largeQuickLaunchEnabled()) {
+) = QuickLaunchScreenSizing(largeQuickLaunchEnabled(), extraFontScale = 1.25f) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     ModalBottomSheet(

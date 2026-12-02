@@ -65,7 +65,8 @@ fun MainTopBar(
     compact: Boolean = false,
     bgInfo: BgInfoData? = null,
     modifier: Modifier = Modifier,
-    quickLaunchAnchor: QuickLaunchAnchor? = null
+    quickLaunchAnchor: QuickLaunchAnchor? = null,
+    largeBg: Boolean = false
 ) {
     val menuAnchor = if (quickLaunchAnchor == null) Modifier else Modifier.onGloballyPositioned { coordinates ->
         quickLaunchAnchor.menuBounds = Rect(coordinates.positionInRoot(), coordinates.size.toSize())
@@ -108,7 +109,7 @@ fun MainTopBar(
                 modifier = Modifier.weight(1f).then(searchBarAnchor)
             )
             settings()
-            if (bgInfo != null) TopBarBgValue(bgInfo, compact = true)
+            if (bgInfo != null) TopBarBgValue(bgInfo, compact = true, large = largeBg)
         }
         return
     }
@@ -138,7 +139,7 @@ fun MainTopBar(
         },
         actions = {
             settings()
-            if (bgInfo != null) TopBarBgValue(bgInfo, compact = false)
+            if (bgInfo != null) TopBarBgValue(bgInfo, compact = false, large = largeBg)
         },
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = Color.Transparent
@@ -154,7 +155,8 @@ fun MainTopBar(
  * so it cannot take a tap meant for search.
  */
 @Composable
-private fun TopBarBgValue(info: BgInfoData, compact: Boolean) {
+private fun TopBarBgValue(info: BgInfoData, compact: Boolean, large: Boolean) {
+    val style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge
     val color = when (info.bgRange) {
         BgRange.HIGH     -> AapsTheme.generalColors.bgHigh
         BgRange.IN_RANGE -> AapsTheme.generalColors.bgInRange
@@ -164,7 +166,7 @@ private fun TopBarBgValue(info: BgInfoData, compact: Boolean) {
         text = info.bgText,
         modifier = Modifier.padding(horizontal = 4.dp),
         color = color,
-        style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+        style = if (large) style.copy(fontSize = style.fontSize * 1.25f) else style,
         fontWeight = FontWeight.Bold,
         textDecoration = if (info.isOutdated) TextDecoration.LineThrough else TextDecoration.None,
         maxLines = 1
