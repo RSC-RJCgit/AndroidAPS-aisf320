@@ -211,7 +211,8 @@ class AfterFastRiseSmbTest {
                 uncappedMicroBolus = 1.0, stepCutSinceUncapped = 0.3, smbBoostRecent = true, uamBoostRecent = true, uamBstMinutesAgo = 10,
             )
         )
-        assertEquals(0.925, result.microBolus, 0.03)
+        // UamBst taper x0.75 gives 0.925, then the late FastRise taper after UamBst (x0.50 with no HP1) and the 0.05 rounding
+        assertEquals(0.45, result.microBolus, 0.001)
         assertEquals(0.075, result.stepCut, 0.001)
     }
 

@@ -26,7 +26,7 @@ object CodedAutomationNames {
         "50SetRecent", "50pcMakes5.7", "AcceUp0.5", "AcceWeightDownTT", "AcceWeightHighDownTT", "AcceWeightHighUpTT",
         "AcceWeightUpTT", "ActivityOff", "ActivityProf50", "ActivityTTReversal", "AlarmHypo1", "AlarmHypo2",
         "AnyDeskRestartActionTT", "AutoApkInstall", "AutoIsfMaxLowDownTT", "AutoIsfMaxLowUpTT",
-        "AutoIsfMaxNormalDownTT", "AutoIsfMaxNormalUpTT", "BasalUp", "Battery1pc", "BatteryOver1pc", "Bolus2",
+        "AutoIsfMaxNormalDownTT", "AutoIsfMaxNormalUpTT", "BasalUp", "BasalUpAM", "Battery1pc", "BatteryOver1pc", "Bolus2",
         "BolusGiven", "BolusGivenBg3", "BolusGivenBg3BlockNote", "BolusGivenMild", "BolusGivenMildFailsafe",
         "BoostIobMaxDownTT", "BoostIobMaxUpTT", "BoostMaxDownTT", "BoostMaxUpTT", "BoostScaleDownTT",
         "BoostScaleUpTT", "BoostToggleTT", "CarbsStopTT1", "CarbsStopTT57", "CarbsTHoff", "CleanGraphTT",

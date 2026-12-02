@@ -76,3 +76,33 @@ internal fun basalUpStepBrake(steps5: Int, steps15: Int, steps30: Int, steps60: 
     // 2026-11-22, per explicit request: [steps180] of 1000 or more counts as high steps too (default 0 for the tests)
     return steps60 > 1000 || steps180 >= 1000
 }
+
+/**
+ * "BsUpAM" (2026-12-03, per explicit request): a morning path of BasalUp, 08:00-12:00, for when only the MJ and pod condition
+ * holds BasalUp back. 3 Dec Live: Low tier A from 07:11, glucose rising slowly 6.6 -> 8.0 after 08:00 on MJ2 with a 33 h pod,
+ * so BasalUp could not open before 12:00. MJ2 follows a low (4.2 at 05:33 that day), so this path needs glucose 7.5 mmol/L or
+ * more, a steady rise (delta and short delta 0.1 mmol/L or more), no glucose under 4.5 in the last 3 hours, and HP1 6.0 or more.
+ * The steps brake and the rest are the same as BasalUp. [low3hMgdl] or [hp1] null (no data) keeps it closed.
+ */
+internal fun basalUpMorningShouldFire(
+    ready: Boolean,
+    bg: Double,
+    delta: Double,
+    shortDelta: Double,
+    profilePercent: Int,
+    minuteOfDay: Int,
+    stepBrake: Boolean,
+    onLowFamily: Boolean,
+    mjGateOpen: Boolean,
+    steroidsOff: Boolean,
+    tempTargetSet: Boolean,
+    low3hMgdl: Double?,
+    hp1: Double?,
+): Boolean {
+    if (!ready || mjGateOpen || !onLowFamily || profilePercent != 100) return false
+    if (!minuteInWindow(minuteOfDay, 8 * 60, 12 * 60)) return false
+    if (bg < 135.1 /* 7.5 mmol */ || delta < 1.8 /* 0.1 mmol */ || shortDelta < 1.8 /* 0.1 mmol */) return false
+    if (stepBrake || !steroidsOff || tempTargetSet) return false
+    if (low3hMgdl == null || low3hMgdl < 81.1 /* 4.5 mmol */) return false
+    return hp1 != null && hp1 >= 6.0
+}

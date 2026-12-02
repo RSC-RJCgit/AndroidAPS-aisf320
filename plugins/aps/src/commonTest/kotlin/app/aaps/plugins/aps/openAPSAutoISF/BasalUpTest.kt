@@ -114,4 +114,41 @@ class BasalUpTest {
             mj3 = false,
             noMjRemains = false,
         )
+
+    // BsUpAM (2026-12-03): 3 Dec Live at about 08:40, MJ2, 33 h pod, low 4.2 at 05:33 (over 3 h ago), glucose 7.9 rising slowly.
+    private fun morning(
+        minuteOfDay: Int = 8 * 60 + 40,
+        bg: Double = 142.0,
+        delta: Double = 2.2,
+        shortDelta: Double = 2.0,
+        mjGateOpen: Boolean = false,
+        stepBrake: Boolean = false,
+        steroidsOff: Boolean = true,
+        low3hMgdl: Double? = 112.0,
+        hp1: Double? = 7.5,
+    ) = basalUpMorningShouldFire(
+        ready = true, bg = bg, delta = delta, shortDelta = shortDelta, profilePercent = 100, minuteOfDay = minuteOfDay,
+        stepBrake = stepBrake, onLowFamily = true, mjGateOpen = mjGateOpen, steroidsOff = steroidsOff, tempTargetSet = false,
+        low3hMgdl = low3hMgdl, hp1 = hp1,
+    )
+
+    @Test
+    fun morningSlowRiseOnMj2Fires() {
+        assertTrue(morning())
+    }
+
+    @Test
+    fun morningPathStaysClosedWhenItIsNotNeededOrNotSafe() {
+        assertFalse(morning(mjGateOpen = true))             // normal BasalUp decides
+        assertFalse(morning(minuteOfDay = 7 * 60 + 59))     // before 08:00
+        assertFalse(morning(minuteOfDay = 12 * 60))         // 12:00 opens the normal path
+        assertFalse(morning(bg = 133.0))                    // under 7.5
+        assertFalse(morning(shortDelta = 1.0))              // not a steady rise
+        assertFalse(morning(low3hMgdl = 76.0))              // 4.2 inside the last 3 hours
+        assertFalse(morning(low3hMgdl = null))              // no readings
+        assertFalse(morning(hp1 = 5.9))
+        assertFalse(morning(hp1 = null))
+        assertFalse(morning(steroidsOff = false))
+        assertFalse(morning(stepBrake = true))
+    }
 }

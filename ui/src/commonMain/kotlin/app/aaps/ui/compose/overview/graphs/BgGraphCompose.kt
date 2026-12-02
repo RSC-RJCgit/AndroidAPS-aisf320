@@ -449,7 +449,8 @@ fun BgGraphCompose(
     val savedEpsPoints by viewModel.epsGraphFlow.collectAsStateWithLifecycle()
     // Simple graphs: no profile % numbers or stars
     val epsPoints = if (superClean) emptyList() else savedEpsPoints
-    val showActivity = SeriesType.ACTIVITY in bgOverlays && !automaticCleanGraph && !bglOnly
+    // Simple graphs (superClean) keep the activity line when it is ticked (2026-12-03, per explicit request)
+    val showActivity = SeriesType.ACTIVITY in bgOverlays && (!automaticCleanGraph || superClean) && !bglOnly
     val showCarbModel = !automaticCleanGraph && !bglOnly
     val activityData by viewModel.activityGraphFlow.collectAsStateWithLifecycle()
     val chartConfig by viewModel.chartConfigFlow.collectAsStateWithLifecycle()
@@ -2045,7 +2046,10 @@ private fun BgGraphBottomStrip(
 ) {
     // The insulin totals row (2026-11-19, per explicit request), just below the hypoprediction line: 12 equal slices of the shown
     // span, each the insulin delivered in it, as in the 3426 app. Settings "Insulin totals" (also List 1 and SMS) turns it on and off.
-    val showInsulinTotals by LocalPreferences.current.observe(BooleanKey.ApsAutoIsfShowInsulinTotals).collectAsStateWithLifecycle()
+    val showInsulinTotalsSetting by LocalPreferences.current.observe(BooleanKey.ApsAutoIsfShowInsulinTotals).collectAsStateWithLifecycle()
+    // Never in Simple mode (2026-12-03, per explicit request), as in v3: it saves battery. The setting itself is kept.
+    val simpleMode by LocalPreferences.current.observe(BooleanKey.GeneralSimpleMode).collectAsStateWithLifecycle()
+    val showInsulinTotals = showInsulinTotalsSetting && !simpleMode
     // Not while the insulin-total columns are on: their values sit on top of the columns (2026-11-20, per explicit request).
     val insulinTotals = remember(showInsulinTotals, insulinColumns, visibleTimeRange, rawBasalData, treatments, nowTimestamp / 60_000L) {
         val range = visibleTimeRange

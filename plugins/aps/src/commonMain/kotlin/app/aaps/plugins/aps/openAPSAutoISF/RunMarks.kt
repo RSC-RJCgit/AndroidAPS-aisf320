@@ -23,6 +23,7 @@ internal object RunMark {
     const val HIGH_NIGHT = "HighNight00AM"
     const val BASAL_UP = "BasalUp"
     const val BASAL_UP_HELD_ALERT = "BasalUpHeldAlert"
+    const val BASAL_UP_AM = "BasalUpAM"
     const val PERSISTENT_RISE = "PersistentRiseRelease"
     const val HIGH_EVE_NIGHT_BRAKE = "HighEveNightBrake"
     const val HIGH_DAYTIME_BRAKE = "HighDaytimeBrake"

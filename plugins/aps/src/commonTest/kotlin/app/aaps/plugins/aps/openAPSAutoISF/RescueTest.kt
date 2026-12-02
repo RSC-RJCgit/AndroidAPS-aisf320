@@ -92,10 +92,11 @@ class RescueTest {
     fun slowRiseIobFloorIsOnePointZero() {
         val gentle = 0.1 * 18.0
         fun met(iob: Double) = slowRiseCriteriaMet(7.0 * 18.0, gentle, gentle, gentle, 4.0, iob, 100, 200, 90)
-        assertTrue(met(1.0))
-        assertFalse(met(0.99))
-        assertTrue(met(5.5))
-        assertFalse(met(5.51))
+        // 2026-12-03: IOB 0.8 to 6.0 since chk140 (26 Oct), the same as v3
+        assertTrue(met(0.8))
+        assertFalse(met(0.79))
+        assertTrue(met(6.0))
+        assertFalse(met(6.01))
     }
 
     // 17 Oct Live 17:05: rising, IOB 3.13, S30 116, S60 443. 17:38: falling 0.58 mmol / 5 min, IOB 3.75, S60 581.

@@ -26,7 +26,7 @@ object BuildDefaultsReset {
         BooleanKey.GeneralSimpleMode to false,
         BooleanKey.ApsAutoIsfShowInsulinTotals to true,
         BooleanKey.ApsAutoIsfShowCarbModelCurve to true,
-        BooleanKey.ApsAutoIsfShowGraph5 to true,
+        BooleanKey.ApsAutoIsfShowGraph5 to false,
         // Show text normally, and hide it while clean graph is active.
         BooleanKey.ApsAutoIsfAutoCleanGraph to true,
         BooleanKey.ApsAutoIsfShowGraphText to true,

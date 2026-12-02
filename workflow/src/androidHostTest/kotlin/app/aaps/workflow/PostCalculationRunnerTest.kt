@@ -22,6 +22,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.Mock
 import org.mockito.kotlin.any
+import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.doSuspendableAnswer
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
@@ -70,7 +71,8 @@ class PostCalculationRunnerTest : TestBaseWithProfile() {
         val point = GraphDataPoint(1000L, 1.2)
         whenever(workflowChainData.postFor(any(), any())).thenReturn(data)
         whenever(config.AAPSCLIENT).thenReturn(true)
-        whenever(processedDeviceStatusData.trioIobHistory(any(), any(), any())).thenReturn(listOf(point))
+        // The Nightscout URL is not set in the test, so it is null: any() does not match null
+        whenever(processedDeviceStatusData.trioIobHistory(anyOrNull(), any(), any())).thenReturn(listOf(point))
 
         assertIs<WorkOutcome.Success>(run())
 

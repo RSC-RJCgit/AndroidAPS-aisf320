@@ -174,7 +174,7 @@ internal fun stuckRisingShouldRequest(
 // From 60 minutes on only the gentle test applies. (This replaced a delayed-bolus lookup on 2026-10-06.)
 internal fun slowRiseWideBandsApply(mealAgeMinutes: Int): Boolean = mealAgeMinutes < 60
 
-// Glucose 6.5 to 9.0 mmol, small carbs, IOB 1.0 to 5.5 (floor lowered from 1.2 on 2026-10-06, per explicit request).
+// Glucose 6.0 to 9.0 mmol, small carbs, IOB 0.8 to 6.0 (2026-10-26, was 6.5 to 9.0 and 1.0 to 5.5).
 // The meal event must be at least 40 minutes old.
 // Gentle test: all three deltas above 0 and under 0.15 mmol. Wide test: all three in one common band of
 // 0.15-0.25, 0.20-0.30 or 0.25-0.35 mmol, only while the meal event is under 60 minutes old.

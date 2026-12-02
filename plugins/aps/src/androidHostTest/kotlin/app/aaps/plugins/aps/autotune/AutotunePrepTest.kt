@@ -29,6 +29,7 @@ import com.google.common.truth.Truth.assertThat
 import kotlinx.datetime.offsetAt
 import org.json.JSONArray
 import org.json.JSONObject
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.Mock
@@ -50,9 +51,20 @@ class AutotunePrepTest : TestBaseWithProfile() {
     private var autotuneMax = 0.0
     private var startDayTime = 0L
 
+    private var savedZone: TimeZone? = null
+
     @BeforeEach
     fun initData() {
+        // 2026-12-03: the expected data is in whole hours, so a half-hour zone (Adelaide, +10:30) failed test 2 and 3.
+        // Run in UTC, as CI does, and put the machine zone back afterwards.
+        savedZone = TimeZone.getDefault()
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
         ts = T.msecs(TimeZone.getDefault().getOffset(System.currentTimeMillis()).toLong()).hours().toInt() - 2
+    }
+
+    @AfterEach
+    fun restoreZone() {
+        savedZone?.let { TimeZone.setDefault(it) }
     }
 
     @Test

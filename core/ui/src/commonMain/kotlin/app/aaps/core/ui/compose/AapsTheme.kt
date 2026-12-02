@@ -382,8 +382,13 @@ fun AapsTheme(
     val largeQuickLaunch by preferences.observe(BooleanNonKey.QuickLaunchLargeButtons).collectAsState()
     val density = LocalDensity.current
     val windowSize = LocalWindowInfo.current.containerSize
+    // 2026-12-03, per explicit request: large text in the wide landscape layout only. In the split (or tablet) layout the
+    // sizes stay normal. Follows the overview's layout rule: "split" needs 640 dp, "auto" splits on a tablet only.
+    val landscapeLayout by preferences.observe(StringKey.OverviewLandscapeLayout).collectAsState()
+    val splitFits = windowSize.width >= with(density) { 640.dp.roundToPx() }
+    val splitLayout = splitFits && (landscapeLayout == "split" || (landscapeLayout != "wide" && smallestScreenWidthDp() >= TABLET_MIN_SW_DP))
     val largeLandscape = largeQuickLaunch && windowSize.width > windowSize.height &&
-        windowSize.width >= with(density) { 600.dp.roundToPx() }
+        windowSize.width >= with(density) { 600.dp.roundToPx() } && !splitLayout
     val themeDensity = if (largeLandscape) Density(density.density, density.fontScale * 1.5625f) else density
 
 

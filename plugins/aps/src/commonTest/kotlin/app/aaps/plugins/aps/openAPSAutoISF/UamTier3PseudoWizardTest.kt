@@ -52,7 +52,9 @@ class UamTier3PseudoWizardTest {
     @Test
     fun theFixedFatAndProteinMakeAFourHourSeries() {
         val plan = warsawFpuPlan(UAM_TIER3_PLACEHOLDER_PROTEIN_G, UAM_TIER3_PLACEHOLDER_FAT_G, ic = 3.33)!!
-        assertEquals(4, plan.numDoses)
+        // 2026-12-03: parts every 30 minutes since chk282 (4 Nov), the same total over the same 4 hours
+        assertEquals(8, plan.numDoses)
+        assertEquals(30, plan.intervalMinutes)
         assertEquals(15.0 / 3.33, plan.totalInsulin, 0.001)
     }
 }

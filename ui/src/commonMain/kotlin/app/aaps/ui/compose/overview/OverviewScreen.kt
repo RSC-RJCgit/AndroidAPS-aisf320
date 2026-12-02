@@ -44,6 +44,7 @@ import app.aaps.core.interfaces.pump.BolusProgressState
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.BooleanNonKey
 import app.aaps.core.keys.StringKey
 import app.aaps.core.ui.compose.LocalPreferences
@@ -172,7 +173,6 @@ fun OverviewScreen(
     onCompactMenuClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val config = LocalConfig.current
     val preferences = LocalPreferences.current
     val lifecycleOwner = LocalLifecycleOwner.current
     // 2026-11-27, per explicit request: every app start opens the graphs in Simple (loop phone, Virtual and clients); D/S/U still
@@ -180,21 +180,30 @@ fun OverviewScreen(
     if (!simpleGraphsChosenAtAppStart) {
         simpleGraphsChosenAtAppStart = true
         if (!preferences.get(BooleanNonKey.ApsAutoIsfSimpleGraphs)) preferences.put(BooleanNonKey.ApsAutoIsfSimpleGraphs, true)
+        // 2026-12-03, per explicit request: every app start turns large mode on; a long press on the launch bar grip still
+        // turns it off until the next start
+        if (!preferences.get(BooleanNonKey.QuickLaunchLargeButtons)) preferences.put(BooleanNonKey.QuickLaunchLargeButtons, true)
+        // 2026-12-03, per explicit request: Graph 5 is now off by default. Switch it off once on a device that had it on.
+        if (!preferences.get(BooleanNonKey.Graph5OffDefaultApplied)) {
+            preferences.put(BooleanKey.ApsAutoIsfShowGraph5, false)
+            preferences.put(BooleanNonKey.Graph5OffDefaultApplied, true)
+        }
     }
-    if (config.APS && !config.AAPSCLIENT) {
-        DisposableEffect(lifecycleOwner, preferences) {
-            fun selectSimpleMode() {
-                if (!preferences.get(BooleanNonKey.ApsAutoIsfSimpleGraphs))
-                    preferences.put(BooleanNonKey.ApsAutoIsfSimpleGraphs, true)
-            }
-            val observer = LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_PAUSE) selectSimpleMode()
-            }
-            lifecycleOwner.lifecycle.addObserver(observer)
-            onDispose {
-                lifecycleOwner.lifecycle.removeObserver(observer)
-                selectSimpleMode()
-            }
+    // Leaving the overview, or the app going to the background, selects Simple again: the graph data is rebuilt after each
+    // loop and each new BG even with the screen off, and Simple keeps that light. Clients too since 2026-12-03 (per explicit
+    // request; before, the loop phone only), so a client left in Detailed does not stay in Detailed in the background.
+    DisposableEffect(lifecycleOwner, preferences) {
+        fun selectSimpleMode() {
+            if (!preferences.get(BooleanNonKey.ApsAutoIsfSimpleGraphs))
+                preferences.put(BooleanNonKey.ApsAutoIsfSimpleGraphs, true)
+        }
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) selectSimpleMode()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            selectSimpleMode()
         }
     }
 

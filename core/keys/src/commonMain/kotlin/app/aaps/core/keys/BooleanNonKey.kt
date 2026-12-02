@@ -103,6 +103,8 @@ enum class BooleanNonKey(
     // Simple graphs (2026-11-21, per explicit request): the chip next to AIV switches the overview graphs between Simple and
     // Detailed. Display only, this device only; the saved graph heights are not changed.
     ApsAutoIsfSimpleGraphs("autoisf_simple_graphs", false, exportable = false),
+    /** Set once Graph 5 has been switched off on this device after its default became off (2026-12-03, per explicit request). */
+    Graph5OffDefaultApplied("graph5_off_default_applied", false, exportable = false),
     // 2026-11-27, per explicit request: the "U" graph mode, the main and IOB graphs drawn by upstream's own code (graphs/upstream).
     // Only while Simple graphs is off. This phone only.
     ApsAutoIsfUpstreamGraphs("autoisf_upstream_graphs", false, exportable = false),

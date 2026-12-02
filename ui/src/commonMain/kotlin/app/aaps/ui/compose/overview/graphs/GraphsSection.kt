@@ -403,7 +403,9 @@ fun GraphsSection(
     // Graph 5 is a second copy of the main glucose graph. A drag here moves the other lower graphs.
     val g5ScrollState = rememberSafeScrollState(openKey = graphOpenKey, scrollEnabled = true, initialScroll = Scroll.Absolute.End)
     val g5ZoomState = rememberSafeZoomState(openKey = graphOpenKey, zoomEnabled = vicoZoomEnabled, initialZoom = startZoom, minZoom = bgMinZoom, maxZoom = bgMaxZoom)
-    val showGraph5 by graphViewModel.showGraph5.collectAsStateWithLifecycle()
+    val showGraph5Setting by graphViewModel.showGraph5.collectAsStateWithLifecycle()
+    // Graph 5 is drawn in Simple graphs only, never in Detailed or U (2026-12-03, per explicit request)
+    val showGraph5 = showGraph5Setting && simpleGraphs
     val graph5BglOnly by graphViewModel.graph5BglOnly.collectAsStateWithLifecycle()
     val showGraph5Now = rememberUpdatedState(showGraph5)
 
@@ -1399,8 +1401,11 @@ fun GraphsSection(
                 masterZone = masterZone,
                 automaticCleanGraph = automaticCleanGraph || simpleGraphs,
                 cleanGraphHidesTextLines = cleanGraphHidesTextLines,
-                // Simple graphs keep only the Raw and UKF raw BG lines, as their switches say (2026-11-21, per explicit request)
-                bgOverlays = if (simpleGraphs) graphConfig.bgOverlays.filter { it == SeriesType.RAW_BG || it == SeriesType.UKF_BG } else graphConfig.bgOverlays,
+                // Simple graphs keep only the Raw and UKF raw BG lines, as their switches say (2026-11-21, per explicit request),
+                // and the insulin activity line when it is ticked (2026-12-03, per explicit request)
+                bgOverlays = if (simpleGraphs) graphConfig.bgOverlays.filter {
+                    it == SeriesType.RAW_BG || it == SeriesType.UKF_BG || it == SeriesType.ACTIVITY
+                } else graphConfig.bgOverlays,
                 superClean = simpleGraphs,
                 scrollState = bgScrollState,
                 zoomState = bgZoomState,

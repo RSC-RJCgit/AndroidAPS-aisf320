@@ -1095,7 +1095,8 @@ class PrepareGraphDataRunner(
 
     private suspend fun insulinByMinute(calculator: IobCobCalculator, windowStart: Long, windowEnd: Long): List<GraphDataPoint> {
         if (config.APS && !config.AAPSCLIENT && preferences.get(BooleanNonKey.ApsAutoIsfSimpleGraphs)) return emptyList()
-        if (!preferences.get(BooleanKey.ApsAutoIsfShowInsulinTotals)) return emptyList()
+        // Not in Simple mode (2026-12-03, per explicit request), as in v3: it saves battery
+        if (!preferences.get(BooleanKey.ApsAutoIsfShowInsulinTotals) || preferences.simpleMode) return emptyList()
         val minuteMs = T.mins(1).msecs()
         val count = ((windowEnd - windowStart) / minuteMs).toInt()
         if (count <= 0) return emptyList()

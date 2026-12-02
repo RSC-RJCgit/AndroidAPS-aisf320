@@ -51,6 +51,8 @@ class OpenAPSAutoISFPluginTest : TestBaseWithProfile() {
     @Test
     fun `any other build forces it off`() {
         whenever(config.isEngineeringMode()).thenReturn(false)
+        // 2026-12-03: a build with no pump drivers (the Virtual-pump master) allows AutoISF since 2026-11-01, see autoIsfAllowed
+        whenever(config.PUMPDRIVERS).thenReturn(true)
         assertThat(openAPSAutoISFPlugin.enforcedState()).isEqualTo(EnforcedState.Disabled)
     }
 

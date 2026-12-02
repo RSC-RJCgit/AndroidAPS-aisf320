@@ -4,6 +4,7 @@ import app.aaps.core.interfaces.overview.graph.BolusGraphPoint
 import app.aaps.core.interfaces.overview.graph.BolusType
 import app.aaps.core.interfaces.overview.graph.ExtendedBolusGraphPoint
 import app.aaps.core.interfaces.overview.graph.TreatmentGraphData
+import app.aaps.ui.compose.overview.graphs.upstream.processExtendedBoluses
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue

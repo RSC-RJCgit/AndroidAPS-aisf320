@@ -776,8 +776,9 @@ fun MainScreen(
                         hasToolbar && !landscapeNavigation && showChrome && !pillShown && summary == null && !searchUiState.isSearchActive &&
                         menuBounds != null && searchBounds != null && settingsBounds != null
                     ) {
-                        val left = menuBounds.left
-                        val right = maxOf(searchBounds.right, settingsBounds.right)
+                        // 2026-12-03, per explicit request: over the search bar only, so the menu and settings icons stay visible
+                        val left = searchBounds.left
+                        val right = searchBounds.right
                         val toolbarWidth = with(density) { (right - left).toDp() }
                         val buttonHeightPx = with(density) { quickLaunchButtonSize.toPx() }
                         val gripWidthPx = with(density) { quickLaunchGripLength(quickLaunchLarge).toPx() }

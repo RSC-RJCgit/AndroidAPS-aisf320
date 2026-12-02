@@ -318,9 +318,10 @@ enum class BooleanKey(
     ),
     // Local to each device (2026-10-19, per explicit request): a display choice per screen. While it was synced, the master's
     // value came back with its next settings publish and turned a client's Graph 5 off again (always on a read-only client).
+    // Off by default, and drawn in Simple graphs only (2026-12-03, per explicit request): a client was slow to refresh and scroll.
     ApsAutoIsfShowGraph5(
         "show_graph5",
-        true,
+        false,
         KeysStrings.pref_title_aps_show_graph5,
         KeysStrings.pref_summary_aps_show_graph5
     ),

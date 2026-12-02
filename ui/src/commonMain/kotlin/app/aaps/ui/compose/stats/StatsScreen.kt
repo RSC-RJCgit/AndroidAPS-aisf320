@@ -55,10 +55,12 @@ import app.aaps.core.ui.CoreUiStrings
 import app.aaps.core.ui.compose.AapsCard
 import app.aaps.core.ui.compose.AapsSpacing
 import app.aaps.core.ui.compose.AapsTopAppBar
+import app.aaps.core.ui.compose.LocalLargeQuickLaunchLandscape
 import app.aaps.core.ui.compose.dialogs.OkCancelDialog
 import app.aaps.core.ui.compose.isLandscape
 import app.aaps.core.ui.compose.stringResource
 import app.aaps.ui.UiStrings
+import app.aaps.ui.compose.quickLaunch.largeQuickLaunchEnabled
 import app.aaps.ui.compose.stats.viewmodels.StatsTab
 import app.aaps.ui.compose.stats.viewmodels.StatsUiState
 import app.aaps.ui.compose.stats.viewmodels.StatsViewModel
@@ -93,10 +95,14 @@ fun StatsScreen(
 
     val pagerState = rememberPagerState(initialPage = state.selectedTab.ordinal) { StatsTab.entries.size }
     val scope = rememberCoroutineScope()
-    var largeText by rememberSaveable { mutableStateOf(false) }
+    // 2026-12-03, per explicit request: starts large in large mode, small otherwise; the button still switches
+    val largeMode = largeQuickLaunchEnabled()
+    var largeText by rememberSaveable { mutableStateOf(largeMode) }
     val focusManager = LocalFocusManager.current
     val density = LocalDensity.current
-    val statsDensity = if (largeText) Density(density.density, density.fontScale * 1.5625f) else density
+    // In wide landscape large mode the theme has already made the text large, so start from the normal size here
+    val normalFontScale = if (LocalLargeQuickLaunchLandscape.current) density.fontScale / 1.5625f else density.fontScale
+    val statsDensity = Density(density.density, if (largeText) normalFontScale * 1.5625f else normalFontScale)
     // A swipe and a tap on a tab both end on a settled page
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.settledPage }.collect { viewModel.selectTab(StatsTab.entries[it]) }

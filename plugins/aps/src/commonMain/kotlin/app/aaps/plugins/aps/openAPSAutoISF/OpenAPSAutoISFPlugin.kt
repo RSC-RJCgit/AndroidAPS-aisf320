@@ -859,6 +859,9 @@ open class OpenAPSAutoISFPlugin(
                 delta = glucoseStatus.delta,
                 profilePercent = profile_percentage,
                 statesOn = statesOn,
+                shortDelta = glucoseStatus.shortAvgDelta,
+                tempTargetSet = isTempTarget,
+                hp1 = hp1Now,
             )
             applyPersistentRise(
                 now = now,
@@ -2760,6 +2763,9 @@ open class OpenAPSAutoISFPlugin(
         delta: Double,
         profilePercent: Int,
         statesOn: Boolean,
+        shortDelta: Double,
+        tempTargetSet: Boolean,
+        hp1: Double?,
     ) {
         val store = states()
         val cannula = persistenceLayer.getLastTherapyRecordUpToNow(TE.Type.CANNULA_CHANGE)
@@ -2784,6 +2790,32 @@ open class OpenAPSAutoISFPlugin(
                 onLowFamily = onLowFamily, mj3 = mj3, noMjRemains = noMjRemains, steps180 = steps180Now,
             )
         ) {
+            // BsUpAM (2026-12-03, per explicit request): the morning path, see basalUpMorningShouldFire. Inputs read first, not
+            // inside the call's arguments (the 2026-11-22 VerifyError note above).
+            val mjGateOpen = basalUpMjGateOpen(minuteOfDay, podHours, mj3, noMjRemains)
+            val stepBrake = basalUpStepBrake(steps5, steps15, steps30, steps60, steps180Now)
+            val steroidsOff = statesOn && store.inState("Steroids", "Steroids Off")
+            val low3hMgdl = persistenceLayer.getBgReadingsDataFromTimeToTime(now - 180 * 60_000L, now, ascending = false).minOfOrNull { it.value }
+            val readyAm = runMarks.ready(RunMark.BASAL_UP_AM, 240, now)
+            if (basalUpMorningShouldFire(
+                    ready = readyAm, bg = bg, delta = delta, shortDelta = shortDelta, profilePercent = profilePercent,
+                    minuteOfDay = minuteOfDay, stepBrake = stepBrake, onLowFamily = onLowFamily, mjGateOpen = mjGateOpen,
+                    steroidsOff = steroidsOff, tempTargetSet = tempTargetSet, low3hMgdl = low3hMgdl, hp1 = hp1,
+                )
+            ) {
+                switchToStandardAtSharedTier(now, automation = "BsUpAM")
+                preferences.put(DoubleKey.ApsAutoIsfBgAccelWeight, 0.50)
+                runMarks.mark(RunMark.BASAL_UP_AM, now)
+                sendAutoSms(
+                    "BsUpAM: g=${decimals(bg / Constants.MMOLL_TO_MGDL, 1)} d=${decimals(delta / Constants.MMOLL_TO_MGDL, 2)} " +
+                        "sd=${decimals(shortDelta / Constants.MMOLL_TO_MGDL, 2)} HP1=${decimals(hp1 ?: 0.0, 1)} " +
+                        "low3h=${decimals((low3hMgdl ?: 0.0) / Constants.MMOLL_TO_MGDL, 1)}",
+                    noteTag = true
+                )
+                carePortalNote("BsUpAM", smsText = lastSmsText)
+                aapsLogger.debug(LTag.APS, "BsUpAM -> standard at 100%, acceleration weight 0.50")
+                return
+            }
             // 2026-10-08, per explicit request: tell the user when ONLY the MJ and pod condition held BasalUp back, at most once
             // every 30 minutes. 8 Oct 11:12-12:25 it stayed closed for over an hour with MJ left on "MJ active". Note only.
             if (basalUpHeldByMjGate(

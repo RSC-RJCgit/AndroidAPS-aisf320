@@ -58,7 +58,8 @@ internal fun boostedDeliveryRatio(mildBase: Double, strong: Boolean, caution: Bo
  */
 // 2026-11-24: [walkingScale] is the walking value (0.5, or 0.75 / 1.0 on a confirmed rise, see walkingRiseScale()).
 internal fun activityFactor(iob: Double, maxIob: Double, steps5: Int, steps30: Int, steps60: Int, walkingScale: Double = 0.5): Double = when {
-    iob >= 0.40 * maxIob -> 0.0
+    // 2026-12-03: a small allowance, because 0.40 * 9.5 is 3.8000000000000003 in floating point, so IOB 3.8 was not counted
+    iob >= 0.40 * maxIob - 1e-9 -> 0.0
     isWalking(steps5, steps30, steps60) -> walkingScale
     else -> 1.0
 }
