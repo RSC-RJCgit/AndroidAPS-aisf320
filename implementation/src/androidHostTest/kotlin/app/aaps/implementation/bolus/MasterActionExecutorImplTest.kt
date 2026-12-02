@@ -685,10 +685,10 @@ class MasterActionExecutorImplTest : TestBaseWithProfile() {
     @Test
     fun prepareWizard_insulinOnly_savesTheSuggestionBeforeTheTypedDoseReplacesIt() = runTest {
         var bw: BolusWizard? = null
-        val result = preparedManualWizard(calculated = 1.4, afterConstraints = 1.4, carbs = 0, fixedInsulin = 2.0) {
+        val result = preparedManualWizard(calculated = 1.4, afterConstraints = 1.4, carbs = 0, fixedInsulin = 2.0, suggested = {
             bw = this
             whenever(suggestedInsulin).thenReturn(1.4)
-        }
+        })
 
         assertThat(result).isInstanceOf(MasterActionExecutor.PrepareResult.Preview::class.java)
         val order = org.mockito.kotlin.inOrder(bw!!)
@@ -698,10 +698,10 @@ class MasterActionExecutorImplTest : TestBaseWithProfile() {
 
     @Test
     fun prepareWizard_insulinOnly_showsTheSuggestionAndOffersNoAdvisor() = runTest {
-        val result = preparedManualWizard(calculated = 1.4, afterConstraints = 1.4, carbs = 0, fixedInsulin = 2.0) {
+        val result = preparedManualWizard(calculated = 1.4, afterConstraints = 1.4, carbs = 0, fixedInsulin = 2.0, suggested = {
             whenever(suggestedInsulin).thenReturn(1.4)
             whenever(needsBolusAdvisor()).thenReturn(true)
-        } as MasterActionExecutor.PrepareResult.Preview
+        }) as MasterActionExecutor.PrepareResult.Preview
 
         assertThat(result.advisorApplies).isFalse()
         assertThat(result.lines.first().role).isEqualTo(ConfirmationRole.INFO)
@@ -710,7 +710,7 @@ class MasterActionExecutorImplTest : TestBaseWithProfile() {
     @Test
     fun prepareWizard_usualCalculator_doesNotUseAFixedDose() = runTest {
         var bw: BolusWizard? = null
-        preparedManualWizard(calculated = 1.4, afterConstraints = 1.4) { bw = this }
+        preparedManualWizard(calculated = 1.4, afterConstraints = 1.4, suggested = { bw = this })
 
         verify(bw!!, never()).useFixedInsulin(any())
     }

@@ -6,7 +6,6 @@ import app.aaps.core.data.model.TrendArrow
 import app.aaps.core.data.time.T
 import app.aaps.core.interfaces.alerts.NightscoutAnnouncements
 import app.aaps.core.interfaces.insulin.InsulinType
-import app.aaps.core.interfaces.notifications.NotificationId
 import app.aaps.core.interfaces.nsclient.NSClientRepository
 import app.aaps.core.interfaces.nsclient.StoreDataForDb
 import app.aaps.core.interfaces.smoothing.DisplayRawSmoothing
@@ -166,10 +165,9 @@ class NsIncomingDataProcessorTest : TestBaseWithProfile() {
 
         assertTrue(result)
         verify(storeDataForDb).addToGlucoseValues(argThat { map { it.timestamp } == listOf(newest, backfilled1, backfilled2) })
-        // The newest time still moves the cursor and ends the Nightscout alarms, wherever it is in the list.
+        // The newest time still moves the cursor, wherever it is in the list. (2026-12-02 merge: this fork has no Nightscout
+        // alarm notices, so upstream's check that they end is left out.)
         verify(nsClient).updateLatestBgReceivedIfNewer(newest)
-        verify(notificationManager).dismiss(NotificationId.NS_ALARM)
-        verify(notificationManager).dismiss(NotificationId.NS_URGENT_ALARM)
     }
 
     @Test
@@ -183,13 +181,6 @@ class NsIncomingDataProcessorTest : TestBaseWithProfile() {
         verify(nsClient).updateLatestBgReceivedIfNewer(good)
     }
 
-    @Test
-    fun `processSgvs keeps the Nightscout alarms when the newest reading is old`() {
-        val result = processor.processSgvs(listOf(sgvAt(now - T.mins(10).msecs()), sgvAt(now - T.mins(30).msecs())), doFullSync = false)
-
-        assertTrue(result)
-        verify(notificationManager, never()).dismiss(NotificationId.NS_ALARM)
-    }
 
     @Test
     fun `processTreatments moves the first load cursor only when asked`() {

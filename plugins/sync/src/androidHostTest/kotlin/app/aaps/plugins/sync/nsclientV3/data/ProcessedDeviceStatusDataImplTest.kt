@@ -12,7 +12,7 @@ import org.mockito.kotlin.mock
  */
 internal class ProcessedDeviceStatusDataImplTest {
 
-    private val sut = ProcessedDeviceStatusDataImpl { mock() }
+    private val sut = ProcessedDeviceStatusDataImpl(apsResultProvider = { mock() }, preferences = mock())
 
     private fun report(device: String, clock: Long, battery: Int) {
         sut.uploaderMap[device] = ProcessedDeviceStatusData.Uploader().also {
