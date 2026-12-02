@@ -193,7 +193,7 @@ class TrioSimulatorTest {
     @Test
     fun anUnavailableSimulatorFailsWithoutFallingBackToApplePush() = runTest {
         val receiver = prepare()
-        val control = TrioRemoteControlImpl(preferences, dateUtil, logger, receiver)
+        val control = TrioRemoteControlImpl(preferences, dateUtil, logger, receiver, mock())
         val result = control.send(TrioRemoteCommand.Bolus(1.25), expectedSimulator = true)
         assertThat((result as TrioRemoteResult.Failed).reason).contains("No active Virtual master")
         assertThat(mailbox).isEmpty()
@@ -216,7 +216,7 @@ class TrioSimulatorTest {
     @Test
     fun simulatorSetupNeedsNoAppleCredentialsButRealTrioStillDoes() = runTest {
         val receiver = prepare()
-        val control = TrioRemoteControlImpl(preferences, dateUtil, logger, receiver)
+        val control = TrioRemoteControlImpl(preferences, dateUtil, logger, receiver, mock())
         assertThat(control.setup().ready).isTrue()
         assertThat(control.setup().simulator).isTrue()
         flags[BooleanKey.TrioSimulatorSender] = false

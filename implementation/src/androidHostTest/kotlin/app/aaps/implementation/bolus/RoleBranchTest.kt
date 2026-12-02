@@ -37,9 +37,10 @@ class RoleBranchTest : TestBase() {
 
     private val command: ClientControlActionDispatcher.Command = ClientControlActionDispatcher.Command.BolusCommit(bolusId = 1L)
 
-    private fun roleBranch(client: Boolean, readOnly: Boolean = false): RoleBranch {
+    private fun roleBranch(client: Boolean, readOnly: Boolean = false, watchOnly: Boolean = false): RoleBranch {
         whenever(config.AAPSCLIENT).thenReturn(client)
         if (client) whenever(preferences.get(BooleanKey.NsClientReadOnlyClient)).thenReturn(readOnly)
+        if (watchOnly) whenever(preferences.get(BooleanKey.NsClientWatchOnly)).thenReturn(true)
         whenever(rh.gs(any<TextRef>())).thenReturn("text")
         return RoleBranch(dispatcher, nsClient, config, preferences, rxBus, rh, aapsLogger)
     }
@@ -152,6 +153,27 @@ class RoleBranchTest : TestBase() {
             MasterActionExecutor.PrepareResult.Preview(insulin = 2.0, carbs = 20, bolusId = 13L)
         }
         val result = branch.commit("l", ClientControlActionDispatcher.Command.BolusCommit(bolusId = 13L)) { error("must not deliver") }
+        assertThat((result as ActionProgress.Rejected).reason).isEqualTo(FailureReason.ReadOnlyExample)
+        verify(dispatcher, never()).run(any(), any())
+    }
+
+    // 2026-12-02: a "Watch only" client saves a note here only, and gives nothing else, not even a profile switch or temp target
+    @Test fun commit_watchOnlyClient_noteIsSavedHere() = runTest {
+        val branch = roleBranch(client = true, readOnly = true, watchOnly = true)
+        branch.prepare("l", ClientControlActionDispatcher.Command.BatchPrepare(listOf(note))) {
+            MasterActionExecutor.PrepareResult.Preview(insulin = 0.0, carbs = 0, bolusId = 21L)
+        }
+        val result = branch.commit("l", ClientControlActionDispatcher.Command.BolusCommit(bolusId = 21L)) { MasterActionExecutor.ConfirmResult.Delivered }
+        assertThat(result).isEqualTo(ActionProgress.Applied)
+        verify(dispatcher, never()).run(any(), any())
+    }
+
+    @Test fun commit_watchOnlyClient_profileSwitchIsNeverSaved() = runTest {
+        val branch = roleBranch(client = true, readOnly = true, watchOnly = true)
+        branch.prepare("l", ClientControlActionDispatcher.Command.BatchPrepare(listOf(profileSwitch, note))) {
+            MasterActionExecutor.PrepareResult.Preview(insulin = 0.0, carbs = 0, bolusId = 22L)
+        }
+        val result = branch.commit("l", ClientControlActionDispatcher.Command.BolusCommit(bolusId = 22L)) { error("must not save") }
         assertThat((result as ActionProgress.Rejected).reason).isEqualTo(FailureReason.ReadOnlyExample)
         verify(dispatcher, never()).run(any(), any())
     }

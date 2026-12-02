@@ -1,5 +1,7 @@
 package app.aaps.plugins.sync.nsclientV3.trioremote
 
+import app.aaps.core.interfaces.configuration.Config
+import app.aaps.core.interfaces.configuration.watchOnlyClient
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.interfaces.trio.TrioRemoteCommand
@@ -36,7 +38,8 @@ class TrioRemoteControlImpl(
     private val preferences: Preferences,
     private val dateUtil: DateUtil,
     private val aapsLogger: AAPSLogger,
-    private val simulator: TrioSimulator
+    private val simulator: TrioSimulator,
+    private val config: Config
 ) : TrioRemoteControl {
 
     private val apns by lazy { ApnsPushClient(nowSeconds = { dateUtil.now() / 1000 }) }
@@ -73,6 +76,8 @@ class TrioRemoteControlImpl(
     }
 
     override suspend fun send(command: TrioRemoteCommand, expectedSimulator: Boolean?): TrioRemoteResult {
+        // 2026-12-02, per explicit request: a "Watch only" client sends nothing, Trio included
+        if (preferences.watchOnlyClient(config)) return TrioRemoteResult.Failed("Watch only: nothing is sent from this device")
         val setup = setup()
         if (expectedSimulator != null && setup.simulator != expectedSimulator)
             return TrioRemoteResult.Failed("Remote mode changed. Reopen the screen and confirm again.")

@@ -23,6 +23,7 @@ import app.aaps.core.interfaces.bolus.BatchExecutor
 import app.aaps.core.interfaces.clientcontrol.ActionProgress
 import app.aaps.core.interfaces.clientcontrol.isNotDeliveryError
 import app.aaps.core.interfaces.configuration.Config
+import app.aaps.core.interfaces.configuration.watchOnlyClient
 import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.db.compensateForClockSkew
 import app.aaps.core.interfaces.insulin.InsulinManager
@@ -767,6 +768,11 @@ class ProfileManagementViewModel(
             preferences.put(stringKeyForCodedRole(key), value)
             return
         }
+        // 2026-12-02, per explicit request: a "Watch only" client sends no SetRole note
+        if (preferences.watchOnlyClient(config)) {
+            aapsLogger.info(LTag.CORE, "Watch only: SetRole $key=$value not sent")
+            return
+        }
         appScope.launch {
             val ts = dateUtil.now()
             val text = "SetRole $key=$value"
@@ -787,6 +793,8 @@ class ProfileManagementViewModel(
         val previous = slots.associate { it.key to codedRoleValue(it.key) }
         val plan = planCodedProfileSave(slots, selected, previous)
         plan.writes.forEach { (key, value) -> writeRole(key, value) }
+        if (plan.writes.isNotEmpty() && preferences.watchOnlyClient(config))
+            rxBus.send(EventShowDialog.Ok(title = rh.gs(CoreUiStrings.clientcontrol_watch_only_title), message = rh.gs(CoreUiStrings.clientcontrol_watch_only_not_sent)))
         if (plan.steroidsOff && !config.AAPSCLIENT) codedProfileRoles.markSteroidsOff()
         if (plan.blocked > 0) _snackbarEvent.tryEmit(rh.gs(UiStrings.coded_profiles_blocked, plan.blocked))
         return plan.blocked

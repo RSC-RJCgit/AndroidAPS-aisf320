@@ -588,6 +588,14 @@ enum class BooleanKey(
         KeysStrings.pref_title_ns_read_only_client, KeysStrings.pref_summary_ns_read_only_client,
         showInApsMode = false, showInPumpControlMode = false
     ),
+    // "Watch only" (2026-12-02, per explicit request), under "v3 style only". Nothing leaves this client: no Nightscout upload
+    // or write, no command, no List code, no SetRole note, no Trio send. It shows what it receives, and a note written by hand
+    // is kept on this device only. Read through `watchOnlyClient`, which also needs a client and v3 style only.
+    NsClientWatchOnly(
+        "ns_watch_only_client", false,
+        KeysStrings.pref_title_ns_watch_only_client, KeysStrings.pref_summary_ns_watch_only_client,
+        showInApsMode = false, showInPumpControlMode = false, dependency = NsClientReadOnlyClient
+    ),
     // The master's "allow client control" switch, and with it hardened mode (see Preferences.hardenedMode).
     // The stored name is still ns_allow_client_control, so stored values, the sync wire and older clients do not change.
     HardenedMode(

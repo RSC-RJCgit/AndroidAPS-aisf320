@@ -2,6 +2,7 @@ package app.aaps.plugins.sync.nsclientV3
 
 import androidx.annotation.OpenForTesting
 import app.aaps.core.interfaces.configuration.Config
+import app.aaps.core.interfaces.configuration.watchOnlyClient
 import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
@@ -78,6 +79,13 @@ class DataSyncSelectorV3(
                 pssRemaining +
                 epssRemaining +
                 rmsRemaining
+
+        /** Nothing left to send ("Watch only", see `skipLocalRecordsForWatchOnly`). */
+        fun clear() {
+            bolusesRemaining = 0L; carbsRemaining = 0L; bcrRemaining = 0L; ttsRemaining = 0L; gvsRemaining = 0L; calsRemaining = 0L
+            tesRemaining = 0L; dssRemaining = 0L; tbrsRemaining = 0L; ebsRemaining = 0L; pssRemaining = 0L; epssRemaining = 0L
+            rmsRemaining = 0L
+        }
     }
 
     private val queueCounter = QueueCounter()
@@ -164,11 +172,36 @@ class DataSyncSelectorV3(
      * client does (2026-10-23, per explicit request; see `RoleBranch.CLIENT_REMOVABLE`). Any other change to those stays
      * the master's. Temp targets, profile switches and notes are not blocked for a client at all.
      */
+    /** Moves every upload cursor to the newest local record without sending it (see "Watch only" in [doUpload]). */
+    private suspend fun skipLocalRecordsForWatchOnly() {
+        preferences.put(NsclientLongKey.BolusLastSyncedId, persistenceLayer.getLastBolusId() ?: 0L)
+        preferences.put(NsclientLongKey.CarbsLastSyncedId, persistenceLayer.getLastCarbsId() ?: 0L)
+        preferences.put(NsclientLongKey.BolusCalculatorLastSyncedId, persistenceLayer.getLastBolusCalculatorResultId() ?: 0L)
+        preferences.put(NsclientLongKey.TemporaryTargetLastSyncedId, persistenceLayer.getLastTemporaryTargetId() ?: 0L)
+        preferences.put(NsclientLongKey.GlucoseValueLastSyncedId, persistenceLayer.getLastGlucoseValueId() ?: 0L)
+        preferences.put(NsclientLongKey.CalibrationEntryLastSyncedId, persistenceLayer.getLastCalibrationEntryId() ?: 0L)
+        preferences.put(NsclientLongKey.TherapyEventLastSyncedId, persistenceLayer.getLastTherapyEventId() ?: 0L)
+        preferences.put(NsclientLongKey.DeviceStatusLastSyncedId, persistenceLayer.getLastDeviceStatusId() ?: 0L)
+        preferences.put(NsclientLongKey.TemporaryBasalLastSyncedId, persistenceLayer.getLastTemporaryBasalId() ?: 0L)
+        preferences.put(NsclientLongKey.ExtendedBolusLastSyncedId, persistenceLayer.getLastExtendedBolusId() ?: 0L)
+        preferences.put(NsclientLongKey.ProfileSwitchLastSyncedId, persistenceLayer.getLastProfileSwitchId() ?: 0L)
+        preferences.put(NsclientLongKey.EffectiveProfileSwitchLastSyncedId, persistenceLayer.getLastEffectiveProfileSwitchId() ?: 0L)
+        preferences.put(NsclientLongKey.RunningModeLastSyncedId, persistenceLayer.getLastRunningModeId() ?: 0L)
+        queueCounter.clear()
+        nsClientRepository.updateQueueSize(0)
+    }
+
     internal fun readOnlyClientDelete(isValid: Boolean): Boolean =
         config.AAPSCLIENT && !isValid && preferences.get(BooleanKey.NsClientReadOnlyClient)
 
     override suspend fun doUpload() {
         nsClientRepository.updateStatus(nsClientV3Plugin().status)
+        // 2026-12-02, per explicit request: a "Watch only" client sends nothing, and moves past what it saved, so a hand note
+        // made now is never uploaded later, also after Watch only is turned off.
+        if (preferences.watchOnlyClient(config)) {
+            skipLocalRecordsForWatchOnly()
+            return
+        }
         // A client uploads nothing. Everything it does goes to the master through the settings collection, and the
         // master writes the records. What is left on a client stays on the phone: a note like "AndroidAPS started",
         // or a change it would only send back (a record from NS shortened or removed here). Its NS token may also

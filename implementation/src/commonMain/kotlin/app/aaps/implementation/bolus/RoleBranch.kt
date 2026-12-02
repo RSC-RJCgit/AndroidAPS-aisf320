@@ -6,6 +6,7 @@ import app.aaps.core.interfaces.clientcontrol.ActionProgress
 import app.aaps.core.interfaces.clientcontrol.ClientControlActionDispatcher
 import app.aaps.core.interfaces.clientcontrol.FailureReason
 import app.aaps.core.interfaces.configuration.Config
+import app.aaps.core.interfaces.configuration.watchOnlyClient
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.interfaces.resources.TextResolver
@@ -58,6 +59,10 @@ class RoleBranch(
     val readOnlyClient: Boolean
         get() = config.AAPSCLIENT && preferences.get(BooleanKey.NsClientReadOnlyClient)
 
+    /** "Watch only" (2026-12-02, per explicit request): only a note is saved, and only here; see [isLocalNoteOnly]. */
+    private val watchOnly: Boolean
+        get() = preferences.watchOnlyClient(config)
+
     /**
      * Run a PREPARE: client → [clientCommand] over the round-trip (offline → [FailureReason.NotReachable]);
      * master → [masterPrepare] locally, mapping its [MasterActionExecutor.PrepareResult] to [ActionProgress].
@@ -69,7 +74,7 @@ class RoleBranch(
         masterPrepare: suspend () -> MasterActionExecutor.PrepareResult
     ): ActionProgress {
         if (readOnlyClient) {
-            val recordOnly = isNightscoutRecordOnly(clientCommand)
+            val recordOnly = if (watchOnly) isLocalNoteOnly(clientCommand) else isNightscoutRecordOnly(clientCommand)
             return when (val r = masterPrepare()) {
                 is MasterActionExecutor.PrepareResult.Preview -> {
                     idsLock.withLock { if (recordOnly) recordOnlyIds += r.bolusId else exampleIds += r.bolusId }
@@ -123,7 +128,8 @@ class RoleBranch(
                 record
             }
             if (!allowed) {
-                rxBus.send(EventShowDialog.Ok(title = label, message = rh.gs(CoreUiStrings.clientcontrol_read_only_example)))
+                val message = if (watchOnly) CoreUiStrings.clientcontrol_watch_only_not_sent else CoreUiStrings.clientcontrol_read_only_example
+                rxBus.send(EventShowDialog.Ok(title = label, message = rh.gs(message)))
                 return ActionProgress.Rejected(FailureReason.ReadOnlyExample)
             }
         }
@@ -170,6 +176,18 @@ class RoleBranch(
                     it is BatchAction.TherapyEvent || it is BatchAction.TherapyEventEdit ||
                     it is BatchAction.RemoveStartEvents ||
                     (it is BatchAction.Remove && it.kind in CLIENT_REMOVABLE)
+            }
+
+    /**
+     * True for a batch a "Watch only" client may save itself: notes and other therapy events, their edits and removal. It
+     * stays on this device, because a Watch only client uploads nothing. A profile switch or temp target is an example only.
+     */
+    private fun isLocalNoteOnly(command: ClientControlActionDispatcher.Command): Boolean =
+        command is ClientControlActionDispatcher.Command.BatchPrepare &&
+            command.actions.isNotEmpty() &&
+            command.actions.all {
+                it is BatchAction.TherapyEvent || it is BatchAction.TherapyEventEdit ||
+                    (it is BatchAction.Remove && it.kind == BatchAction.Remove.Kind.THERAPY_EVENT)
             }
 
     companion object {

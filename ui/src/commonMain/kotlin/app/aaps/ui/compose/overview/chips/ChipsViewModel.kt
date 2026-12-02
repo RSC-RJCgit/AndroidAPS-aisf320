@@ -19,6 +19,7 @@ import app.aaps.core.data.model.AIV
 import app.aaps.core.data.model.BS
 import app.aaps.core.interfaces.aps.Loop
 import app.aaps.core.interfaces.configuration.Config
+import app.aaps.core.interfaces.configuration.watchOnlyClient
 import app.aaps.core.interfaces.constraints.ConstraintsChecker
 import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.db.observeChanges
@@ -493,6 +494,11 @@ class ChipsViewModel(
         aapsLogger.info(LTag.CORE, "Client relay TT $mmol sent to the master, with the note copy $copy")
     }
 
+    /** "Watch only": the code was not sent. Shown once per tap. */
+    private fun showWatchOnlyNotice() {
+        rxBus.send(EventShowDialog.Ok(title = rh.gs(CoreUiStrings.clientcontrol_watch_only_title), message = rh.gs(CoreUiStrings.clientcontrol_watch_only_not_sent)))
+    }
+
     /** Text for the top of the lists while codes wait for a running TT to end, or null when nothing waits. */
     fun queuedRelayText(): String? =
         if (queuedRelayCodes.isEmpty()) null
@@ -568,9 +574,19 @@ class ChipsViewModel(
             // 2026-11-16, per explicit request: AnyDesk local test. The plugin opens AnyDesk on this phone, even on a Client; no relay.
             // 2026-11-17, per explicit request: "Loop phone by SMS" is sent from this phone by the SMS plugin; no relay.
             LOCAL_ANYDESK_THIS_PHONE, LOCAL_ANYDESK_LOOP_PHONE_SMS -> {
+                // 2026-12-02, per explicit request: a "Watch only" client texts nothing to the loop phone either
+                if (mmol == LOCAL_ANYDESK_LOOP_PHONE_SMS && preferences.watchOnlyClient(config)) {
+                    showWatchOnlyNotice()
+                    return
+                }
                 rxBus.send(EventAutoIsfDirectTtCode(mmol))
                 return
             }
+        }
+        // 2026-12-02, per explicit request: a "Watch only" client sends no List code (only the this-phone rows above work)
+        if (preferences.watchOnlyClient(config)) {
+            showWatchOnlyNotice()
+            return
         }
         if (readOnlyClient && !masterRunsAutoIsf()) {
             notAutoIsfNotice = true
@@ -694,6 +710,8 @@ class ChipsViewModel(
         // "SetRole <key>=<profile>" CarePortal note the 3426 client sends; the master applies it and writes RoleSet. Nothing is
         // written here until Live's value comes back through the settings it publishes.
         if (config.AAPSCLIENT) {
+            // 2026-12-02, per explicit request: a "Watch only" client sends no SetRole note
+            if (preferences.watchOnlyClient(config)) return rh.gs(CoreUiStrings.clientcontrol_watch_only_not_sent)
             // The SetRole note is a command to the master as well: a read-only client sends it only to an AutoISF master
             if (readOnlyClient && !masterRunsAutoIsf()) {
                 notAutoIsfNotice = true

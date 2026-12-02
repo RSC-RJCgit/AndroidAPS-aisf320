@@ -12,6 +12,7 @@ import app.aaps.core.interfaces.InterfacesStrings
 import app.aaps.core.interfaces.concurrent.aapsIoDispatcher
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.configuration.ExternalOptions
+import app.aaps.core.interfaces.configuration.watchOnlyClient
 import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.L
@@ -772,7 +773,7 @@ class NSClientV3Plugin(
                     logging = l.findByName(LTag.NSCLIENT.tag).enabled && (config.isEngineeringMode() || config.isDev()),
                     logger = { msg -> aapsLogger.debug(LTag.HTTP, msg) }
                 )
-            ) { dataSyncSelectorV3.mainSiteUploadBlocked }
+            ) { dataSyncSelectorV3.mainSiteUploadBlocked || preferences.watchOnlyClient(config) }
             clientUrl = url
             clientAccessToken = accessToken
         }
@@ -1449,6 +1450,7 @@ class NSClientV3Plugin(
             StringKey.NsClientAccessToken,
             BooleanKey.NsClient3UseWs,
             BooleanKey.NsClientReadOnlyClient,
+            BooleanKey.NsClientWatchOnly,
             BooleanKey.ClientGraphFollowMasterTimeZone,
             StringKey.ClientGraphManualUtcOffset,
             BooleanKey.NsClientSyncFullCareportalNoteText,
