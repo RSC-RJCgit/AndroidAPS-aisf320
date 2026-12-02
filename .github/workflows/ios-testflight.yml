@@ -324,6 +324,19 @@ jobs:
           }
           echo "Distribution certificate imported."
 
+      # 2026-12-03, per explicit request: build the Kotlin framework here, once, before the archives. All the apps use the
+      # same framework, and each archive below calls the same link task from Xcode, which then finds it UP-TO-DATE.
+      # Compile and link are two separate Gradle runs on purpose: keep them apart. In run 46867508629 the AAPSClient2
+      # archive did both in one Gradle program, and the link ran out of the 10 GB heap ("Java heap space") after
+      # about 8 minutes, because the compile still held much of it. The AAPS archive then linked in a new Gradle program,
+      # with the compile already done, and that link worked (5 h 18 min, with up to 9.3 GB of swap in use).
+      # If this step fails, the archive steps still run and try the link again in a new Gradle program.
+      - name: Build the Kotlin framework
+        run: |
+          set -o pipefail
+          ./gradlew --console=plain --no-daemon :ios:shell:compileKotlinIosArm64 | tee kotlin-compile.log
+          ./gradlew --console=plain --no-daemon :ios:shell:linkReleaseFrameworkIosArm64 | tee kotlin-link.log
+
       - name: Archive AAPSClient
         id: archive1
         if: ${{ contains(github.ref_name, 'client1') || inputs.client1 == true }}
@@ -574,6 +587,8 @@ jobs:
           name: ios-testflight-logs
           path: |
             ios-test.log
+            kotlin-compile.log
+            kotlin-link.log
             archive-AAPSClient.log
             export-AAPSClient.log
             archive-AAPSClient2.log
