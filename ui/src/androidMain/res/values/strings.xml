@@ -663,6 +663,7 @@
 
 
     <string name="eversense_calibration_rapid_change_warning">Glucose is changing rapidly. Calibration during a rapid rise or fall may be unreliable. Follow the Eversense calibration guidance. You can still submit this value.</string>
+    <string name="configuration_more_plugins" comment="Small button in Configuration, after the names of the first three enabled plugins of a category. It says how many more plugins are enabled and opens the list of all of them. %1$d = how many more. Example: +2">+%1$d</string>
 
     <!-- Alert kinds: Ring, Silent or Off for each kind of alert, on this phone -->
     <string name="alert_kinds_title">Alert kinds</string>

@@ -75,6 +75,12 @@ class ElementNavigator(
             is NavigationRequest.StatsGlucose      -> guarded(ElementType.STATISTICS.protection) {
                 navController.navigate(AppRoute.StatsGlucose.createRoute(request.days))
             }
+
+            // Switching a plugin is a settings change, so the password is asked here, where the
+            // switching happens. The Configuration list opens without it.
+            is NavigationRequest.PluginCategory    -> guarded(ElementType.SETTINGS.protection) {
+                navController.navigate(AppRoute.PluginCategory.createRoute(request.type.ordinal))
+            }
         }
     }
 

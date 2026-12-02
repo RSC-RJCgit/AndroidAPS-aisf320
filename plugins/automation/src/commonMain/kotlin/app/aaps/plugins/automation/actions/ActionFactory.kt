@@ -68,7 +68,7 @@ class ActionFactory(
         actionAlarm(), actionCarePortalEvent(), actionDisableScene(), actionEnableScene(),
         actionNotification(), actionProfileSwitch(), actionProfileSwitchPercent(), actionRunAutotune(),
         actionRunScene(), actionSendSMS(), actionSettingsExport(), actionSMBChange(), actionSmoothingChange(),
-        actionStartTempTarget(), actionStopProcessing(), actionStopTempTarget(),
+        actionStartTempTarget(), actionStopProcessing(), actionStopScene(), actionStopTempTarget(),
         actionAutoisfEnable(), actionAutoisfDisable(), actionSetAcceWeight(), actionSetIobTH()
     )
 
@@ -94,6 +94,7 @@ class ActionFactory(
     fun actionSmoothingChange() = ActionSmoothingChange(aapsLogger, rh, pumpEnactResultProvider, activePlugin, configBuilder, triggerDeps)
     fun actionStartTempTarget() = ActionStartTempTarget(aapsLogger, rh, pumpEnactResultProvider, activePlugin, persistenceLayer, profileFunction, dateUtil, profileUtil, triggerDeps)
     fun actionStopProcessing() = ActionStopProcessing(aapsLogger, rh, pumpEnactResultProvider)
+    fun actionStopScene() = ActionStopScene(aapsLogger, rh, pumpEnactResultProvider, sceneApi, sceneIconResolver, triggerDeps)
     fun actionStopTempTarget() = ActionStopTempTarget(aapsLogger, rh, pumpEnactResultProvider, persistenceLayer, dateUtil)
     fun actionAutoisfEnable() = ActionAutoisfEnable(aapsLogger, rh, pumpEnactResultProvider, preferences)
     fun actionAutoisfDisable() = ActionAutoisfDisable(aapsLogger, rh, pumpEnactResultProvider, preferences)
@@ -122,6 +123,7 @@ class ActionFactory(
             ActionSendSMS::class.simpleName              -> actionSendSMS()
             ActionStartTempTarget::class.simpleName      -> actionStartTempTarget()
             ActionStopProcessing::class.simpleName       -> actionStopProcessing()
+            ActionStopScene::class.simpleName            -> actionStopScene()
             ActionStopTempTarget::class.simpleName       -> actionStopTempTarget()
             ActionAutoisfEnable::class.simpleName        -> actionAutoisfEnable()
             ActionAutoisfDisable::class.simpleName       -> actionAutoisfDisable()

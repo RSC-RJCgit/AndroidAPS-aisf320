@@ -187,6 +187,25 @@ internal class ConfigurationViewModelTest {
         assertThat(bgSourceNamesShown(client = false)).containsExactly("NSClient BG", "Dexcom")
     }
 
+    /** The rules of the row are in `EnabledPluginsRowTest`. This only checks that the categories carry it. */
+    @Test
+    fun `a category row lists the enabled plugin and what a tap on it opens`() {
+        val pump = mock<PluginBase>().also {
+            whenever(it.pluginDescription).thenReturn(PluginDescription())
+            whenever(it.name).thenReturn("Omnipod Dash")
+            whenever(it.isEnabled(PluginType.PUMP)).thenReturn(true)
+            whenever(it.hasComposeContent()).thenReturn(true)
+        }
+        whenever(activePlugin.getSpecificPluginsVisibleInList(any())).thenReturn(ArrayList<PluginBase>())
+        whenever(activePlugin.getSpecificPluginsVisibleInList(PluginType.PUMP)).thenReturn(arrayListOf(pump))
+
+        sut.dismissHardwarePumpDialog()
+
+        val row = sut.uiState.value.categories.first { it.type == PluginType.PUMP }.enabledRow
+        assertThat(row.items.map { it.name to it.shortcut }).containsExactly("Omnipod Dash" to PluginShortcut.SCREEN)
+        assertThat(row.moreCount).isEqualTo(0)
+    }
+
     @Test
     fun togglingAMultiSelectPluginDoesNotOpenTheSwapConfirmation() {
         val target = mock<PluginBase>()

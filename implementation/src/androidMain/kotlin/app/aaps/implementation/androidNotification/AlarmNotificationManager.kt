@@ -299,6 +299,7 @@ class AlarmNotificationManager(
      * Tracked in [activeSoundKeys], so [cancelSoundAlarm] / [cancelAlarm] clear it.
      * @param notificationKey unique-per-AAPS-notification identifier (the `AapsNotification.instanceKey`)
      * @param urgent          true for URGENT-level alerts (stronger vibration)
+     * @param dismissIntent   broadcast for the Mute action and for a swipe of the card (Android 14+ allows swiping ongoing notifications), or null for neither
      */
     fun postSilentAlarmNotification(
         notificationKey: Int,

@@ -51,6 +51,8 @@ data class WizardDialogUiState(
     val splitOverMax: Boolean = true,
     val splitIntervalMinutes: Int = 7,
     val alarmChecked: Boolean = false,
+    /** The user has set the alarm switch, so the carb time no longer changes it. */
+    val alarmSetByUser: Boolean = false,
     val calculationExpanded: Boolean = false,
 
     // Config (set once in init)

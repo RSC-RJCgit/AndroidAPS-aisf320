@@ -1,6 +1,7 @@
 package app.aaps.core.ui.compose.navigation
 
 import androidx.compose.runtime.compositionLocalOf
+import app.aaps.core.data.plugin.PluginType
 import app.aaps.core.interfaces.navigation.ElementType
 
 sealed class NavigationRequest {
@@ -12,6 +13,13 @@ sealed class NavigationRequest {
 
     /** Statistics opened on its Glucose tab for [days] (7 or 30), from the overview stats summary (2026-10-29) */
     data class StatsGlucose(val days: Int) : NavigationRequest()
+
+    /**
+     * The screen where the plugins of one category are switched on and off. It asks for the settings
+     * password, because switching a plugin is a settings change. The Configuration list before it
+     * does not ask: it only shows what is active and opens plugin screens.
+     */
+    data class PluginCategory(val type: PluginType) : NavigationRequest()
 }
 
 /**
