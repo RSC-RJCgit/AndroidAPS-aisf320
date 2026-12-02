@@ -345,6 +345,8 @@ class MasterActionExecutorImplTest : TestBaseWithProfile() {
 
     @Test
     fun confirm_drainsSlotAndDeliversOnce_secondConfirmIsNoPending() = runTest {
+        // confirm() cancels a leftover carb split through a fresh BolusWizard when this dose has none
+        whenever(bolusWizardProvider.invoke()).thenReturn(mock<BolusWizard>())
         whenever(runningModeGuard.rejectionMessage(any())).thenReturn(null)
         whenever(commandQueue.bolus(anyOrNull())).thenReturn(pumpEnactResultProvider().success(true))
         val executor = create()
@@ -375,6 +377,8 @@ class MasterActionExecutorImplTest : TestBaseWithProfile() {
 
     @Test
     fun confirm_parkedDosesAreIsolatedByBolusId_aSecondPrepareDoesNotClobberTheFirst() = runTest {
+        // confirm() cancels a leftover carb split through a fresh BolusWizard when this dose has none
+        whenever(bolusWizardProvider.invoke()).thenReturn(mock<BolusWizard>())
         whenever(runningModeGuard.rejectionMessage(any())).thenReturn(null)
         whenever(commandQueue.bolus(anyOrNull())).thenReturn(pumpEnactResultProvider().success(true))
         val executor = create()
@@ -575,11 +579,13 @@ class MasterActionExecutorImplTest : TestBaseWithProfile() {
         assertThat((result as MasterActionExecutor.PrepareResult.Preview).wizardDetail?.bolusStep).isEqualTo(0.1)
     }
 
+    // This fork (2026-09-24): a QuickWizard cut by a limit is capped and still confirmed, not refused as upstream does
     @Test
-    fun prepareQuickWizard_cutByMoreThanThePumpStep_isAConstraintError() = runTest {
+    fun prepareQuickWizard_cutByMoreThanThePumpStep_isCappedNotRefused() = runTest {
         val result = preparedQuickWizardOnA01StepPump(calculated = 1.65, afterConstraints = 1.5)
 
-        assertThat(result).isInstanceOf(MasterActionExecutor.PrepareResult.Error::class.java)
+        assertThat(result).isInstanceOf(MasterActionExecutor.PrepareResult.Preview::class.java)
+        assertThat((result as MasterActionExecutor.PrepareResult.Preview).insulin).isEqualTo(1.5)
     }
 
     @Test
@@ -606,10 +612,11 @@ class MasterActionExecutorImplTest : TestBaseWithProfile() {
     }
 
     @Test
-    fun prepareQuickWizard_cutByExactlyOneStep_isAConstraintError() = runTest {
+    fun prepareQuickWizard_cutByExactlyOneStep_isCappedNotRefused() = runTest {
         val result = preparedQuickWizardOnA01StepPump(calculated = 1.2, afterConstraints = 1.1)
 
-        assertThat(result).isInstanceOf(MasterActionExecutor.PrepareResult.Error::class.java)
+        assertThat(result).isInstanceOf(MasterActionExecutor.PrepareResult.Preview::class.java)
+        assertThat((result as MasterActionExecutor.PrepareResult.Preview).insulin).isEqualTo(1.1)
     }
 
     // ---- manual wizard above the max bolus: capped with a warning, not refused (as the phone wizard did in v3) ----
@@ -632,7 +639,11 @@ class MasterActionExecutorImplTest : TestBaseWithProfile() {
     ): MasterActionExecutor.PrepareResult {
         whenever(config.appInitialized).thenReturn(true)
         whenever(runningModeGuard.rejectionMessage(any())).thenReturn(null)
-        whenever(profileFunction.getProfile()).thenReturn(mock<EffectiveProfile>())
+        // A 0 U calculation writes a marker bolus with the profile's insulin (this fork), so the profile needs one
+        val insulin = ICfg(insulinLabel = "Test", insulinEndTime = 5L * 3600 * 1000, insulinPeakTime = 75L * 60 * 1000, concentration = 1.0)
+        val profile = mock<EffectiveProfile>()
+        whenever(profile.iCfg).thenReturn(insulin)
+        whenever(profileFunction.getProfile()).thenReturn(profile)
         whenever(profileFunction.getProfileName()).thenReturn("Test")
         whenever(constraintsChecker.applyCarbsConstraints(any())).thenAnswer { it.getArgument<Constraint<Int>>(0) }
         whenever(constraintsChecker.getMaxBolusAllowed()).thenReturn(ConstraintObject(12.0, aapsLogger))
@@ -642,7 +653,9 @@ class MasterActionExecutorImplTest : TestBaseWithProfile() {
         whenever(
             bw.doCalc(
                 anyOrNull(), any(), anyOrNull(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(),
-                any(), any(), any(), anyOrNull()
+                any(), any(), any(), anyOrNull(),
+                // protein, fat, warsawDurationHours, walkingSoon, fpuIntervalMinutes: added to doCalc later
+                any(), any(), any(), any(), any()
             )
         ).thenReturn(bw)
         whenever(bw.calculatedTotalInsulin).thenReturn(calculated)

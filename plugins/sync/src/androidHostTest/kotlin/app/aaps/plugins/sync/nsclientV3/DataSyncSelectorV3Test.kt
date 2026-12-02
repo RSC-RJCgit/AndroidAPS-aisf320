@@ -17,6 +17,7 @@ import app.aaps.core.interfaces.source.NSClientSource
 import app.aaps.core.interfaces.sync.DataSyncSelector
 import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.LongNonKey
+import app.aaps.core.keys.StringKey
 import app.aaps.plugins.sync.nsclientV3.keys.NsclientBooleanKey
 import app.aaps.plugins.sync.nsclientV3.keys.NsclientLongKey
 import app.aaps.shared.tests.TestBaseWithProfile
@@ -308,7 +309,8 @@ class DataSyncSelectorV3Test : TestBaseWithProfile() {
 
         sut.doUpload()
 
-        verify(persistenceLayer, Times(1)).getLastBolusId()
+        // Read for the queue count and again by the bolus upload: the upload ran
+        verify(persistenceLayer, atLeastOnce()).getLastBolusId()
         verify(nsClientRepository).addLog("● WARN", "Virtual pump: check this Nightscout is not the live upload site")
     }
 
@@ -362,6 +364,7 @@ class DataSyncSelectorV3Test : TestBaseWithProfile() {
         whenever(config.AAPSCLIENT).thenReturn(true)
         whenever(preferences.get(NsclientBooleanKey.NsPaused)).thenReturn(false)
         whenever(preferences.get(BooleanKey.NsClientReadOnlyClient)).thenReturn(true)
+        whenever(nsClientV3Plugin.nsAdd(any(), any(), any(), anyOrNull())).thenReturn(true)
         newLocalNoteToSync()
 
         sut.doUpload()
@@ -908,6 +911,8 @@ class DataSyncSelectorV3Test : TestBaseWithProfile() {
         whenever(preferences.get(NsclientBooleanKey.NsPaused)).thenReturn(false)
         whenever(preferences.get(NsclientLongKey.ProfileStoreLastSyncedId)).thenReturn(0L)
         whenever(preferences.get(LongNonKey.LocalProfileLastChange)).thenReturn(1000L)
+        // The master's owner ID (2026-11-08) is read before the upload; a mock string is null
+        whenever(preferences.get(StringKey.NsClientProfileOwnerId)).thenReturn("owner")
         whenever(nsClientV3Plugin.nsAdd(eq("profile"), any<DataSyncSelector.PairProfileStore>(), any(), anyOrNull())).thenReturn(true)
 
         sut.processChangedProfileStore()

@@ -78,6 +78,11 @@ class NsIncomingDataProcessorTest : TestBaseWithProfile() {
         whenever(preferences.get(BooleanKey.NsClientAcceptCgmData)).thenReturn(true)
         whenever(preferences.get(BooleanKey.NsClientAcceptCarbs)).thenReturn(true)
         whenever(preferences.get(BooleanKey.NsClientAcceptInsulin)).thenReturn(true)
+        // processProfile reads the site and the stored Trio units first (Trio, 2026-10-28); a mock string is null
+        whenever(preferences.get(StringKey.NsClientUrl)).thenReturn("")
+        whenever(preferences.get(StringNonKey.NsClientTrioProfileUnits)).thenReturn("")
+        // Whose profile store is taken (2026-11-08): the setting's default, empty, takes the first one and learns it
+        whenever(preferences.get(StringKey.NsClientProfileAcceptFrom)).thenReturn("")
         // Default NSClient to be enabled
         whenever(nsClientSource.isEnabled()).thenReturn(true)
         whenever(nsClient.dataSyncSelector).thenReturn(dataSyncSelector)
@@ -547,8 +552,10 @@ class NsIncomingDataProcessorTest : TestBaseWithProfile() {
     }
 
     /** The profile JSON as AAPS 3.x uploaded it: the DIA belonged to the profile then. */
+    // This fork writes "dia" into every profile JSON itself (ProfileSealed, 2026-10-15, for a 3.4 master), so it is taken out
+    // first: dia = null must mean a JSON without one.
     private fun profileJsonFrom3x(dia: Double?): String =
-        JsonObject(effectiveProfile.toPureNsJson(dateUtil) + listOfNotNull(dia?.let { "dia" to JsonPrimitive(it) })).toString()
+        JsonObject(effectiveProfile.toPureNsJson(dateUtil) - "dia" + listOfNotNull(dia?.let { "dia" to JsonPrimitive(it) })).toString()
 
     private fun effectiveProfileSwitchFrom3x(dia: Double?) = NSEffectiveProfileSwitch(
         identifier = "eps_from_3x", date = now - T.hours(1).msecs(), isValid = true, eventType = EventType.NOTE,
