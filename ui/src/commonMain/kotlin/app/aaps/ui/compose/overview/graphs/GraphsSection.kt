@@ -138,6 +138,14 @@ internal const val SIMPLE_LOWER_HEIGHT_DP = 130
 internal const val SIMPLE_LAST_GRAPH_HEIGHT_DP = 300
 
 /** Height of secondary graph [index] (0 = G2) in Simple graphs on iOS and Windows ([iosOrDesktop]) or on Android. */
+/**
+ * The main graph's overlays in Simple graphs: only the Raw and UKF raw BG lines, as their switches say (2026-11-21, per
+ * explicit request), and the insulin activity line when it is ticked (2026-12-03, per explicit request). Kept out of
+ * GraphsSection on purpose, see GraphViewModel.showGraph5.
+ */
+internal fun simpleBgOverlays(overlays: List<SeriesType>): List<SeriesType> =
+    overlays.filter { it == SeriesType.RAW_BG || it == SeriesType.UKF_BG || it == SeriesType.ACTIVITY }
+
 internal fun simpleSecondaryHeightDp(index: Int, iosOrDesktop: Boolean): Int =
     if (iosOrDesktop && index >= 2) SIMPLE_LOWER_HEIGHT_DP else SIMPLE_SECONDARY_HEIGHT_DP
 
@@ -403,9 +411,8 @@ fun GraphsSection(
     // Graph 5 is a second copy of the main glucose graph. A drag here moves the other lower graphs.
     val g5ScrollState = rememberSafeScrollState(openKey = graphOpenKey, scrollEnabled = true, initialScroll = Scroll.Absolute.End)
     val g5ZoomState = rememberSafeZoomState(openKey = graphOpenKey, zoomEnabled = vicoZoomEnabled, initialZoom = startZoom, minZoom = bgMinZoom, maxZoom = bgMaxZoom)
-    val showGraph5Setting by graphViewModel.showGraph5.collectAsStateWithLifecycle()
-    // Graph 5 is drawn in Simple graphs only, never in Detailed or U (2026-12-03, per explicit request)
-    val showGraph5 = showGraph5Setting && simpleGraphs
+    // In Simple graphs only, worked out in GraphViewModel.showGraph5 (2026-12-03)
+    val showGraph5 by graphViewModel.showGraph5.collectAsStateWithLifecycle()
     val graph5BglOnly by graphViewModel.graph5BglOnly.collectAsStateWithLifecycle()
     val showGraph5Now = rememberUpdatedState(showGraph5)
 
@@ -1401,11 +1408,7 @@ fun GraphsSection(
                 masterZone = masterZone,
                 automaticCleanGraph = automaticCleanGraph || simpleGraphs,
                 cleanGraphHidesTextLines = cleanGraphHidesTextLines,
-                // Simple graphs keep only the Raw and UKF raw BG lines, as their switches say (2026-11-21, per explicit request),
-                // and the insulin activity line when it is ticked (2026-12-03, per explicit request)
-                bgOverlays = if (simpleGraphs) graphConfig.bgOverlays.filter {
-                    it == SeriesType.RAW_BG || it == SeriesType.UKF_BG || it == SeriesType.ACTIVITY
-                } else graphConfig.bgOverlays,
+                bgOverlays = if (simpleGraphs) simpleBgOverlays(graphConfig.bgOverlays) else graphConfig.bgOverlays,
                 superClean = simpleGraphs,
                 scrollState = bgScrollState,
                 zoomState = bgZoomState,

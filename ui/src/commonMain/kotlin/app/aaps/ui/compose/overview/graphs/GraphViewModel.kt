@@ -162,8 +162,16 @@ class GraphViewModel(
     /** For the press-and-hold pill, which is drawn in composables that have no logger of their own. CORE, not UI: UI is off by default. */
     fun logInspect(message: String) = aapsLogger.debug(LTag.CORE, message)
 
-    /** Second copy of the main glucose graph. Off until the Graph 5 switch is turned on. */
-    val showGraph5: StateFlow<Boolean> = preferences.observe(BooleanKey.ApsAutoIsfShowGraph5)
+    /**
+     * Second copy of the main glucose graph. Off until the Graph 5 switch is turned on, and in Simple graphs only, never in
+     * Detailed or U (2026-12-03, per explicit request). Worked out here, not in GraphsSection: a plain boolean there made
+     * Android reject the R8 release build of that very large function (VerifyError, 2026-12-03).
+     */
+    val showGraph5: StateFlow<Boolean> = combine(
+        preferences.observe(BooleanKey.ApsAutoIsfShowGraph5),
+        preferences.observe(BooleanNonKey.ApsAutoIsfSimpleGraphs)
+    ) { on, simple -> on && simple }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     /** Graph 5 without the insulin activity and carb lines (2026-11-16). */
     val graph5BglOnly: StateFlow<Boolean> = preferences.observe(BooleanKey.ApsAutoIsfGraph5BglOnly)
