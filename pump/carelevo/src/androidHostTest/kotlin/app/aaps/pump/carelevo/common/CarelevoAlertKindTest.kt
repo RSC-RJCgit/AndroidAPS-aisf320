@@ -43,21 +43,10 @@ class CarelevoAlertKindTest {
             .isSameInstanceAs(CarelevoAlertKind.of(AlarmCause.ALARM_WARNING_PATCH_EXPIRED))
     }
 
-    /** Decided 2026-11-24 for every driver: a kind with an event that affects dosing cannot be set Silent or Off. */
+    /** 2026-12-03, per explicit request: no kind is protected in this fork, every one can be set Silent or Off. */
     @Test
-    fun `a kind is protected when one of its causes affects dosing`() {
-        (CarelevoAlertKind.all - CarelevoAlertKind.NOT_STOPPED).forEach { kind ->
-            assertThat(kind.isProtected).isEqualTo(kind.causes.any { it.effect.affectsDosing })
-        }
-        assertThat(CarelevoAlertKind.of(AlarmCause.ALARM_WARNING_PUMP_CLOGGED).isProtected).isTrue()
-        // A reservoir nearly empty: the insulin stops unless the user acts.
-        assertThat(CarelevoAlertKind.of(AlarmCause.ALARM_NOTICE_LOW_INSULIN).isProtected).isTrue()
-        // Reminders the user set.
-        assertThat(CarelevoAlertKind.of(AlarmCause.ALARM_NOTICE_BG_CHECK).isProtected).isFalse()
-        assertThat(CarelevoAlertKind.of(AlarmCause.ALARM_NOTICE_PATCH_EXPIRED).isProtected).isFalse()
-        assertThat(CarelevoAlertKind.of(AlarmCause.ALARM_NOTICE_LGS_START).isProtected).isFalse()
-        // The patch may still give insulin that AAPS does not count.
-        assertThat(CarelevoAlertKind.NOT_STOPPED.isProtected).isTrue()
+    fun `no kind is protected`() {
+        CarelevoAlertKind.all.forEach { kind -> assertThat(kind.isProtected).isFalse() }
     }
 
     /** In the settings a kind follows the pump's group of what it does to dosing (decided 2026-11-26). */

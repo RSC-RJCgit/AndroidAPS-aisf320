@@ -15,7 +15,11 @@ interface AlertSetting {
     /** Its name in the alert settings. */
     val title: TextRef
 
-    /** It always rings: the user cannot set it to Silent or Off. */
+    /**
+     * It always rings: the user cannot set it to Silent or Off. 2026-12-03, per explicit request: false for every group
+     * and kind in this fork, so the Critical groups and urgent low can also be set to Silent or Off, and silenced or
+     * paused for as long as any other alert.
+     */
     val isProtected: Boolean
 
     /**
@@ -62,7 +66,7 @@ enum class AlertGroup(
 ) : AlertSetting {
 
     /** Dosing affected now, or soon unless the user acts. */
-    PUMP_CRITICAL("pump_critical", AlertSection.PUMP, InterfacesStrings.alert_group_critical, InterfacesStrings.alert_group_critical_summary, isProtected = true),
+    PUMP_CRITICAL("pump_critical", AlertSection.PUMP, InterfacesStrings.alert_group_critical, InterfacesStrings.alert_group_critical_summary, isProtected = false),
 
     /** The user has to do something, but dosing is not affected: a reminder, a failed command to check. */
     PUMP_ACTION("pump_action", AlertSection.PUMP, InterfacesStrings.alert_group_action, InterfacesStrings.alert_group_action_summary, isProtected = false),
@@ -70,7 +74,7 @@ enum class AlertGroup(
     /** For information only. */
     PUMP_INFO("pump_info", AlertSection.PUMP, InterfacesStrings.alert_group_info, InterfacesStrings.alert_group_info_summary, isProtected = false, makesSound = false),
 
-    CGM_CRITICAL("cgm_critical", AlertSection.CGM, InterfacesStrings.alert_group_critical, InterfacesStrings.alert_group_critical_summary, isProtected = true),
+    CGM_CRITICAL("cgm_critical", AlertSection.CGM, InterfacesStrings.alert_group_critical, InterfacesStrings.alert_group_critical_summary, isProtected = false),
     CGM_ACTION("cgm_action", AlertSection.CGM, InterfacesStrings.alert_group_action, InterfacesStrings.alert_group_action_summary, isProtected = false),
     CGM_INFO("cgm_info", AlertSection.CGM, InterfacesStrings.alert_group_info, InterfacesStrings.alert_group_info_summary, isProtected = false, makesSound = false),
 

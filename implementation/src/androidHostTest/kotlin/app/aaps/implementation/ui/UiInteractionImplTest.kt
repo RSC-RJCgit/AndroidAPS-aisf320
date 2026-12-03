@@ -177,22 +177,22 @@ class UiInteractionImplTest : TestBase() {
         assertThat(raised().origin).isEqualTo(AlertOrigin.APP)
     }
 
-    /** The user can silence a failed command, but not an insulin change that left the wrong basal running. */
+    /** An insulin change that left the wrong basal running has its own kind. No kind is protected in this fork (2026-12-03). */
     @Test
-    fun `an insulin change that failed is a protected kind`() {
+    fun `an insulin change that failed has its own kind`() {
         sut.runAlarm(UiInteraction.KEY_INSULIN_CHANGE_FAILED, "Insulin change failed", "AAPS")
 
         assertThat(raised().kind).isEqualTo(CoreAlert.INSULIN_CHANGE_FAILED)
-        assertThat(raised().kind.isProtected).isTrue()
+        assertThat(raised().kind.isProtected).isFalse()
     }
 
-    /** A pump driver that has no kinds of its own yet: the app cannot tell which of its alarms are safe to silence. */
+    /** A pump driver that has no kinds of its own yet: its alarm is a driver alarm. Not protected in this fork (2026-12-03). */
     @Test
-    fun `an alarm of a driver without kinds is protected`() {
+    fun `an alarm of a driver without kinds is a driver alarm`() {
         sut.runAlarm("danars-time-diff", "Time differs", "Dana-i/RS")
 
         assertThat(raised().kind).isEqualTo(CoreAlert.PUMP_DRIVER_ALARM)
-        assertThat(raised().kind.isProtected).isTrue()
+        assertThat(raised().kind.isProtected).isFalse()
     }
 
     // ---------------------------------------------------------------------------------------------

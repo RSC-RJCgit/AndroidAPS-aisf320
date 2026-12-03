@@ -530,14 +530,12 @@ class AlertsImplTest : TestBase() {
         assertThat(sut.choices.value).isEmpty()
     }
 
+    /** The Critical group is not protected in this fork (2026-12-03, per explicit request): Off is kept. */
     @Test
-    fun `a protected group always rings`() {
+    fun `the critical group can be set off`() {
         sut.setChoice(AlertGroup.PUMP_CRITICAL, AlertChoice.OFF)
 
-        sut.raise(alert(kind = TestKind("pump", AlertOrigin.PUMP, "occlusion", isProtected = true, group = AlertGroup.PUMP_CRITICAL)))
-
-        assertThat(sut.choices.value).isEmpty()
-        assertThat(card().sound).isEqualTo(AlarmSound.ALARM)
+        assertThat(sut.choices.value).containsExactly(AlertGroup.PUMP_CRITICAL.id, AlertChoice.OFF)
     }
 
     // ---- vibrate only (decided 2026-11-26) ------------------------------------------------------------
@@ -1721,13 +1719,14 @@ class AlertsImplTest : TestBase() {
         assertThat(alertPlatform.screens).containsExactly("low")
     }
 
+    /** Urgent low is not protected in this fork (2026-12-03, per explicit request): a silence from another phone is kept whole. */
     @Test
-    fun `urgent low is silenced from another phone only briefly`() {
+    fun `urgent low is silenced from another phone as long as asked`() {
         sut.raise(alert(key = "low", source = BgAlert.SOURCE, origin = AlertOrigin.APP, kind = BgAlert.URGENT_LOW))
 
         sut.applySharedSilence(SharedSilence(BgAlert.SOURCE, "low", raisedAt = 500L, until = now + 120 * 60_000L, sentAt = now))
 
-        assertThat(sut.silencedUntil(BgAlert.SOURCE, "low")).isEqualTo(now + Alerts.PROTECTED_SILENCE_MAX_MINUTES * 60_000L)
+        assertThat(sut.silencedUntil(BgAlert.SOURCE, "low")).isEqualTo(now + 120 * 60_000L)
     }
 
     @Test

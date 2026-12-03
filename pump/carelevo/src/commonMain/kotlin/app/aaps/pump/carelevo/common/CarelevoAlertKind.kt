@@ -31,7 +31,8 @@ class CarelevoAlertKind private constructor(
     override val id: String = "${CarelevoAlarmNotifier.SOURCE}.${(title as TextRef.Named).name}"
     override val source: String get() = CarelevoAlarmNotifier.SOURCE
     override val origin: AlertOrigin get() = AlertOrigin.PUMP
-    override val isProtected: Boolean = effects.any { it.affectsDosing }
+    // 2026-12-03, per explicit request: no kind is protected in this fork, every alert can be set to Silent or Off.
+    override val isProtected: Boolean = false
     override val group: AlertGroup = AlertGroup.of(origin, effects)
 
     companion object {

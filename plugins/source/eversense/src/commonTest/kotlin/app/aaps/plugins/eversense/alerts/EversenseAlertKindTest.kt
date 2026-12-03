@@ -27,14 +27,10 @@ class EversenseAlertKindTest {
         )
     }
 
-    /** A kind with an event that affects dosing always rings (decided 2026-11-24); only the rest can be made silent. */
+    /** 2026-12-03, per explicit request: no kind is protected in this fork, every one can be made silent. */
     @Test
-    fun onlyTheKindsThatDoNotAffectDosingCanBeSilenced() {
-        assertEquals(
-            listOf("vibration_motor", "one_calibration_phase", "battery_status", "sensor_sync_confirmed", "two_calibration_phase")
-                .map { "eversense.eversense_alarm_$it" },
-            EversenseAlertKind.all.filter { !it.isProtected }.map { it.id }
-        )
+    fun everyKindCanBeSilenced() {
+        assertEquals(EversenseAlertKind.all.map { it.id }, EversenseAlertKind.all.filter { !it.isProtected }.map { it.id })
     }
 
     /** In the settings a kind follows the CGM's group of what it does to dosing (decided 2026-11-26). */

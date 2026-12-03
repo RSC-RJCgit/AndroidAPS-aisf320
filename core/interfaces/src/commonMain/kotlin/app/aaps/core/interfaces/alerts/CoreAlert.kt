@@ -23,7 +23,7 @@ enum class CoreAlert(
     COMMAND_FAILED("command_failed", InterfacesStrings.alert_kind_command_failed, isProtected = false, AlertGroup.PUMP_ACTION),
 
     /** The new insulin is in the pump and the old program runs: the basal is wrong until the write works. */
-    INSULIN_CHANGE_FAILED("insulin_change_failed", InterfacesStrings.alert_kind_insulin_change_failed, isProtected = true, AlertGroup.PUMP_CRITICAL),
+    INSULIN_CHANGE_FAILED("insulin_change_failed", InterfacesStrings.alert_kind_insulin_change_failed, isProtected = false, AlertGroup.PUMP_CRITICAL),
 
     /** The "time to eat" timer. */
     EAT_REMINDER("eat_reminder", InterfacesStrings.alert_kind_eat_reminder, isProtected = false),
@@ -41,7 +41,7 @@ enum class CoreAlert(
     BASAL_FAR_FROM_PROFILE("basal_far_from_profile", InterfacesStrings.alert_kind_basal_far_from_profile, isProtected = false, AlertGroup.PUMP_ACTION),
 
     /** Insulin the user asked for was not given. */
-    BOLUS_FAILED("bolus_failed", InterfacesStrings.alert_kind_bolus_failed, isProtected = true, AlertGroup.PUMP_CRITICAL),
+    BOLUS_FAILED("bolus_failed", InterfacesStrings.alert_kind_bolus_failed, isProtected = false, AlertGroup.PUMP_CRITICAL),
 
     /** A bolus was stopped before all of it was given. */
     BOLUS_CANCELLED("bolus_cancelled", InterfacesStrings.alert_kind_bolus_cancelled, isProtected = false, AlertGroup.PUMP_ACTION),
@@ -56,7 +56,7 @@ enum class CoreAlert(
     PUMP_DRIVER_NOT_RESPONDING("pump_driver_not_responding", InterfacesStrings.alert_kind_pump_driver_not_responding, isProtected = false, AlertGroup.PUMP_ACTION),
 
     /** The running mode stops the insulin, but its zero temp basal is not on the pump: the pump may still give basal. */
-    ZERO_DELIVERY_NOT_SET("zero_delivery_not_set", InterfacesStrings.alert_kind_zero_delivery_not_set, isProtected = true, AlertGroup.PUMP_CRITICAL),
+    ZERO_DELIVERY_NOT_SET("zero_delivery_not_set", InterfacesStrings.alert_kind_zero_delivery_not_set, isProtected = false, AlertGroup.PUMP_CRITICAL),
 
     /** The loop predicts a low that less insulin cannot prevent: the user has to eat. */
     CARBS_REQUIRED("carbs_required", InterfacesStrings.alert_kind_carbs_required, isProtected = false),
@@ -66,7 +66,7 @@ enum class CoreAlert(
      * Protected, because the app cannot tell which of those alarms are safe to silence. It goes when the last such
      * driver has moved to alerts.
      */
-    PUMP_DRIVER_ALARM("pump_driver_alarm", InterfacesStrings.alert_kind_pump_driver_alarm, isProtected = true, AlertGroup.PUMP_CRITICAL);
+    PUMP_DRIVER_ALARM("pump_driver_alarm", InterfacesStrings.alert_kind_pump_driver_alarm, isProtected = false, AlertGroup.PUMP_CRITICAL);
 
     override val id: String = "${UiInteraction.SOURCE}.$idName"
     override val source: String get() = UiInteraction.SOURCE

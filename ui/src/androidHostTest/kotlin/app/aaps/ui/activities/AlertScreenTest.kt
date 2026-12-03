@@ -88,15 +88,15 @@ class AlertScreenTest {
         assertThat(closed).isEqualTo(1)
     }
 
-    /** The core never silences a protected kind for longer than 30 min, so the screen does not offer it. */
+    /** Urgent low is not protected in this fork (2026-12-03, per explicit request): it offers 1 h and Silence all too. */
     @Test
-    fun `a protected kind offers 15 and 30 min and nothing that silences more`() {
+    fun `urgent low offers every silence length`() {
         show(alert(BgAlert.URGENT_LOW))
 
         compose.onNodeWithText(minutes(15)).assertIsDisplayed()
         compose.onNodeWithText(minutes(30)).assertIsDisplayed()
-        compose.onNodeWithText(oneHour).assertDoesNotExist()
-        compose.onNodeWithText(silenceAll).assertDoesNotExist()
+        compose.onNodeWithText(oneHour).assertIsDisplayed()
+        compose.onNodeWithText(silenceAll).assertIsDisplayed()
     }
 
     @Test
@@ -130,7 +130,8 @@ class AlertScreenTest {
         verify(alerts).pause(eq(BgAlert.PAUSABLE), until.capture())
         assertThat(until.firstValue).isAtLeast(before + 60 * 60_000L)
         assertThat(until.firstValue).isAtMost(System.currentTimeMillis() + 60 * 60_000L)
-        assertThat(BgAlert.PAUSABLE).doesNotContain(BgAlert.URGENT_LOW)
+        // 2026-12-03, per explicit request: urgent low is not protected in this fork, so it is paused too.
+        assertThat(BgAlert.PAUSABLE).contains(BgAlert.URGENT_LOW)
         assertThat(closed).isEqualTo(1)
     }
 

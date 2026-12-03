@@ -3,7 +3,6 @@ package app.aaps.core.interfaces.alerts
 import app.aaps.core.interfaces.ui.UiInteraction
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 class CoreAlertTest {
 
@@ -49,19 +48,15 @@ class CoreAlertTest {
         assertEquals(CoreAlert.AUTOMATION_ALARM, CoreAlert.ofRunAlarmKey(UiInteraction.KEY_AUTOMATION_ALARM))
     }
 
-    /** A driver's own key: the app cannot tell whether that alarm is safe to silence. */
+    /** A driver's own key is a driver alarm. */
     @Test
-    fun aKeyOfADriverIsAProtectedDriverAlarm() {
+    fun aKeyOfADriverIsADriverAlarm() {
         assertEquals(CoreAlert.PUMP_DRIVER_ALARM, CoreAlert.ofRunAlarmKey("danars-time-diff"))
-        assertTrue(CoreAlert.PUMP_DRIVER_ALARM.isProtected)
     }
 
-    /** Protected: insulin delivery that is not safe, or insulin the user asked for that was not given. */
+    /** 2026-12-03, per explicit request: no kind is protected in this fork, every alert can be set to Silent or Off. */
     @Test
-    fun onlyTheSafetyKindsAreProtected() {
-        assertEquals(
-            setOf(CoreAlert.INSULIN_CHANGE_FAILED, CoreAlert.BOLUS_FAILED, CoreAlert.ZERO_DELIVERY_NOT_SET, CoreAlert.PUMP_DRIVER_ALARM),
-            CoreAlert.entries.filter { it.isProtected }.toSet()
-        )
+    fun noKindIsProtected() {
+        assertEquals(emptySet(), CoreAlert.entries.filter { it.isProtected }.toSet())
     }
 }

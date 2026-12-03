@@ -34,10 +34,10 @@ class AlertGroupTest {
         assertFailsWith<IllegalArgumentException> { AlertGroup.of(AlertOrigin.APP, listOf(DosingEffect.INFO)) }
     }
 
-    /** Only the critical groups always ring, and only the info groups have no sound. */
+    /** No group always rings in this fork (2026-12-03, per explicit request), and only the info groups have no sound. */
     @Test
-    fun theCriticalGroupsAreProtectedAndTheInfoGroupsAreQuiet() {
-        assertEquals(setOf(AlertGroup.PUMP_CRITICAL, AlertGroup.CGM_CRITICAL), AlertGroup.entries.filter { it.isProtected }.toSet())
+    fun noGroupIsProtectedAndTheInfoGroupsAreQuiet() {
+        assertEquals(emptySet(), AlertGroup.entries.filter { it.isProtected }.toSet())
         assertEquals(setOf(AlertGroup.PUMP_INFO, AlertGroup.CGM_INFO), AlertGroup.entries.filterNot { it.makesSound }.toSet())
         assertEquals(listOf(AlertChoice.RING, AlertChoice.OFF), AlertGroup.PUMP_INFO.choices)
         assertEquals(AlertChoice.entries, AlertGroup.PUMP_ACTION.choices)

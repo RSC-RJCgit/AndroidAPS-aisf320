@@ -16,7 +16,7 @@ enum class BgAlert(
 ) : AlertKind {
 
     /** Always on, always rings, and also in Do Not Disturb. The user sets only its threshold. */
-    URGENT_LOW("urgent_low", InterfacesStrings.alert_kind_bg_urgent_low, isProtected = true),
+    URGENT_LOW("urgent_low", InterfacesStrings.alert_kind_bg_urgent_low, isProtected = false),
 
     /** The user's own low rules ([BgAlarmRule], [BgDirection.LOW]). */
     LOW("low", InterfacesStrings.alert_kind_bg_low, isProtected = false, AlertGroup.BG_LOWS),

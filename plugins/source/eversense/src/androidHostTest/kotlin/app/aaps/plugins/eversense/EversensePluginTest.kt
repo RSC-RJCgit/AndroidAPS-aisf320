@@ -440,7 +440,8 @@ class EversensePluginTest {
             assertThat(alerts.raised.map { it.severity }).containsExactly(
                 AlertSeverity.CRITICAL, AlertSeverity.WARNING, AlertSeverity.WARNING, AlertSeverity.INFO
             ).inOrder()
-            assertThat(alerts.raised.map { it.kind.isProtected }).containsExactly(true, true, false, false).inOrder()
+            // 2026-12-03, per explicit request: no kind is protected in this fork.
+            assertThat(alerts.raised.map { it.kind.isProtected }).containsExactly(false, false, false, false).inOrder()
             assertThat(alerts.raised.map { it.source }.distinct()).containsExactly(EversenseAlertKind.SOURCE)
         } finally {
             plugin.onStop()
@@ -570,7 +571,7 @@ class EversensePluginTest {
             assertThat(alert.kind).isEqualTo(EversenseAlertKind.PLACEMENT)
             assertThat(alert.severity).isEqualTo(AlertSeverity.CRITICAL)
             assertThat(alert.lifetime).isEqualTo(AlertLifetime.CONDITION)
-            assertThat(alert.kind.isProtected).isTrue()
+            assertThat(alert.kind.isProtected).isFalse()
 
             plugin.onStateChanged(EversenseState().apply { sensorSignalStrength = 50 })
             assertThat(alerts.active.value).isEmpty()

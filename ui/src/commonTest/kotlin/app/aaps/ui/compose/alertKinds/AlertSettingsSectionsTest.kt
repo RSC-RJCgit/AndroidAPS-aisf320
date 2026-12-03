@@ -86,12 +86,15 @@ class AlertSettingsSectionsTest {
         assertTrue(pump.devices.isEmpty())
     }
 
-    /** Urgent low first, as it always rings; the lows and highs by their group; missed readings on its own. */
+    /**
+     * The lows and highs by their group, then urgent low and missed readings on their own. Urgent low is not protected in
+     * this fork (2026-12-03, per explicit request), so it is no longer put first.
+     */
     @Test
-    fun theBgSectionHasUrgentLowTheGroupsAndMissedReadings() {
+    fun theBgSectionHasTheGroupsUrgentLowAndMissedReadings() {
         val rows = sections().of(AlertSection.BG).rows
 
-        assertEquals(listOf(BgAlert.URGENT_LOW, AlertGroup.BG_LOWS, AlertGroup.BG_HIGHS, BgAlert.STALE), rows.map { it.setting })
+        assertEquals(listOf(AlertGroup.BG_LOWS, AlertGroup.BG_HIGHS, BgAlert.URGENT_LOW, BgAlert.STALE), rows.map { it.setting })
     }
 
     @Test
@@ -133,12 +136,12 @@ class AlertSettingsSectionsTest {
         assertEquals(0, sectionSilentOrOff(sections.of(AlertSection.CGM), choices, pauses))
     }
 
-    /** A protected setting always rings, so a choice stored for it is not shown as if it were used. */
+    /** The Critical group can be set Off in this fork (2026-12-03, per explicit request), and its row shows it. */
     @Test
-    fun aProtectedRowShowsRingWhateverIsStored() {
+    fun theCriticalRowShowsWhatIsStored() {
         val rows = sections(mapOf(AlertGroup.PUMP_CRITICAL.id to AlertChoice.OFF)).of(AlertSection.PUMP).rows
 
-        assertEquals(AlertChoice.RING, rows.single { it.setting == AlertGroup.PUMP_CRITICAL }.choice)
+        assertEquals(AlertChoice.OFF, rows.single { it.setting == AlertGroup.PUMP_CRITICAL }.choice)
     }
 
     /** An info card has no sound: Show or Off, and no sound to pick or test. */
@@ -179,14 +182,13 @@ class AlertSettingsSectionsTest {
         assertEquals(listOf(bgCheck), pump.row(AlertGroup.PUMP_ACTION).candidates.filter { it.source == "patch" })
     }
 
-    /** A protected kind cannot be set apart: it would only look silenced. */
+    /** A kind of the Critical group can be set apart like any other in this fork (2026-12-03, per explicit request). */
     @Test
-    fun aProtectedKindIsNeverAnException() {
+    fun aCriticalKindCanBeAnException() {
         val pump = sections(mapOf(occlusion.id to AlertChoice.OFF)).of(AlertSection.PUMP)
 
-        assertTrue(pump.rows.all { it.exceptions.isEmpty() })
-        assertTrue(pump.rows.none { occlusion in it.candidates })
-        assertTrue(pump.rows.none { CoreAlert.BOLUS_FAILED in it.candidates })
+        assertEquals(listOf(occlusion), pump.row(AlertGroup.PUMP_CRITICAL).exceptions.map { it.kind })
+        assertTrue(CoreAlert.BOLUS_FAILED in pump.row(AlertGroup.PUMP_CRITICAL).candidates)
     }
 
     /** The app's kinds of their own are rows already: there is nothing to set apart in that section. */
