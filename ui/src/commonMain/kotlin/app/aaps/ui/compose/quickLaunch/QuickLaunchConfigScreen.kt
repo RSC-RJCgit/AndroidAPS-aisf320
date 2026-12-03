@@ -218,7 +218,9 @@ fun QuickLauchConfigScreen(
             }
 
             fun catalogSection(section: String, title: @Composable () -> String) {
-                val entries = orderedSections.getValue(section)
+                // Not getValue: the list can already have a new plugin group (plugin_PUMP) that this map does not have
+                // yet, and that crashed the screen (2026-12-03, Flip5). The section shows on the next update.
+                val entries = orderedSections[section] ?: return
                 if (entries.isEmpty()) return
                 item(key = "divider_$section") { HorizontalDivider() }
                 item(key = "header_$section") { SectionHeader(title()) }

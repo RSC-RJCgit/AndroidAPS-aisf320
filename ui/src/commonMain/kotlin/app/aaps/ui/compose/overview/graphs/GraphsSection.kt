@@ -84,6 +84,7 @@ import app.aaps.core.keys.interfaces.TextRef
 import app.aaps.core.ui.compose.LocalConfig
 import app.aaps.core.keys.interfaces.AppPlatform
 import app.aaps.core.ui.CoreUiStrings
+import app.aaps.ui.compose.boundedHeight
 import app.aaps.ui.compose.overview.graphs.upstream.BgGraphCompose as UpstreamBgGraphCompose
 import app.aaps.ui.compose.overview.graphs.upstream.SecondaryGraphCompose as UpstreamSecondaryGraphCompose
 import app.aaps.core.ui.compose.LocalDateUtil
@@ -2023,9 +2024,11 @@ internal fun GraphSeriesBottomSheet(
     ) {
         // Scrolls like the other sheets. Without it a window shorter than the content (large font, small
         // screen, landscape, keyboard open) cut off the last row of chips, and the sheet could jump (#5478).
+        // boundedHeight: in landscape on the iPhone the sheet gave no height limit, and the scroll crashed (2026-12-03).
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .boundedHeight()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
