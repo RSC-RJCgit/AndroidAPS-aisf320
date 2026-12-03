@@ -16,7 +16,10 @@ import app.aaps.core.interfaces.pump.VirtualPump
 import app.aaps.core.interfaces.pump.defs.fillFor
 import app.aaps.core.interfaces.scenes.ActiveSceneSnapshot
 import app.aaps.core.interfaces.scenes.ActiveSceneSync
+import app.aaps.core.interfaces.utils.DateUtil
+import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.BooleanNonKey
+import app.aaps.core.keys.LongComposedKey
 import app.aaps.core.keys.StringNonKey
 import app.aaps.core.keys.interfaces.BooleanNonPreferenceKey
 import app.aaps.core.keys.interfaces.DoubleNonPreferenceKey
@@ -41,6 +44,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
+/** How long a client keeps its own change of the scene list before the master's list counts again. */
+private const val LOCAL_EDIT_HOLD_MS = 3 * 60_000L
+
 @ContributesBinding(AppScope::class, binding = binding<RunningConfiguration>())
 @ContributesBinding(AppScope::class, binding = binding<RunningConfigurationKeys>())
 @SingleIn(AppScope::class)
@@ -54,7 +60,8 @@ class RunningConfigurationImpl(
     private val pumpSync: PumpSync,
     private val nsClientRepository: NSClientRepository,
     private val constraintsChecker: ConstraintsChecker,
-    private val eatReminder: EatReminder
+    private val eatReminder: EatReminder,
+    private val dateUtil: DateUtil
 ) : RunningConfiguration, RunningConfigurationKeys {
 
     // Omit null fields so the frequently-published hot doc stays small.
@@ -188,12 +195,32 @@ class RunningConfigurationImpl(
             }
         }
 
-        // Broadcast settings are status only. They never overwrite this client's preferences.
+        // Broadcast settings are status only. They never overwrite this client's preferences, with the two exceptions in
+        // applyMasterOwnedPrefs.
+        configuration.syncedPrefs?.let { applyMasterOwnedPrefs(it) }
         // Read-only mirror of the master's active-pump faking flag onto this client's VirtualPump. Applied verbatim
         // (incl. false, so turning it off on the master propagates); null = older master → leave the client flag as-is.
         // activePumpInternal (the real plugin) — NOT activePump, which is a PumpWithConcentration wrapper that isn't a VirtualPump.
         configuration.isFakingTempsByExtendedBoluses?.let { (activePlugin.activePumpInternal as? VirtualPump)?.fakeDataDetected = it }
         configuration.usedAutosensOnMainPhone?.let { preferences.put(BooleanNonKey.AutosensUsedOnMainPhone, it) }
+    }
+
+    /**
+     * The two settings a client takes from the master (2026-12-03, per explicit request). Since 3 Nov a client keeps all
+     * its own settings, but these two belong to the master, not to the phone:
+     * - "allow client control" ([BooleanKey.HardenedMode]): without it the client always read the switch as off, and
+     *   said "master has disabled remote control" while it was on.
+     * - the scene list ([StringNonKey.SceneDefinitions]): the master runs the scenes, so the client shows its list.
+     *   A scene the client changed itself is kept for [LOCAL_EDIT_HOLD_MS], so a settings doc already on its way
+     *   cannot undo it before the master has it.
+     */
+    private fun applyMasterOwnedPrefs(prefs: Map<String, String>) {
+        prefs[BooleanKey.HardenedMode.key]?.toBooleanStrictOrNull()?.let { preferences.putRemote(BooleanKey.HardenedMode, it, 0L) }
+        prefs[StringNonKey.SceneDefinitions.key]?.let { scenes ->
+            val localEdit = preferences.get(LongComposedKey.SyncedPrefModified, StringNonKey.SceneDefinitions.key)
+            if (localEdit > 0L && dateUtil.now() - localEdit < LOCAL_EDIT_HOLD_MS) return@let
+            if (scenes != preferences.get(StringNonKey.SceneDefinitions)) preferences.putRemote(StringNonKey.SceneDefinitions, scenes, 0L)
+        }
     }
 
     // called in NSClient mode only — apply the hot doc (the active scene and the "time to eat" timer).

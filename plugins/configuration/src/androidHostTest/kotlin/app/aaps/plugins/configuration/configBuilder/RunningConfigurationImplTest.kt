@@ -16,6 +16,7 @@ import app.aaps.core.interfaces.pump.PumpWithConcentration
 import app.aaps.core.interfaces.pump.VirtualPump
 import app.aaps.core.interfaces.scenes.ActiveSceneSnapshot
 import app.aaps.core.interfaces.scenes.ActiveSceneSync
+import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.BooleanNonKey
 import app.aaps.core.keys.DoubleKey
@@ -67,6 +68,7 @@ internal class RunningConfigurationImplTest {
     @Mock private lateinit var nsClientRepository: NSClientRepository
     @Mock private lateinit var constraintsChecker: ConstraintsChecker
     @Mock private lateinit var eatReminder: EatReminder
+    @Mock private lateinit var dateUtil: DateUtil
 
     private val eatReminderState = MutableStateFlow<EatReminderState?>(null)
 
@@ -79,7 +81,7 @@ internal class RunningConfigurationImplTest {
         whenever(eatReminder.state).thenReturn(eatReminderState)
         sut = RunningConfigurationImpl(
             activePlugin, activeSceneSync,
-            preferences, aapsLogger, config, pumpSync, nsClientRepository, constraintsChecker, eatReminder
+            preferences, aapsLogger, config, pumpSync, nsClientRepository, constraintsChecker, eatReminder, dateUtil
         )
     }
 
@@ -157,16 +159,33 @@ internal class RunningConfigurationImplTest {
     }
 
     /**
-     * Scene *definitions* now ride the cold `syncedPrefs` block (StringNonKey.SceneDefinitions, Bidirectional).
-     * Adopting them must NOT clear the running scene — definitions (cold) and active-scene state (hot) are
-     * independent; SceneRepository.scenesFlow reloads from the key.
+     * Scene *definitions* ride the cold `syncedPrefs` block (StringNonKey.SceneDefinitions). The client takes the master's
+     * list (2026-12-03), and that must NOT clear the running scene: definitions (cold) and active-scene state (hot) are
+     * independent.
      */
     @Test
-    fun applyColdWithSceneDefinitionsDoesNotTouchActiveScene() {
-        whenever(preferences.get(StringNonKey.SceneDefinitions.key)).thenReturn(StringNonKey.SceneDefinitions)
+    fun applyColdTakesTheMasterSceneListAndDoesNotTouchActiveScene() {
+        whenever(preferences.get(StringNonKey.SceneDefinitions)).thenReturn("")
+        sut.applyCold(NSRunningConfiguration(syncedPrefs = mapOf(StringNonKey.SceneDefinitions.key to "[]")))
+        verify(preferences).putRemote(eq(StringNonKey.SceneDefinitions), eq("[]"), eq(0L))
+        verify(activeSceneSync, never()).applyActiveScene(anyOrNull())
+    }
+
+    /** A scene list the client changed less than 3 minutes ago is kept: the master may not have it yet. */
+    @Test
+    fun applyColdKeepsASceneListTheClientJustChanged() {
+        whenever(dateUtil.now()).thenReturn(1_000_000L)
+        whenever(preferences.get(LongComposedKey.SyncedPrefModified, StringNonKey.SceneDefinitions.key)).thenReturn(1_000_000L - 60_000L)
+        whenever(preferences.get(StringNonKey.SceneDefinitions)).thenReturn("")
         sut.applyCold(NSRunningConfiguration(syncedPrefs = mapOf(StringNonKey.SceneDefinitions.key to "[]")))
         verify(preferences, never()).putRemote(eq(StringNonKey.SceneDefinitions), any<String>(), any())
-        verify(activeSceneSync, never()).applyActiveScene(anyOrNull())
+    }
+
+    /** The master's "allow client control" switch is taken, so the client knows the master accepts commands (2026-12-03). */
+    @Test
+    fun applyColdTakesTheMasterClientControlSwitch() {
+        sut.applyCold(NSRunningConfiguration(syncedPrefs = mapOf(BooleanKey.HardenedMode.key to "true")))
+        verify(preferences).putRemote(eq(BooleanKey.HardenedMode), eq(true), eq(0L))
     }
 
     /** The hot doc owns scene state: a null activeScene clears it (master-side dismissal propagates). */
