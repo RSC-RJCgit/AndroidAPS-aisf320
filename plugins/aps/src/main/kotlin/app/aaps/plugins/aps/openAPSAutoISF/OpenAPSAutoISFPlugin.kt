@@ -1538,6 +1538,30 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         if (target.isNotBlank()) switchProfileIfNeeded(target, durationInMinutes)
     }
 
+    // 2026-12-03, per explicit request: "BsUpAM", a morning path of BasalUp for when only the MJ state or the pod age holds
+    // BasalUp back. 3 Dec Live: Low tier A (Profile70) from 07:11, BG rising slowly 6.6 -> 8.0 after 08:00, MJ2 and pod 33 h,
+    // so BasalUp could not open before 12:00. MJ2 follows a low (4.2 at 05:33 that day), so this path needs no BG under 4.5 in
+    // the last 3 hours, BG 7.5+, a steady rise (Delta and SDelta 0.1+) and HP1 6.0+. Once per morning. Returns true when it fired.
+    // Kept out of invoke() (JVM method size).
+    private fun basalUpMorning(g: Double, d: Double, sd: Double, stepsOk: Boolean, onLowFamily: Boolean, profilePercentage: Int, iob: Double, cob: Double): Boolean {
+        if (!isTimeBetween(8, 0, 12, 0)) return false
+        if (g < 135.1 /* 7.5 mmol */ || d < 1.8 /* 0.1 mmol */ || sd < 1.8 /* 0.1 mmol */) return false
+        if (!stepsOk || !onLowFamily || profilePercentage != 100) return false
+        if (!checkAutomationState("Steroids", "Steroids Off") || activeTtMgdl() != null) return false
+        // No readings in the window counts as not safe.
+        val low3h = recentLowBgMgdl(180) ?: return false
+        if (low3h < 81.1 /* 4.5 mmol */) return false
+        val hp1 = hypoPrediction1Mmol(g, iob, sd, cob) ?: return false
+        if (hp1 < 6.0) return false
+        if (!readyToRun("BasalUpAM", 240)) return false
+        switchToStandardAtSharedTier(automation = "BsUpAM")
+        setBgAccelIsfWeight(0.50)
+        sendSms("BsUpAM: g=${round(g / 18.0182, 1)} d=${round(d / 18.0182, 2)} sd=${round(sd / 18.0182, 2)} HP1=${round(hp1, 1)} low3h=${round(low3h / 18.0182, 1)}", noteTag = true)
+        addCarePortalNote("BsUpAM", smsText = lastSmsText)
+        markRun("BasalUpAM")
+        return true
+    }
+
     private fun switchToStandardAtSharedTier(durationInMinutes: Int = 0, evenOnSteroid: Boolean = false, automation: String = "AutoISF Standard switch") {
         if (!evenOnSteroid && steroidTierProfileRunning()) {
             aapsLogger.debug(LTag.APS, "switchToStandardAtSharedTier: Steroid profile ${profileFunction.getOriginalProfileName()} runs - left as it is")
@@ -9365,6 +9389,8 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 sendSms("BasalUp Acce", noteTag = true)
                 addCarePortalNote("BsUp", smsText = lastSmsText)
                 markRun("BasalUp")
+            } else if (!cannulaOrStateOk && basalUpMorning(g, d, glucoseStatus.shortAvgDelta, stepsOk, onLowFamily, profile_percentage, iobData.iob, mealData.mealCOB)) {
+                // BsUpAM fired (2026-12-03): see basalUpMorning()
             } else if (g >= 81.1 && !cannulaOrStateOk
                 && stepsOk
                 && profile_percentage == 100

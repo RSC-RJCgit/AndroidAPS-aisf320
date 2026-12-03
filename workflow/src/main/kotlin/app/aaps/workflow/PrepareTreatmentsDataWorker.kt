@@ -451,9 +451,12 @@ class PrepareTreatmentsDataWorker(
         val windowEnd = data.overviewData.toTime
         val span = windowEnd - windowStart
         // Settings switch (Overview), default off: when off no labels are built, so the row is not drawn.
-        val showMasterTotals = !config.APS || data.overviewData !== liveOverviewData || (
-            !preferences.get(BooleanKey.ApsAutoIsfSimpleGraphs) && liveOverviewData.overviewResumed &&
-                applicationContext.getSystemService(PowerManager::class.java)?.isInteractive == true
+        // Never in Simple graphs, on a client too (2026-12-03, per explicit request): Simple draws neither the row nor the columns
+        val showMasterTotals = !preferences.get(BooleanKey.ApsAutoIsfSimpleGraphs) && (
+            !config.APS || data.overviewData !== liveOverviewData || (
+                liveOverviewData.overviewResumed &&
+                    applicationContext.getSystemService(PowerManager::class.java)?.isInteractive == true
+                )
             )
         val showInsulinTotals = span > 0L && showMasterTotals && preferences.get(BooleanKey.ApsAutoIsfShowInsulinTotals)
         if (showInsulinTotals) {
