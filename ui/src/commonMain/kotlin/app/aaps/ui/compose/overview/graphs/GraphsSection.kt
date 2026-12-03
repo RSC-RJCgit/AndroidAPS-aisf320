@@ -366,6 +366,8 @@ fun GraphsSection(
     // SIMPLE_IOB_HEIGHT_DP, G2 onwards curves only at SIMPLE_SECONDARY_HEIGHT_DP, without their heading and time rows. The last
     // graph (the BG copy) is unchanged. Display only: the saved heights stay for Detailed.
     val simpleGraphs by LocalPreferences.current.observe(BooleanNonKey.ApsAutoIsfSimpleGraphs).collectAsStateWithLifecycle()
+    // The Simple heights the pencil set, see SimpleGraphHeights (2026-12-03, per explicit request)
+    val simpleHeights by graphViewModel.simpleHeights.collectAsStateWithLifecycle()
     // "U" graphs (2026-11-27, per explicit request): the main and IOB graphs drawn by upstream's own code (graphs/upstream).
     // G2 and below stay as in Detailed. Simple wins when both are set.
     val upstreamGraphs by LocalPreferences.current.observe(BooleanNonKey.ApsAutoIsfUpstreamGraphs).collectAsStateWithLifecycle()
@@ -1395,7 +1397,7 @@ fun GraphsSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     // 2026-11-27, per explicit request: the Simple height in U mode too
-                    .height(SIMPLE_BG_HEIGHT_DP.dp * graphHeightScale * desktopGraphScale)
+                    .height(simpleHeights.height(GraphHeightTarget.Main, simpleIosOrDesktop, graphConfig).dp * graphHeightScale * desktopGraphScale)
                     .onScrollOrZoomGesture {
                         graphViewModel.onGraphInteraction()
                         followNow = false
@@ -1420,7 +1422,7 @@ fun GraphsSection(
                 inspect = inspect,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height((if (simpleGraphs) SIMPLE_BG_HEIGHT_DP else graphConfig.bgHeight).dp * graphHeightScale * desktopGraphScale * iosDetailedMainScale)
+                    .height((if (simpleGraphs) simpleHeights.height(GraphHeightTarget.Main, simpleIosOrDesktop, graphConfig) else graphConfig.bgHeight).dp * graphHeightScale * desktopGraphScale * iosDetailedMainScale)
                     .onScrollOrZoomGesture {
                         graphViewModel.onGraphInteraction()
                         followNow = false
@@ -1540,11 +1542,9 @@ fun GraphsSection(
                 title = stringResource(CoreUiStrings.graph_bg),
                 selectedSeries = graphConfig.bgOverlays,
                 availableSeries = BG_OVERLAY_SERIES,
-                height = graphConfig.bgHeight,
+                height = graphViewModel.editorHeight(GraphHeightTarget.Main, simpleIosOrDesktop),
                 maxHeight = GraphConfig.MAX_BG_GRAPH_HEIGHT_DP,
-                onHeightChange = { h ->
-                    graphViewModel.updateGraphConfig(graphConfig.copy(bgHeight = h))
-                },
+                onHeightChange = { h -> graphViewModel.editHeight(GraphHeightTarget.Main, h) },
                 onToggle = { type ->
                     val current = graphConfig.bgOverlays.toMutableList()
                     if (type in current) current.remove(type) else current.add(type)
@@ -1556,9 +1556,7 @@ fun GraphsSection(
         // Fixed IOB graph (Graph 1) with optional Activity overlay
         var editingIobOverlays by remember { mutableStateOf(false) }
         val iobDisplay by graphViewModel.graphDisplay.collectAsStateWithLifecycle()
-        val iobHeight = if (simpleGraphs) {
-            if (simpleIosOrDesktop) SIMPLE_SECONDARY_HEIGHT_DP else SIMPLE_IOB_HEIGHT_DP
-        } else graphConfig.iobHeight
+        val iobHeight = if (simpleGraphs) simpleHeights.height(GraphHeightTarget.Iob, simpleIosOrDesktop, graphConfig) else graphConfig.iobHeight
         val hideG1Basal = graphViewModel.hideG1Basal(iobDisplay, simpleGraphs)
         val iobPanelHeight = iobHeight.dp * graphHeightScale * desktopGraphScale * iosDetailedMainScale * (if (hideG1Basal) 0.67f else 1f)
         // Fork (restored after the 2026-10-16 merge): the graphs below BG keep their time labels and full height,
@@ -1578,7 +1576,7 @@ fun GraphsSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     // 2026-11-27, per explicit request: the Simple G1 height in U mode too
-                    .height((if (simpleIosOrDesktop) SIMPLE_SECONDARY_HEIGHT_DP else SIMPLE_IOB_HEIGHT_DP).dp * graphHeightScale * desktopGraphScale)
+                    .height(simpleHeights.height(GraphHeightTarget.Iob, simpleIosOrDesktop, graphConfig).dp * graphHeightScale * desktopGraphScale)
             ) else SecondaryGraphCompose(
                 viewModel = graphViewModel,
                 masterZone = masterZone,
@@ -1640,10 +1638,8 @@ fun GraphsSection(
                 title = stringResource(CoreUiStrings.iob) + " / " + stringResource(CoreUiStrings.basal_shortname),
                 selectedSeries = graphConfig.iobOverlays,
                 availableSeries = listOf(SeriesType.ACTIVITY, SeriesType.COB),
-                height = graphConfig.iobHeight,
-                onHeightChange = { h ->
-                    graphViewModel.updateGraphConfig(graphConfig.copy(iobHeight = h))
-                },
+                height = graphViewModel.editorHeight(GraphHeightTarget.Iob, simpleIosOrDesktop),
+                onHeightChange = { h -> graphViewModel.editHeight(GraphHeightTarget.Iob, h) },
                 onToggle = { type ->
                     val current = graphConfig.iobOverlays.toMutableList()
                     if (type in current) current.remove(type) else current.add(type)
@@ -1683,7 +1679,7 @@ fun GraphsSection(
                     scaleTimeRange = if (i == 0) bgVisibleTimeRange else null,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height((if (simpleGraphs) simpleSecondaryHeightDp(i, simpleIosOrDesktop) else secondary.height).dp * graphHeightScale * desktopGraphScale)
+                        .height((if (simpleGraphs) simpleHeights.height(GraphHeightTarget.Secondary(i, secondary.series), simpleIosOrDesktop, graphConfig) else secondary.height).dp * graphHeightScale * desktopGraphScale)
                 )
                 // Name at the top left and the pencil at the top right, as before the merge: the bottom is the time labels.
                 // 2026-10-24, per explicit request: numbered (G2 is the first of these), full strength instead of 60%, and
@@ -1721,7 +1717,8 @@ fun GraphsSection(
                         }
                 }
                 if (showZoomButtons && !simpleGraphs) GraphZoomButtons(zoomStep, Modifier.align(Alignment.TopEnd).padding(end = zoomEndPadding))
-                if (!isSimpleMode && !simpleGraphs) {
+                // The pencil in Simple graphs too (2026-12-03, per explicit request): there it sets the Simple height
+                if (!isSimpleMode) {
                     GraphEditButton(
                         onClick = { editingGraphIndex = i },
                         graphName = seriesListLabel(secondary.series),
@@ -1760,7 +1757,7 @@ fun GraphsSection(
                     onRenderReady = { renderedGraphs = renderedGraphs + (-3 to it) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height((if (simpleGraphs && simpleIosOrDesktop) SIMPLE_LAST_GRAPH_HEIGHT_DP else graphConfig.graph5Height).dp * graphHeightScale)
+                        .height((if (simpleGraphs) simpleHeights.height(GraphHeightTarget.Graph5, simpleIosOrDesktop, graphConfig) else graphConfig.graph5Height).dp * graphHeightScale)
                 )
                 if (showZoomButtons) GraphZoomButtons(zoomStep, Modifier.align(Alignment.TopEnd).padding(end = zoomEndPadding))
                 if (!isSimpleMode) {
@@ -1779,9 +1776,9 @@ fun GraphsSection(
                     title = stringResource(CoreUiStrings.graph_number, 5),
                     selectedSeries = emptyList(),
                     availableSeries = emptyList(),
-                    height = graphConfig.graph5Height,
+                    height = graphViewModel.editorHeight(GraphHeightTarget.Graph5, simpleIosOrDesktop),
                     maxHeight = GraphConfig.MAX_BG_GRAPH_HEIGHT_DP,
-                    onHeightChange = { h -> graphViewModel.updateGraphConfig(graphConfig.copy(graph5Height = h)) },
+                    onHeightChange = { h -> graphViewModel.editHeight(GraphHeightTarget.Graph5, h) },
                     onToggle = { },
                     onDismiss = { editingGraph5 = false }
                 )
@@ -1796,13 +1793,9 @@ fun GraphsSection(
                 title = stringResource(CoreUiStrings.graph_number, index + 2),
                 selectedSeries = editing.series,
                 availableSeries = CONFIGURABLE_SERIES,
-                height = editing.height,
-                onHeightChange = { h ->
-                    // The current config, not the captured one: after "Remove graph" the captured
-                    // config still holds the removed graph, and writing it back would restore it.
-                    withSecondaryGraphHeight(graphViewModel.graphConfigFlow.value, index, editing.series, h)
-                        ?.let { graphViewModel.updateGraphConfig(it) }
-                },
+                height = graphViewModel.editorHeight(GraphHeightTarget.Secondary(index, editing.series), simpleIosOrDesktop),
+                // GraphViewModel.editHeight uses the current config, not a captured one, see GraphHeightTarget.Secondary
+                onHeightChange = { h -> graphViewModel.editHeight(GraphHeightTarget.Secondary(index, editing.series), h) },
                 onToggle = { type ->
                     val graphs = graphConfig.secondaryGraphs.toMutableList()
                     val current = graphs[index].series.toMutableList()

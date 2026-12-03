@@ -7,7 +7,6 @@ import app.aaps.core.interfaces.resources.ResourceHelper
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.interfaces.versionChecker.VersionDefinition
 import app.aaps.core.keys.interfaces.Preferences
-import app.aaps.core.keys.interfaces.TextRef
 import app.aaps.plugins.constraints.versionChecker.VersionCheckerUtilsImpl
 import app.aaps.plugins.constraints.versionChecker.keys.VersionCheckerLongKey
 import app.aaps.plugins.constraints.versionChecker.numericVersionPart
@@ -29,7 +28,6 @@ import org.mockito.ArgumentMatchers.anyString
 import org.mockito.Mock
 import org.mockito.Mockito
 import org.mockito.kotlin.any
-import org.mockito.kotlin.anyVararg
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
@@ -116,24 +114,25 @@ class VersionCheckerUtilsKtTest : TestBase() {
         assertThat(versionCheckerUtils.definition.text("38")).isEqualTo("3.3.1.4")
     }
 
-    /** The two warnings had one time between them, so a new-version warning held back the expiry warning. */
+    /**
+     * This fork never takes an end date (2026-12-03): its version name is "4.0.1" like upstream master, so upstream's end
+     * date for its own 4.0.1 would otherwise apply to it.
+     */
     @Test
-    fun `an expiry warning is not held back by a new-version warning just given`() {
+    fun `no expiry warning is posted for this fork`() {
         val devConfig = mock<Config> {
             on { isDev() } doReturn true
             on { VERSION_NAME } doReturn "3.3.1.3"
         }
         whenever(config.invoke()).thenReturn(devConfig)
         whenever(dateUtil.isAfterNoon()).thenReturn(true)
-        whenever(rh.gs(any<TextRef>(), anyVararg())).thenReturn("expires")
-        val now = dateUtil.now()
-        whenever(preferences.get(VersionCheckerLongKey.LastVersionCheckWarning)).thenReturn(now)
+        whenever(preferences.get(VersionCheckerLongKey.LastVersionCheckWarning)).thenReturn(0L)
         whenever(preferences.get(VersionCheckerLongKey.LastExpiredWarning)).thenReturn(0L)
 
         versionCheckerUtils.triggerCheckVersion()
 
         val expiryPosted = Mockito.mockingDetails(notificationManager).invocations.any { it.method.name == "post" && it.arguments[0] == NotificationId.VERSION_EXPIRE }
-        assertThat(expiryPosted).isTrue()
+        assertThat(expiryPosted).isFalse()
     }
 
     @Test

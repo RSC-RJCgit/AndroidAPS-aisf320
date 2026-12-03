@@ -22,6 +22,7 @@ import app.aaps.core.data.model.TrendArrow
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.BooleanNonKey
+import app.aaps.core.keys.StringNonKey
 import app.aaps.core.keys.UnitDoubleKey
 import app.aaps.core.keys.interfaces.Preferences
 import com.google.common.truth.Truth.assertThat
@@ -79,6 +80,8 @@ internal class GraphViewModelTest {
         whenever(preferences.observe(UnitDoubleKey.OverviewLowMark)).thenReturn(MutableStateFlow(72.0))
         whenever(preferences.observe(BooleanKey.ApsAutoIsfShowGraph5)).thenReturn(MutableStateFlow(true))
         whenever(preferences.observe(BooleanNonKey.ApsAutoIsfSimpleGraphs)).thenReturn(MutableStateFlow(true))
+        whenever(preferences.get(StringNonKey.ComposeSimpleGraphHeights)).thenReturn("")
+        whenever(preferences.observe(StringNonKey.ComposeSimpleGraphHeights)).thenReturn(MutableStateFlow(""))
         whenever(preferences.observe(BooleanKey.ApsAutoIsfShowGraphText)).thenReturn(MutableStateFlow(true))
         whenever(preferences.observe(BooleanKey.OverviewBasalOnBgGraph)).thenReturn(MutableStateFlow(false))
         whenever(preferences.observe(BooleanKey.OverviewBasalOffIobGraph)).thenReturn(MutableStateFlow(false))

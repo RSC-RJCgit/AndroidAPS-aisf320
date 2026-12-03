@@ -28,7 +28,9 @@ fun generateDate(): String {
     return stringBuilder.toString()
 }
 
-fun isMaster(): Boolean = !Versions.appVersion.contains("-")
+// 2026-12-03, per explicit request: the version name is "4.0.1" like upstream master, but this fork is a dev build, the same
+// rule as ConfigImpl.isDev(). Only a beta or rc name counts as a release, which must be built with everything committed.
+fun isMaster(): Boolean = Versions.appVersion.contains("-beta") || Versions.appVersion.contains("-rc")
 
 // The git facts come from buildSrc `Git.kt`, shared with the other shells. Read once each, because
 // every read starts git.

@@ -27,6 +27,7 @@ import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.BooleanNonKey
 import app.aaps.core.keys.DoubleKey
+import app.aaps.core.keys.StringNonKey
 import app.aaps.core.keys.UnitDoubleKey
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.ui.compose.overview.OverviewStatsSummary
@@ -47,6 +48,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -317,6 +319,50 @@ class GraphViewModel(
     val graphConfigFlow: StateFlow<GraphConfig> = graphConfigRepository.graphConfigFlow
 
     fun updateGraphConfig(config: GraphConfig) = graphConfigRepository.update(config)
+
+    /** The Simple graph heights, see [SimpleGraphHeights] (2026-12-03, per explicit request). */
+    internal val simpleHeights: StateFlow<SimpleGraphHeights> = preferences.observe(StringNonKey.ComposeSimpleGraphHeights)
+        .map { SimpleGraphHeights.fromJson(it) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, SimpleGraphHeights.fromJson(preferences.get(StringNonKey.ComposeSimpleGraphHeights)))
+
+    /**
+     * True while [target] is drawn at its Simple height: in Simple graphs, and for the main graph and G1 also in U mode,
+     * which draws those two at their Simple height.
+     */
+    private fun usesSimpleHeight(target: GraphHeightTarget): Boolean {
+        val simple = preferences.get(BooleanNonKey.ApsAutoIsfSimpleGraphs)
+        val upstream = preferences.get(BooleanNonKey.ApsAutoIsfUpstreamGraphs) && !simple
+        return simple || (upstream && (target == GraphHeightTarget.Main || target == GraphHeightTarget.Iob))
+    }
+
+    /** The height the pencil shows for [target]: the Simple one or the Detailed one, whichever is drawn now. */
+    internal fun editorHeight(target: GraphHeightTarget, iosOrDesktop: Boolean): Int {
+        val config = graphConfigFlow.value
+        if (usesSimpleHeight(target)) return simpleHeights.value.height(target, iosOrDesktop, config)
+        return when (target) {
+            GraphHeightTarget.Main         -> config.bgHeight
+            GraphHeightTarget.Iob          -> config.iobHeight
+            GraphHeightTarget.Graph5       -> config.graph5Height
+            is GraphHeightTarget.Secondary -> config.secondaryGraphs.getOrNull(target.index)?.height ?: GraphConfig.DEFAULT_GRAPH_HEIGHT_DP
+        }
+    }
+
+    /** A height set with the pencil: saved as the Simple height or the Detailed height, whichever is drawn now. */
+    internal fun editHeight(target: GraphHeightTarget, height: Int) {
+        if (usesSimpleHeight(target)) {
+            preferences.put(StringNonKey.ComposeSimpleGraphHeights, simpleHeights.value.with(target, height).toJson())
+            return
+        }
+        // The current config, not a captured one: after "Remove graph" a captured config still holds the removed graph
+        val config = graphConfigFlow.value
+        when (target) {
+            GraphHeightTarget.Main         -> updateGraphConfig(config.copy(bgHeight = height))
+            GraphHeightTarget.Iob          -> updateGraphConfig(config.copy(iobHeight = height))
+            GraphHeightTarget.Graph5       -> updateGraphConfig(config.copy(graph5Height = height))
+            is GraphHeightTarget.Secondary ->
+                withSecondaryGraphHeight(config, target.index, target.expectedSeries, height)?.let { updateGraphConfig(it) }
+        }
+    }
 
     // Individual series flows - each can trigger independent recomposition
     val bgReadingsFlow: StateFlow<List<BgDataPoint>> = cache.bgReadingsFlow

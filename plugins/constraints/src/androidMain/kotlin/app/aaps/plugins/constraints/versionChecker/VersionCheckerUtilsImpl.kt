@@ -6,17 +6,12 @@ import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.di.ApplicationScope
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
-import app.aaps.core.interfaces.notifications.NotificationId
-import app.aaps.core.interfaces.notifications.NotificationLevel
 import app.aaps.core.interfaces.notifications.NotificationManager
 import app.aaps.core.interfaces.resources.TextResolver
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.interfaces.versionChecker.VersionCheckerUtils
 import app.aaps.core.interfaces.versionChecker.VersionDefinition
-import app.aaps.core.keys.LongComposedKey
 import app.aaps.core.keys.interfaces.Preferences
-import app.aaps.core.keys.interfaces.TextRef.Companion.withArgs
-import app.aaps.plugins.constraints.ConstraintsStrings
 import app.aaps.plugins.constraints.versionChecker.keys.VersionCheckerLongKey
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
@@ -112,20 +107,11 @@ class VersionCheckerUtilsImpl(
         // Used by the next check: this one goes on with what is known now.
         fetchGithubDefinitionIfDue()
         val version: String? = AllowedVersions.findByApi(definition, Build.VERSION.SDK_INT)
-        val newVersionByApi = compareWithCurrentVersion(newVersion = version, currentVersion = config().VERSION_NAME)
+        compareWithCurrentVersion(newVersion = version, currentVersion = config().VERSION_NAME)
 
-        // App expiration
-        if (newVersionByApi || config().isDev()) {
-            var endDate = preferences.get(LongComposedKey.AppExpiration, config().VERSION_NAME)
-            AllowedVersions.findByVersion(definition, config().VERSION_NAME)?.let { dateAsString ->
-                AllowedVersions.endDateToMilliseconds(dateAsString)?.let { ed ->
-                    endDate = ed + T.days(1).msecs()
-                    preferences.put(LongComposedKey.AppExpiration, config().VERSION_NAME, value = endDate)
-                }
-            }
-            if (endDate != 0L) onExpireDateDetected(config().VERSION_NAME, endDate)
-        }
-
+        // App expiration: not for this fork (2026-12-03, per explicit request). Its version name is "4.0.1" like upstream master,
+        // so upstream's end date for its own 4.0.1 would otherwise be taken as this build's. The expiry already no longer
+        // limits the loop (see VersionCheckerPlugin); this also stops the expiry notices.
     }
 
     @Suppress("SameParameterValue")
@@ -198,26 +184,6 @@ class VersionCheckerUtilsImpl(
         }
         return true
     }
-
-    /**
-     * The expiry warnings keep their own time ([VersionCheckerLongKey.LastExpiredWarning]), apart from the new-version
-     * warning ([VersionCheckerLongKey.LastVersionCheckWarning]), as before the remote config: with one time for both,
-     * a new-version warning held back the expiry warning, and the other way round.
-     */
-    private fun onExpireDateDetected(currentVersion: String, endDate: Long) {
-        val now = dateUtil.now()
-        if (now > endDate && shouldWarnAgain()) {
-            preferences.put(VersionCheckerLongKey.LastExpiredWarning, now)
-            notificationManager.post(NotificationId.VERSION_EXPIRE, ConstraintsStrings.application_expired)
-        } else if (dateUtil.isAfterNoon() && now > preferences.get(VersionCheckerLongKey.LastExpiredWarning) + warnEvery(endDate)) {
-            aapsLogger.debug(LTag.CORE, rh.gs(ConstraintsStrings.version_expire, currentVersion, dateUtil.dateString(endDate)))
-            notificationManager.post(NotificationId.VERSION_EXPIRE, ConstraintsStrings.version_expire.withArgs(currentVersion, dateUtil.dateString(endDate)), level = NotificationLevel.LOW)
-            preferences.put(VersionCheckerLongKey.LastExpiredWarning, now)
-        }
-    }
-
-    private fun shouldWarnAgain() =
-        dateUtil.now() > preferences.get(VersionCheckerLongKey.LastExpiredWarning) + warnEvery(expiration = preferences.get(LongComposedKey.AppExpiration, config().VERSION_NAME))
 
     private fun String?.toNumberList() =
         this?.numericVersionPart().takeIf { !it.isNullOrBlank() }?.split(".")?.map { it.toInt() }

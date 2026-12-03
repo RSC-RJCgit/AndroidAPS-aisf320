@@ -114,6 +114,8 @@ enum class StringNonKey(
     // synced: it stamps the master's records that arrive with no insulin (a v3 master sends none).
     ReadOnlyClientInsulin(key = "read_only_client_insulin", defaultValue = ""),
     ComposeGraphConfig("compose_graphconfig", ""),
+    // The Simple graph heights the pencil set (2026-12-03, per explicit request), JSON {"bg":200,"iob":150,...}. This device only.
+    ComposeSimpleGraphHeights("compose_simple_graph_heights", "", exportable = false),
     // The tab the Statistics screen opens on: the last one used (per-device UI state, not a user-facing preference)
     StatsTab(key = "stats_tab", defaultValue = "", exportable = false),
     // Version and commit objectives were last checked at, so an install or update can say what they limit. Local only.

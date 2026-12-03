@@ -116,7 +116,9 @@ class ConfigImpl(
 
     override fun isEngineeringModeOrRelease(): Boolean = if (!APS) true else isEngineeringMode() || !isDev()
     override fun isEngineeringMode(): Boolean = isEnabled(ExternalOptions.ENGINEERING_MODE)
-    override fun isDev(): Boolean = (VERSION.contains("-") || VERSION.matches(Regex(".*[a-zA-Z]+.*"))) && !VERSION.contains("-beta") && !VERSION.contains("-rc")
+    // 2026-12-03, per explicit request: the version name is "4.0.1", the same as upstream master, but this fork is still a dev
+    // build (Autotune, engineering logging and the other dev features stay). Only a beta or rc name is not dev.
+    override fun isDev(): Boolean = !VERSION.contains("-beta") && !VERSION.contains("-rc")
     // The override is read first and never cached. The instrumented tests change which options they
     // want between tests, so a cached answer from the first one would stick for the whole run. The file
     // lookup below stays cached - that really is fixed for the life of the process.
