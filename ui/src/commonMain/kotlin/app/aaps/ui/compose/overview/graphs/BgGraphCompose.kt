@@ -443,7 +443,8 @@ fun BgGraphCompose(
     val showBasalOnBgGraph = graphDisplay.basalOnBgGraph || topBandLines
     // 2026-11-19, per explicit request: Settings > AutoISF "Insulin total columns on the BG graph" puts the insulin delivered per
     // slice in place of basal. Main graph only (Graph 5 keeps basal for its top band).
-    val insulinColumns = graphDisplay.bgGraphInsulinColumns && !topBandLines
+    // Not in Simple graphs (superClean), on any device (2026-12-03, per explicit request): v3 still showed them on a client
+    val insulinColumns = graphDisplay.bgGraphInsulinColumns && !topBandLines && !superClean
     val maxBolusSetting = LocalPreferences.current.get(DoubleKey.SafetyMaxBolus)
     val basalData = if (showBasalOnBgGraph) rawBasalData else BasalGraphData(emptyList(), emptyList(), 0.0)
     val savedEpsPoints by viewModel.epsGraphFlow.collectAsStateWithLifecycle()
@@ -2051,9 +2052,10 @@ private fun BgGraphBottomStrip(
     val simpleMode by LocalPreferences.current.observe(BooleanKey.GeneralSimpleMode).collectAsStateWithLifecycle()
     val showInsulinTotals = showInsulinTotalsSetting && !simpleMode
     // Not while the insulin-total columns are on: their values sit on top of the columns (2026-11-20, per explicit request).
-    val insulinTotals = remember(showInsulinTotals, insulinColumns, visibleTimeRange, rawBasalData, treatments, nowTimestamp / 60_000L) {
+    val insulinTotals = remember(showInsulinTotals, insulinColumns, topBandLines, visibleTimeRange, rawBasalData, treatments, nowTimestamp / 60_000L) {
         val range = visibleTimeRange
-        if (!showInsulinTotals || insulinColumns || range == null) emptyList()
+        // Graph 5 (topBandLines) never shows the row, so it is not worked out for it either (2026-12-03, per explicit request)
+        if (!showInsulinTotals || insulinColumns || topBandLines || range == null) emptyList()
         else insulinIntervalTotals(range.first, range.second, nowTimestamp, rawBasalData.actualBasal, treatments.boluses, treatments.extendedBoluses)
     }
     // The extra bottom padding offsets the IOB graph pulled up under this strip.
