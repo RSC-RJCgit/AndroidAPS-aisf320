@@ -174,6 +174,9 @@ val generateIosBuildInfo = tasks.register<GenerateBuildInfoTask>("generateIosBui
     outputDir.set(layout.buildDirectory.dir("generated/buildInfo"))
 }
 
+/** The version TestFlight shows for the iOS apps; see generateIosVersionXcconfig. */
+val IOS_APP_VERSION = "4.1.1"
+
 /**
  * The version numbers Xcode reads, written where `Signing.xcconfig` includes them.
  *
@@ -182,7 +185,10 @@ val generateIosBuildInfo = tasks.register<GenerateBuildInfoTask>("generateIosBui
  * a clone that has never run it still builds with the project's own defaults.
  */
 val generateIosVersionXcconfig = tasks.register<GenerateVersionXcconfigTask>("generateIosVersionXcconfig") {
-    version.set(Versions.appVersion)
+    // Not Versions.appVersion (4.0.1 since the upstream merge): TestFlight already has 4.1.0 builds, and it
+    // shows the highest version as the current app, so a 4.0.1 build stayed hidden behind them (2026-12-03).
+    // Keep this above 4.1.0; Android keeps Versions.appVersion.
+    version.set(IOS_APP_VERSION)
     buildNumber.set(GenerateVersionXcconfigTask.buildNumberFor(System.currentTimeMillis()))
     // Read, not written: the task checks that the version typed into the targets as the fallback
     // still matches this one, because nothing else would notice when they drift apart.
