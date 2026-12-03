@@ -63,18 +63,6 @@ import app.aaps.ui.compose.overview.chips.TierChip
 
 @Composable
 fun OverviewChipsColumn(
-    runningMode: RM.Mode?,
-    runningModeText: String,
-    runningModeRemaining: String,
-    runningModeProgress: Float,
-    runningModeSceneManaged: Boolean = false,
-    smbEnabled: Boolean = false,
-    profileName: String,
-    isProfileModified: Boolean,
-    profileProgress: Float,
-    profileSceneManaged: Boolean = false,
-    tierLabel: String = "",
-    onTierChipClick: () -> Unit = {},
     tempTargetText: String,
     tempTargetState: TempTargetChipState,
     tempTargetProgress: Float,
@@ -108,20 +96,8 @@ fun OverviewChipsColumn(
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         // The iOS heartbeat status is shown in the graphs' press-and-hold pill since 2026-10-28, see GraphInspectPillOf
+        // The profile row is above the BG circle since 2026-12-04, see OverviewProfileRow
         NarrowChips(
-            runningMode = runningMode,
-            runningModeText = runningModeText,
-            runningModeRemaining = runningModeRemaining,
-            runningModeProgress = runningModeProgress,
-            runningModeSceneManaged = runningModeSceneManaged,
-            smbEnabled = smbEnabled,
-            largeLoopIcon = largeQuickLaunch,
-            profileName = profileName,
-            isProfileModified = isProfileModified,
-            profileProgress = profileProgress,
-            profileSceneManaged = profileSceneManaged,
-            tierLabel = tierLabel,
-            onTierChipClick = onTierChipClick,
             tempTargetText = tempTargetText,
             tempTargetState = tempTargetState,
             tempTargetProgress = tempTargetProgress,
@@ -297,6 +273,69 @@ private fun SimpleGraphsSwitch(large: Boolean) {
 }
 
 /**
+ * The profile row, on its own line above the BG circle and the chips (2026-12-04, per explicit request; it was the top line
+ * of the chips, beside the circle). The profile starts at the left edge; the tier chip and the loop icon are at the right,
+ * clear of the layout switch button (see [LocalTopEndButtonInset]).
+ */
+@Composable
+fun OverviewProfileRow(
+    runningMode: RM.Mode?,
+    runningModeText: String,
+    runningModeRemaining: String,
+    runningModeProgress: Float,
+    runningModeSceneManaged: Boolean = false,
+    smbEnabled: Boolean = false,
+    profileName: String,
+    isProfileModified: Boolean,
+    profileProgress: Float,
+    profileSceneManaged: Boolean = false,
+    tierLabel: String = "",
+    onTierChipClick: () -> Unit = {},
+    onNavigate: (NavigationRequest) -> Unit,
+    // Running mode needs a paired client. Profile management can also open without pairing.
+    commandsAllowed: Boolean = true,
+    modifier: Modifier = Modifier
+) {
+    val largeLoopIcon = if (LocalInspectionMode.current) false else {
+        val large by LocalPreferences.current.observe(BooleanNonKey.QuickLaunchLargeButtons).collectAsStateWithLifecycle()
+        large
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier.padding(end = LocalTopEndButtonInset.current)
+    ) {
+        ProfileChip(
+            profileName = profileName.ifEmpty { stringResource(CoreUiStrings.no_profile_set) },
+            isModified = isProfileModified,
+            progress = profileProgress,
+            onClick = { onNavigate(NavigationRequest.Element(ElementType.PROFILE_MANAGEMENT)) },
+            sceneManaged = profileSceneManaged,
+            isNoProfile = profileName.isEmpty(),
+            // Stays clickable even on an unpaired client: profile management opens read-only there,
+            // so this is a view affordance, not a command one (unlike the running-mode / TT chips).
+            modifier = Modifier.weight(1f)
+        )
+        if (tierLabel.isNotEmpty()) {
+            TierChip(label = tierLabel, onClick = onTierChipClick, modifier = Modifier.padding(start = AapsSpacing.small))
+        }
+        if (runningModeText.isNotEmpty()) {
+            RunningModeChip(
+                mode = runningMode,
+                text = runningModeText,
+                progress = runningModeProgress,
+                remaining = runningModeRemaining,
+                sceneManaged = runningModeSceneManaged,
+                smbEnabled = smbEnabled,
+                largeIcon = largeLoopIcon,
+                enabled = commandsAllowed && LocalClientRole.current.allows(ElementType.RUNNING_MODE.role),
+                onClick = { onNavigate(NavigationRequest.Element(ElementType.RUNNING_MODE)) },
+                modifier = Modifier.padding(start = AapsSpacing.small)
+            )
+        }
+    }
+}
+
+/**
  * Room kept free at the right of the profile row (2026-11-26, per explicit request): the landscape layout switch button sits
  * in the screen's top right corner and covered the tier chip there. 0 where that button is not shown.
  */
@@ -304,19 +343,6 @@ internal val LocalTopEndButtonInset = compositionLocalOf<Dp> { 0.dp }
 
 @Composable
 private fun NarrowChips(
-    runningMode: RM.Mode?,
-    runningModeText: String,
-    runningModeRemaining: String,
-    runningModeProgress: Float,
-    runningModeSceneManaged: Boolean,
-    smbEnabled: Boolean,
-    largeLoopIcon: Boolean,
-    profileName: String,
-    isProfileModified: Boolean,
-    profileProgress: Float,
-    profileSceneManaged: Boolean,
-    tierLabel: String,
-    onTierChipClick: () -> Unit,
     tempTargetText: String,
     tempTargetState: TempTargetChipState,
     tempTargetProgress: Float,
@@ -332,38 +358,6 @@ private fun NarrowChips(
     onTbrChipDoubleClick: () -> Unit = {},
     commandsAllowed: Boolean
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(end = LocalTopEndButtonInset.current)
-    ) {
-        if (runningModeText.isNotEmpty()) {
-            RunningModeChip(
-                mode = runningMode,
-                text = runningModeText,
-                progress = runningModeProgress,
-                remaining = runningModeRemaining,
-                sceneManaged = runningModeSceneManaged,
-                smbEnabled = smbEnabled,
-                largeIcon = largeLoopIcon,
-                enabled = commandsAllowed && LocalClientRole.current.allows(ElementType.RUNNING_MODE.role),
-                onClick = { onNavigate(NavigationRequest.Element(ElementType.RUNNING_MODE)) }
-            )
-        }
-        ProfileChip(
-            profileName = profileName.ifEmpty { stringResource(CoreUiStrings.no_profile_set) },
-            isModified = isProfileModified,
-            progress = profileProgress,
-            onClick = { onNavigate(NavigationRequest.Element(ElementType.PROFILE_MANAGEMENT)) },
-            sceneManaged = profileSceneManaged,
-            isNoProfile = profileName.isEmpty(),
-            // Stays clickable even on an unpaired client: profile management opens read-only there,
-            // so this is a view affordance, not a command one (unlike the running-mode / TT chips).
-            modifier = Modifier.weight(1f)
-        )
-        if (tierLabel.isNotEmpty()) {
-            TierChip(label = tierLabel, onClick = onTierChipClick, modifier = Modifier.padding(start = AapsSpacing.small))
-        }
-    }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(AapsSpacing.small)

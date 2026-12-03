@@ -73,10 +73,11 @@ internal fun CobChip(
     // beside the children rather than replacing them, so repeating the value says it twice.
     // See ChipAnnouncementTest.
     val chipDescription = stringResource(CoreUiStrings.cob)
+    // The large carb suggestion keeps its own size, 1.5625 x bodyMedium: still larger than chipValueTextStyle.
     val bodyStyle = MaterialTheme.typography.bodyMedium
     val textStyle = if (largeCarbSuggestion && state.carbsReq > 0) {
         bodyStyle.copy(fontSize = bodyStyle.fontSize * 1.5625f)
-    } else bodyStyle
+    } else chipValueTextStyle
     Surface(
         shape = RoundedCornerShape(AapsSpacing.chipCornerRadius),
         // A value, not a state: no fill, the icon carries the colour. See chipShade

@@ -137,6 +137,25 @@ fun OverviewScreenTablet(
                     .padding(end = AapsSpacing.small),
                 verticalArrangement = Arrangement.spacedBy(AapsSpacing.small)
             ) {
+                OverviewProfileRow(
+                    runningMode = runningMode,
+                    runningModeText = runningModeText,
+                    runningModeRemaining = runningModeRemaining,
+                    runningModeProgress = runningModeProgress,
+                    runningModeSceneManaged = runningModeSceneManaged,
+                    smbEnabled = smbEnabled,
+                    profileName = profileName,
+                    isProfileModified = isProfileModified,
+                    profileProgress = profileProgress,
+                    profileSceneManaged = profileSceneManaged,
+                    tierLabel = chipsViewModel.tierChipText,
+                    onTierChipClick = chipsViewModel::openCodedRoles,
+                    onNavigate = onNavigate,
+                    commandsAllowed = commandsAllowed,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = AapsSpacing.small)
+                )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -162,18 +181,6 @@ fun OverviewScreenTablet(
                             modifier = Modifier.fillMaxWidth()
                         )
                         OverviewChipsColumn(
-                            runningMode = runningMode,
-                            runningModeText = runningModeText,
-                            runningModeRemaining = runningModeRemaining,
-                            runningModeProgress = runningModeProgress,
-                            runningModeSceneManaged = runningModeSceneManaged,
-                            smbEnabled = smbEnabled,
-                            profileName = profileName,
-                            isProfileModified = isProfileModified,
-                            profileProgress = profileProgress,
-                            profileSceneManaged = profileSceneManaged,
-                            tierLabel = chipsViewModel.tierChipText,
-                            onTierChipClick = chipsViewModel::openCodedRoles,
                             tempTargetText = tempTargetText,
                             tempTargetState = tempTargetState,
                             tempTargetProgress = tempTargetProgress,

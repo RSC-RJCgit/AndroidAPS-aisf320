@@ -90,7 +90,7 @@ fun TbrChip(
                 if (rate != null) Text(
                     text = formatBasalRate(rate),
                     color = iconColor,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = chipValueTextStyle,
                     maxLines = 1
                 ) else Icon(
                     imageVector = state.toIcon(),
@@ -101,7 +101,7 @@ fun TbrChip(
                 if (text.isNotEmpty()) {
                     Text(
                         text = text,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = chipValueTextStyle,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         modifier = Modifier.padding(start = AapsSpacing.small)

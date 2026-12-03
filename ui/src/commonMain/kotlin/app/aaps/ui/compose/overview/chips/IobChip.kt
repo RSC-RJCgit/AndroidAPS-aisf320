@@ -85,7 +85,7 @@ internal fun IobChip(
                 }
                 Text(
                     text = state.text,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = chipValueTextStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = if (showIcon) AapsSpacing.medium else 0.dp)
                 )

@@ -111,7 +111,7 @@ fun TempTargetChip(
                 // One line, like the profile chip: a second line did not fit the chip's height.
                 Text(
                     text = targetText,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = chipValueTextStyle,
                     color = textColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

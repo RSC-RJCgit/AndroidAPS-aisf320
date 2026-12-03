@@ -3,6 +3,7 @@ package app.aaps.ui.compose.overview.chips
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -50,3 +51,10 @@ internal fun Modifier.chipShade(progress: Float): Modifier {
 
 /** How strong the filled background of a chip that shows a problem is, see [chipShade]. */
 internal const val CHIP_PROBLEM_FILL_ALPHA = 0.2f
+
+/**
+ * The text of the values in the chips beside the BG circle: temp target, TBR, IOB, COB and sensitivity
+ * (2026-12-04, per explicit request: bigger than bodyMedium, with or without large buttons).
+ */
+internal val chipValueTextStyle: TextStyle
+    @Composable get() = MaterialTheme.typography.titleMedium

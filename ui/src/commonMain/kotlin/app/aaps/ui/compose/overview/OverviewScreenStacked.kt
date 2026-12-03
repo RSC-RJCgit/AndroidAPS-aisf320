@@ -143,10 +143,29 @@ fun OverviewScreenStacked(
             formatDuration = formatDuration
         )
         eatReminderBanner()
+        OverviewProfileRow(
+            runningMode = runningMode,
+            runningModeText = runningModeText,
+            runningModeRemaining = runningModeRemaining,
+            runningModeProgress = runningModeProgress,
+            runningModeSceneManaged = runningModeSceneManaged,
+            smbEnabled = smbEnabled,
+            profileName = profileName,
+            isProfileModified = isProfileModified,
+            profileProgress = profileProgress,
+            profileSceneManaged = profileSceneManaged,
+            tierLabel = chipsViewModel.tierChipText,
+            onTierChipClick = chipsViewModel::openCodedRoles,
+            onNavigate = onNavigate,
+            commandsAllowed = commandsAllowed,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 8.dp, end = 8.dp, top = 8.dp)
+        )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
+                .padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 8.dp),
             verticalAlignment = Alignment.Bottom
         ) {
             Column(
@@ -159,18 +178,6 @@ fun OverviewScreenStacked(
             }
 
             OverviewChipsColumn(
-                runningMode = runningMode,
-                runningModeText = runningModeText,
-                runningModeRemaining = runningModeRemaining,
-                runningModeProgress = runningModeProgress,
-                runningModeSceneManaged = runningModeSceneManaged,
-                smbEnabled = smbEnabled,
-                profileName = profileName,
-                isProfileModified = isProfileModified,
-                profileProgress = profileProgress,
-                profileSceneManaged = profileSceneManaged,
-                tierLabel = chipsViewModel.tierChipText,
-                onTierChipClick = chipsViewModel::openCodedRoles,
                 tempTargetText = tempTargetText,
                 tempTargetState = tempTargetState,
                 tempTargetProgress = tempTargetProgress,

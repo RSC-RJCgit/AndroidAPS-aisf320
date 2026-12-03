@@ -88,7 +88,7 @@ internal fun SensitivityChip(
             if (state.asText.isNotEmpty()) {
                 Text(
                     text = state.asText,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = chipValueTextStyle,
                     color = textColor,
                     modifier = Modifier.padding(start = AapsSpacing.medium)
                 )
@@ -99,7 +99,7 @@ internal fun SensitivityChip(
             if (state.isfFrom.isNotEmpty()) {
                 Text(
                     text = state.isfFrom,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = chipValueTextStyle,
                     color = textColor
                 )
                 Icon(
@@ -110,7 +110,7 @@ internal fun SensitivityChip(
                 )
                 Text(
                     text = state.isfTo,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = chipValueTextStyle,
                     color = textColor
                 )
             }
