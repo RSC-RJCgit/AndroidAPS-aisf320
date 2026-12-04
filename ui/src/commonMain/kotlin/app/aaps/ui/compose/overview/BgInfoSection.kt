@@ -2,6 +2,7 @@ package app.aaps.ui.compose.overview
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
@@ -60,6 +61,8 @@ import kotlin.math.sqrt
  * @param showTimeAgo Whether to render the small "time ago" line below the BG value.
  * @param onClick Tap on the circle (2026-11-12, per explicit request: opens the navigation buttons that the
  *   bottom bar holds, so that bar can be hidden). Null keeps the circle display only.
+ * @param onDoubleClick Double tap on the circle (2026-12-04, per explicit request: switches large and normal mode).
+ *   While it is set, a single tap waits a moment to see whether a second tap follows.
  * @param updateProgress How far the calculation after this reading has got, 0 to 1, or 0 when nothing
  *   is being calculated. While it runs, a thin neutral ring inside the BG ring grows clockwise from the
  *   top: it tells when IOB, COB and the predictions catch up with this reading. Inside, not outside,
@@ -78,12 +81,16 @@ fun BgInfoSection(
     size: Dp = AapsSpacing.bgCircleSize * LocalAapsScale.current,
     showTimeAgo: Boolean = true,
     onClick: (() -> Unit)? = null,
+    onDoubleClick: (() -> Unit)? = null,
     updateProgress: Float = 0f
 ) {
     val onClickLabel = stringResource(UiStrings.a11y_bg_open_navigation)
-    val tapModifier = if (onClick != null)
-        Modifier.clip(CircleShape).clickable(onClickLabel = onClickLabel, role = Role.Button, onClick = onClick)
-    else Modifier
+    val tapModifier = when {
+        onDoubleClick != null ->
+            Modifier.clip(CircleShape).combinedClickable(onClickLabel = onClickLabel, role = Role.Button, onDoubleClick = onDoubleClick, onClick = onClick ?: {})
+        onClick != null -> Modifier.clip(CircleShape).clickable(onClickLabel = onClickLabel, role = Role.Button, onClick = onClick)
+        else            -> Modifier
+    }
     if (bgInfo == null) {
         // Show placeholder when no data
         Box(

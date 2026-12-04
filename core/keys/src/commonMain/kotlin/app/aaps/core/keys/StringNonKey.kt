@@ -116,6 +116,9 @@ enum class StringNonKey(
     ComposeGraphConfig("compose_graphconfig", ""),
     // The Simple graph heights the pencil set (2026-12-03, per explicit request), JSON {"bg":200,"iob":150,...}. This device only.
     ComposeSimpleGraphHeights("compose_simple_graph_heights", "", exportable = false),
+    // The graph heights the pencil set per screen mode (2026-12-04, per explicit request): portrait, wide and split landscape,
+    // each normal and large. JSON, see GraphHeightsByMode. This device only.
+    ComposeGraphHeightsByMode("compose_graph_heights_by_mode", "", exportable = false),
     // The tab the Statistics screen opens on: the last one used (per-device UI state, not a user-facing preference)
     StatsTab(key = "stats_tab", defaultValue = "", exportable = false),
     // Version and commit objectives were last checked at, so an install or update can say what they limit. Local only.
@@ -214,6 +217,9 @@ enum class StringNonKey(
     // Role names saved before a stuck-high tier C escalation. Local only.
     ApsAutoIsfStuckHighPrevLow(key = "autoisf_stuck_high_prev_low", defaultValue = "", exportable = false),
     ApsAutoIsfStuckHighPrevStandard(key = "autoisf_stuck_high_prev_standard", defaultValue = "", exportable = false),
+    // The Standard tier A profile from before MJ active / MJ2 set it to the Low tier C profile (2026-12-04, per explicit request).
+    // Empty while MJ does not hold it. The loop phone only.
+    ApsAutoIsfStandardTierAOwnName(key = "autoisf_standard_tier_a_own_name", defaultValue = "", exportable = false),
 
     // Profile used when the phone battery is at 1% or below. Local only.
     ApsAutoIsfSafetyProfileName(key = "autoisf_safety_profile_name", defaultValue = "Current Profile50", exportable = false),

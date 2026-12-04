@@ -81,6 +81,8 @@ internal class GraphViewModelTest {
         whenever(preferences.observe(BooleanKey.ApsAutoIsfShowGraph5)).thenReturn(MutableStateFlow(true))
         whenever(preferences.observe(BooleanNonKey.ApsAutoIsfSimpleGraphs)).thenReturn(MutableStateFlow(true))
         whenever(preferences.get(StringNonKey.ComposeSimpleGraphHeights)).thenReturn("")
+        whenever(preferences.get(StringNonKey.ComposeGraphHeightsByMode)).thenReturn("")
+        whenever(preferences.observe(StringNonKey.ComposeGraphHeightsByMode)).thenReturn(MutableStateFlow(""))
         whenever(preferences.observe(StringNonKey.ComposeSimpleGraphHeights)).thenReturn(MutableStateFlow(""))
         whenever(preferences.observe(BooleanKey.ApsAutoIsfShowGraphText)).thenReturn(MutableStateFlow(true))
         whenever(preferences.observe(BooleanKey.OverviewBasalOnBgGraph)).thenReturn(MutableStateFlow(false))

@@ -7565,6 +7565,32 @@ open class OpenAPSAutoISFPlugin(
         return UkfRaw(glucose, delta1, delta5, delta15)
     }
 
+    /**
+     * 2026-12-04, per explicit request: while MJ is "MJ active" or "MJ2", Standard tier A uses the Low tier C profile. When MJ
+     * leaves those states (or the automation states are switched off), Standard tier A goes back to the profile it had before.
+     * Only the role changes: the tier B and C copies made from Standard tier A are not remade. Runs once a loop.
+     */
+    private fun applyMjStandardTierA() {
+        val store = states()
+        val mjOn = preferences.get(BooleanKey.AutomationStatesEnabled) && (store.inState("MJ", "MJ active") || store.inState("MJ", "MJ2"))
+        val tierA = preferences.get(StringKey.ApsAutoIsfStandard100ProfileName).trim()
+        val lowC = preferences.get(StringKey.ApsAutoIsfLow90ProfileName).trim()
+        val own = preferences.get(StringNonKey.ApsAutoIsfStandardTierAOwnName)
+        if (mjOn) {
+            if (tierA.isEmpty() || lowC.isEmpty() || tierA == lowC) return
+            preferences.put(StringNonKey.ApsAutoIsfStandardTierAOwnName, tierA)
+            preferences.put(StringKey.ApsAutoIsfStandard100ProfileName, lowC)
+            aapsLogger.info(LTag.APS, "MJ ${store.getState("MJ")}: Standard tier A set to the Low tier C profile '$lowC' (was '$tierA')")
+        } else if (own.isNotEmpty()) {
+            // Only if MJ's choice is still there: a profile the user picked meanwhile stays
+            if (tierA == lowC) {
+                preferences.put(StringKey.ApsAutoIsfStandard100ProfileName, own)
+                aapsLogger.info(LTag.APS, "MJ ended: Standard tier A back to '$own'")
+            }
+            preferences.put(StringNonKey.ApsAutoIsfStandardTierAOwnName, "")
+        }
+    }
+
     // mg/dL over about five minutes, from the Libre raw value stored in GV.noise.
     // FastRise sizing and the night FastRise skip use the smoothed UKF change instead.
     // This unsmoothed value is the early-morning reversal check. Null when the raw value is missing.
@@ -7573,6 +7599,7 @@ open class OpenAPSAutoISFPlugin(
      * Moved out of invoke() on 2026-11-26: invoke() had reached the JVM 64 KB method limit ("Method too large" on Android).
      */
     private suspend fun updateHp1AndStepBrakes(now: Long, glucoseStatus: GlucoseStatus, iob: Double, cob: Double): Double? {
+        applyMjStandardTierA()   // before the steroid check, which reads Standard tier A
         steroidTierProfileRunning()   // 2026-11-27: refreshes steroidProfileRunningNow once a loop, outside invoke() (JVM method size)
         val hp1Now = rawDelta5MinMgdl(now)?.let {
             hypoPrediction2Mmol(glucoseStatus.glucose, glucoseStatus.shortAvgDelta, it, iob, cob)

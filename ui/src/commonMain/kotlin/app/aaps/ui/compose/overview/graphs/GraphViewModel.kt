@@ -325,6 +325,14 @@ class GraphViewModel(
         .map { SimpleGraphHeights.fromJson(it) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, SimpleGraphHeights.fromJson(preferences.get(StringNonKey.ComposeSimpleGraphHeights)))
 
+    /** The heights per screen mode, see [GraphHeightsByMode] (2026-12-04, per explicit request). */
+    internal val heightsByMode: StateFlow<GraphHeightsByMode> = preferences.observe(StringNonKey.ComposeGraphHeightsByMode)
+        .map { GraphHeightsByMode.fromJson(it) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, GraphHeightsByMode.fromJson(preferences.get(StringNonKey.ComposeGraphHeightsByMode)))
+
+    /** The screen mode the graphs are drawn in now, see [graphHeightMode]. GraphsSection sets it. */
+    internal var heightMode: String = DEFAULT_GRAPH_HEIGHT_MODE
+
     /**
      * True while [target] is drawn at its Simple height: in Simple graphs, and for the main graph and G1 also in U mode,
      * which draws those two at their Simple height.
@@ -338,7 +346,10 @@ class GraphViewModel(
     /** The height the pencil shows for [target]: the Simple one or the Detailed one, whichever is drawn now. */
     internal fun editorHeight(target: GraphHeightTarget, iosOrDesktop: Boolean): Int {
         val config = graphConfigFlow.value
-        if (usesSimpleHeight(target)) return simpleHeights.value.height(target, iosOrDesktop, config)
+        if (usesSimpleHeight(target)) {
+            return heightsByMode.value.simple(heightMode, target) ?: simpleHeights.value.height(target, iosOrDesktop, config)
+        }
+        heightsByMode.value.detailed(heightMode, target)?.let { return it }
         return when (target) {
             GraphHeightTarget.Main         -> config.bgHeight
             GraphHeightTarget.Iob          -> config.iobHeight
@@ -347,21 +358,13 @@ class GraphViewModel(
         }
     }
 
-    /** A height set with the pencil: saved as the Simple height or the Detailed height, whichever is drawn now. */
+    /**
+     * A height set with the pencil: saved as the Simple height or the Detailed height, whichever is drawn now, for the screen
+     * mode the graphs are in now only (2026-12-04, per explicit request; before, one height served every mode).
+     */
     internal fun editHeight(target: GraphHeightTarget, height: Int) {
-        if (usesSimpleHeight(target)) {
-            preferences.put(StringNonKey.ComposeSimpleGraphHeights, simpleHeights.value.with(target, height).toJson())
-            return
-        }
-        // The current config, not a captured one: after "Remove graph" a captured config still holds the removed graph
-        val config = graphConfigFlow.value
-        when (target) {
-            GraphHeightTarget.Main         -> updateGraphConfig(config.copy(bgHeight = height))
-            GraphHeightTarget.Iob          -> updateGraphConfig(config.copy(iobHeight = height))
-            GraphHeightTarget.Graph5       -> updateGraphConfig(config.copy(graph5Height = height))
-            is GraphHeightTarget.Secondary ->
-                withSecondaryGraphHeight(config, target.index, target.expectedSeries, height)?.let { updateGraphConfig(it) }
-        }
+        val updated = heightsByMode.value.with(heightMode, usesSimpleHeight(target), target, height)
+        preferences.put(StringNonKey.ComposeGraphHeightsByMode, updated.toJson())
     }
 
     // Individual series flows - each can trigger independent recomposition

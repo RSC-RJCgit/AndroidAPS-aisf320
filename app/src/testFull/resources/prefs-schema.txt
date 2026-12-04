@@ -206,6 +206,7 @@ autoisf_standard100_profile_name|StringKey|true
 autoisf_standard105_profile_name|StringKey|true
 autoisf_standard110_profile_name|StringKey|true
 autoisf_standard_profile_name|StringKey|true
+autoisf_standard_tier_a_own_name|StringNonKey|false
 autoisf_step_cut_old_reasons|BooleanKey|true
 autoisf_steps_from_phone|BooleanKey|true
 autoisf_steroid_100_profile_name|StringKey|true
@@ -326,6 +327,7 @@ combov2_bt_discovery_duration|ComboIntKey|true
 combov2_verbose_logging|ComboBooleanKey|true
 communication_http_port|GarminIntKey|true
 communication_http|GarminBooleanKey|true
+compose_graph_heights_by_mode|StringNonKey|false
 compose_graphconfig|StringNonKey|true
 compose_simple_graph_heights|StringNonKey|false
 current_sequence_number|MedtrumIntNonKey|true

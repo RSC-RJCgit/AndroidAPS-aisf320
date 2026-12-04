@@ -155,8 +155,16 @@ internal fun OverviewGlucoseCircle(
     val basalText = basalRate?.let { LocalDecimalFormatter.current.to2Decimal(it) }
     val longDelta = autoIsf.statusLongDelta ?: info.bgInfo?.longAvgDeltaText
 
+    val preferences = LocalPreferences.current
     Box {
-        BgInfoSection(bgInfo = info.bgInfo, timeAgoText = info.timeAgoText, showTimeAgo = showTimeAgo, onClick = onClick)
+        // 2026-12-04, per explicit request: a double tap switches large and normal mode, like a long press on the launch bar grip
+        BgInfoSection(
+            bgInfo = info.bgInfo, timeAgoText = info.timeAgoText, showTimeAgo = showTimeAgo, onClick = onClick,
+            onDoubleClick = {
+                val key = BooleanNonKey.QuickLaunchLargeButtons
+                preferences.put(key, !preferences.get(key))
+            }
+        )
         GlucoseMetricChip(basalText, "glucose_chip_basal", Modifier.align(Alignment.TopStart))
         GlucoseMetricChip(longDelta, "glucose_chip_long_delta", Modifier.align(Alignment.TopEnd))
         GlucoseMetricChip(autoIsf.statusAcceleration, "glucose_chip_acceleration", Modifier.align(Alignment.BottomStart))

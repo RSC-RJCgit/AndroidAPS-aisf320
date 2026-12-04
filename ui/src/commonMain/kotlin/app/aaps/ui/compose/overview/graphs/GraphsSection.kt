@@ -85,6 +85,7 @@ import app.aaps.core.ui.compose.LocalConfig
 import app.aaps.core.keys.interfaces.AppPlatform
 import app.aaps.core.ui.CoreUiStrings
 import app.aaps.ui.compose.boundedHeight
+import app.aaps.ui.compose.overview.chips.largeModeOn
 import app.aaps.ui.compose.overview.graphs.upstream.BgGraphCompose as UpstreamBgGraphCompose
 import app.aaps.ui.compose.overview.graphs.upstream.SecondaryGraphCompose as UpstreamSecondaryGraphCompose
 import app.aaps.core.ui.compose.LocalDateUtil
@@ -254,6 +255,10 @@ fun GraphsSection(
     // Memoize these once so all zoom states below stay stable across recompositions.
     // 2026-11-28, per explicit request: the overview opens on 2 hours, ending at the current time (was the 3 hour default)
     val defaultZoom = remember { Zoom.x(OVERVIEW_START_ZOOM_MINUTES) }
+    // 2026-12-04, per explicit request: the wide landscape layout opens on 30 minutes, ending at the current time. Portrait and
+    // split landscape keep the 2 hours.
+    val wideLandscapeZoom = remember { Zoom.x(WIDE_LANDSCAPE_START_ZOOM_MINUTES) }
+    val wideLandscape = isLandscape() && !splitLayout
     // 2026-11-28, per explicit request: a new key each time the graphs open, so every visit starts on those 2 hours at now
     // instead of the zoom and place saved from the last visit. A plain remember: it lives as long as this screen does.
     val graphOpenKey = remember { Any() }
@@ -267,7 +272,11 @@ fun GraphsSection(
     // starts fully zoomed out, which is exactly the day, because the view model spans the axis over
     // the whole window in that mode. Both pick one of the zoom objects above rather than allocating
     // a new one - see the note above on why a fresh Zoom instance tears the state down.
-    val startZoom = if (fitWholeWindow) bgMinZoom else defaultZoom
+    val startZoom = when {
+        fitWholeWindow -> bgMinZoom
+        wideLandscape  -> wideLandscapeZoom
+        else           -> defaultZoom
+    }
 
     // BG graph - primary interactive.
     // Wrapped in key(bgViewportResetTrigger) so bumping the trigger tears down and recreates both
@@ -379,6 +388,13 @@ fun GraphsSection(
         (upstreamMode && hideG2ThroughG4InUpstream)
     // iOS and Windows have their own Simple heights (2026-11-21, per explicit request), see simpleSecondaryHeightDp
     val simpleIosOrDesktop = LocalConfig.current.platform != AppPlatform.Android
+    // 2026-12-04, per explicit request: each screen mode keeps its own heights, see GraphHeightsByMode
+    val heightsByMode by graphViewModel.heightsByMode.collectAsStateWithLifecycle()
+    val heightMode = graphHeightMode(landscape = windowSize.width > windowSize.height, split = splitLayout, large = largeModeOn())
+    SideEffect { graphViewModel.heightMode = heightMode }
+    fun simpleHeight(target: GraphHeightTarget): Int =
+        heightsByMode.simple(heightMode, target) ?: simpleHeights.height(target, simpleIosOrDesktop, graphConfig)
+    fun detailedHeight(target: GraphHeightTarget, saved: Int): Int = heightsByMode.detailed(heightMode, target) ?: saved
 
     // Settle further before feeding into BG specifically: unlike the secondary graphs (which are
     // non-interactive and unaffected by frequent updates), BG has live pinch-zoom. Updating its
@@ -1398,7 +1414,7 @@ fun GraphsSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     // 2026-11-27, per explicit request: the Simple height in U mode too
-                    .height(simpleHeights.height(GraphHeightTarget.Main, simpleIosOrDesktop, graphConfig).dp * graphHeightScale * desktopGraphScale)
+                    .height(simpleHeight(GraphHeightTarget.Main).dp * graphHeightScale * desktopGraphScale)
                     .onScrollOrZoomGesture {
                         graphViewModel.onGraphInteraction()
                         followNow = false
@@ -1423,7 +1439,7 @@ fun GraphsSection(
                 inspect = inspect,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height((if (simpleGraphs) simpleHeights.height(GraphHeightTarget.Main, simpleIosOrDesktop, graphConfig) else graphConfig.bgHeight).dp * graphHeightScale * desktopGraphScale * iosDetailedMainScale)
+                    .height((if (simpleGraphs) simpleHeight(GraphHeightTarget.Main) else detailedHeight(GraphHeightTarget.Main, graphConfig.bgHeight)).dp * graphHeightScale * desktopGraphScale * iosDetailedMainScale)
                     .onScrollOrZoomGesture {
                         graphViewModel.onGraphInteraction()
                         followNow = false
@@ -1557,7 +1573,7 @@ fun GraphsSection(
         // Fixed IOB graph (Graph 1) with optional Activity overlay
         var editingIobOverlays by remember { mutableStateOf(false) }
         val iobDisplay by graphViewModel.graphDisplay.collectAsStateWithLifecycle()
-        val iobHeight = if (simpleGraphs) simpleHeights.height(GraphHeightTarget.Iob, simpleIosOrDesktop, graphConfig) else graphConfig.iobHeight
+        val iobHeight = if (simpleGraphs) simpleHeight(GraphHeightTarget.Iob) else detailedHeight(GraphHeightTarget.Iob, graphConfig.iobHeight)
         val hideG1Basal = graphViewModel.hideG1Basal(iobDisplay, simpleGraphs)
         val iobPanelHeight = iobHeight.dp * graphHeightScale * desktopGraphScale * iosDetailedMainScale * (if (hideG1Basal) 0.67f else 1f)
         // Fork (restored after the 2026-10-16 merge): the graphs below BG keep their time labels and full height,
@@ -1577,7 +1593,7 @@ fun GraphsSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     // 2026-11-27, per explicit request: the Simple G1 height in U mode too
-                    .height(simpleHeights.height(GraphHeightTarget.Iob, simpleIosOrDesktop, graphConfig).dp * graphHeightScale * desktopGraphScale)
+                    .height(simpleHeight(GraphHeightTarget.Iob).dp * graphHeightScale * desktopGraphScale)
             ) else SecondaryGraphCompose(
                 viewModel = graphViewModel,
                 masterZone = masterZone,
@@ -1680,7 +1696,7 @@ fun GraphsSection(
                     scaleTimeRange = if (i == 0) bgVisibleTimeRange else null,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height((if (simpleGraphs) simpleHeights.height(GraphHeightTarget.Secondary(i, secondary.series), simpleIosOrDesktop, graphConfig) else secondary.height).dp * graphHeightScale * desktopGraphScale)
+                        .height((if (simpleGraphs) simpleHeight(GraphHeightTarget.Secondary(i, secondary.series)) else detailedHeight(GraphHeightTarget.Secondary(i, secondary.series), secondary.height)).dp * graphHeightScale * desktopGraphScale)
                 )
                 // Name at the top left and the pencil at the top right, as before the merge: the bottom is the time labels.
                 // 2026-10-24, per explicit request: numbered (G2 is the first of these), full strength instead of 60%, and
@@ -1758,7 +1774,7 @@ fun GraphsSection(
                     onRenderReady = { renderedGraphs = renderedGraphs + (-3 to it) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height((if (simpleGraphs) simpleHeights.height(GraphHeightTarget.Graph5, simpleIosOrDesktop, graphConfig) else graphConfig.graph5Height).dp * graphHeightScale)
+                        .height((if (simpleGraphs) simpleHeight(GraphHeightTarget.Graph5) else detailedHeight(GraphHeightTarget.Graph5, graphConfig.graph5Height)).dp * graphHeightScale)
                 )
                 if (showZoomButtons) GraphZoomButtons(zoomStep, Modifier.align(Alignment.TopEnd).padding(end = zoomEndPadding))
                 if (!isSimpleMode) {
@@ -1883,24 +1899,6 @@ fun GraphsSection(
  */
 internal fun newestReadings(readings: List<BgDataPoint>, count: Int): List<BgDataPoint> =
     readings.sortedByDescending { it.timestamp }.take(count)
-
-/**
- * [config] with the height of secondary graph [index] set to [height], or null when that graph no
- * longer shows [expectedSeries].
- *
- * The height field saves its text when the settings sheet closes, so this can run after the graph
- * was removed. Then [index] points to another graph, or to nothing, and nothing may be written.
- * Graphs have no id, so the graph is recognised by its series. The height is not compared: quick
- * taps on the +/- buttons can arrive before the screen has caught up with the previous one.
- * With two graphs showing the same series, the other one could get the height. That is harmless.
- */
-internal fun withSecondaryGraphHeight(config: GraphConfig, index: Int, expectedSeries: List<SeriesType>, height: Int): GraphConfig? {
-    val graph = config.secondaryGraphs.getOrNull(index) ?: return null
-    if (graph.series != expectedSeries) return null
-    val graphs = config.secondaryGraphs.toMutableList()
-    graphs[index] = graph.copy(height = height)
-    return config.copy(secondaryGraphs = graphs)
-}
 
 // =========================================================================
 // Graph label generation

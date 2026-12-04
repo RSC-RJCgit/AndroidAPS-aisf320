@@ -2,12 +2,17 @@ package app.aaps.ui.compose.overview.chips
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.aaps.core.keys.BooleanNonKey
+import app.aaps.core.ui.compose.LocalPreferences
 
 // How the overview chips show their state. A chip has no fill. Its state is in its icon and text: the
 // colour of the temp target icon, the profile star and its percentage, the TBR direction and percent.
@@ -52,9 +57,17 @@ internal fun Modifier.chipShade(progress: Float): Modifier {
 /** How strong the filled background of a chip that shows a problem is, see [chipShade]. */
 internal const val CHIP_PROBLEM_FILL_ALPHA = 0.2f
 
+/** True in large mode (the "large buttons" setting; a long press on the launch bar grip or a double tap on the BG circle). */
+@Composable
+internal fun largeModeOn(): Boolean {
+    if (LocalInspectionMode.current) return false
+    val large by LocalPreferences.current.observe(BooleanNonKey.QuickLaunchLargeButtons).collectAsStateWithLifecycle()
+    return large
+}
+
 /**
  * The text of the values in the chips beside the BG circle: temp target, TBR, IOB, COB and sensitivity
- * (2026-12-04, per explicit request: bigger than bodyMedium, with or without large buttons).
+ * (2026-12-04, per explicit request: titleMedium in normal mode, larger again, titleLarge, in large mode).
  */
 internal val chipValueTextStyle: TextStyle
-    @Composable get() = MaterialTheme.typography.titleMedium
+    @Composable get() = if (largeModeOn()) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium

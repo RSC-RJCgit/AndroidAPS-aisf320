@@ -5,9 +5,7 @@ import app.aaps.core.interfaces.overview.graph.SeriesType
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.put
 
 /** A graph whose height the pencil changes. */
 internal sealed class GraphHeightTarget(val storeKey: String) {
@@ -24,8 +22,8 @@ internal sealed class GraphHeightTarget(val storeKey: String) {
 }
 
 /**
- * The heights of the Simple graphs (2026-12-03, per explicit request). The pencil on each graph changes them in Simple, and
- * they are saved, so they stay after a restart. A graph the pencil never changed keeps its built-in Simple height. The
+ * The heights of the Simple graphs (2026-12-03, per explicit request). Read only since 2026-12-04: the pencil now saves per
+ * screen mode in [GraphHeightsByMode], and these are what a mode with no height of its own uses. A graph the pencil never changed keeps its built-in Simple height. The
  * Detailed heights are kept apart, in the graph layout setting.
  */
 internal data class SimpleGraphHeights(val heights: Map<String, Int> = emptyMap()) {
@@ -33,11 +31,6 @@ internal data class SimpleGraphHeights(val heights: Map<String, Int> = emptyMap(
     /** The Simple height of [target]: the saved one, else the built-in one. */
     fun height(target: GraphHeightTarget, iosOrDesktop: Boolean, config: GraphConfig): Int =
         heights[target.storeKey] ?: builtInHeight(target, iosOrDesktop, config)
-
-    fun with(target: GraphHeightTarget, height: Int): SimpleGraphHeights =
-        copy(heights = heights + (target.storeKey to height.coerceIn(GraphConfig.DEFAULT_GRAPH_HEIGHT_DP, maxHeight(target))))
-
-    fun toJson(): String = buildJsonObject { heights.forEach { (key, value) -> put(key, value) } }.toString()
 
     companion object {
 

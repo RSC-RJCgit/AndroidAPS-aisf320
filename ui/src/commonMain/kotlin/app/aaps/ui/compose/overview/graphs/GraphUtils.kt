@@ -34,6 +34,7 @@ import app.aaps.core.interfaces.overview.graph.ExtendedBolusGraphPoint
 import app.aaps.core.interfaces.overview.graph.GraphDataPoint
 import app.aaps.core.interfaces.overview.graph.BasalGraphData
 import app.aaps.core.interfaces.overview.graph.SeriesType
+import app.aaps.ui.compose.overview.chips.largeModeOn
 import com.patrykandpatrick.vico.compose.cartesian.CartesianDrawingContext
 import com.patrykandpatrick.vico.compose.cartesian.axis.Axis
 import com.patrykandpatrick.vico.compose.cartesian.axis.HorizontalAxis
@@ -223,6 +224,9 @@ const val DEFAULT_GRAPH_ZOOM_MINUTES = 180.0
  * 3 hour default above stays the measure for the clean-graph and label rules.
  */
 const val OVERVIEW_START_ZOOM_MINUTES = 120.0
+
+/** What the wide landscape layout opens on (2026-12-04, per explicit request): 30 minutes, the same as MIN_GRAPH_ZOOM_MINUTES. */
+const val WIDE_LANDSCAPE_START_ZOOM_MINUTES = 30.0
 
 /**
  * Maximum zoom-in level — never show fewer than this many minutes.
@@ -1194,11 +1198,15 @@ internal fun smbLabelSize(screenHeightDp: Float): TextUnit {
     return (SMB_LABEL_FULL_SP * scale).sp
 }
 
+/** How much larger the SMB labels are in large mode (2026-12-04, per explicit request). */
+internal const val SMB_LABEL_LARGE_MODE_FACTOR = 1.5f
+
 @Composable
 internal fun rememberSmbLabelSize(): TextUnit {
     val heightPx = LocalWindowInfo.current.containerSize.height
     val heightDp = with(LocalDensity.current) { heightPx.toDp().value }
-    return smbLabelSize(heightDp)
+    val size = smbLabelSize(heightDp)
+    return if (largeModeOn()) size * SMB_LABEL_LARGE_MODE_FACTOR else size
 }
 
 class SmbStackLabels(
