@@ -3867,7 +3867,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         // the insulin activity and carbs model curves. 2026-11-15, per explicit request: Raw and smoothed raw (UKF) BG are no
         // longer left out; they follow their own graph menu switches, as set (as in v4).
         val cleanGraph = PointsWithLabelGraphSeries.automaticCleanGraph || simpleGraphs
-        if (menuChartSettings[0][OverviewMenus.CharType.ACT.ordinal] && !cleanGraph)
+        // 2026-12-04, per explicit request: the insulin activity line stays in the clean graph and in Simple graphs when ticked
+        if (menuChartSettings[0][OverviewMenus.CharType.ACT.ordinal])
             graphData.addActivity(0.8)
         // Line1 (empirical Carbs Absorption): checkbox is a master gate (off => always off, regardless
         // of push state). carbLine1QuickShow is set directly by the relevant long-press ACTIONS (basal
