@@ -36,6 +36,9 @@ enum class StringNonKey(
     /** HP1 override SMBs of the last 2 h, "time:units;..." (2026-11-15, see DetermineBasalAutoISF.hp1Override). */
     ApsAutoIsfHp1OverrideLog("autoisf_hp1_override_log", "", exportable = false),
     LiveStepsHistory("live_steps_history", defaultValue = "[]", exportable = false),
+    // The Standard tier A role from before MJ active / MJ2 set it to the Low tier C profile (2026-12-04, per explicit request),
+    // as "=" + the old value, so an empty role can be put back too. Empty while MJ does not hold it. The loop phone only.
+    ApsAutoIsfStandardTierAOwnName("autoisf_standard_tier_a_own_name", "", exportable = false),
     // Full SMS text of AutoISF CarePortal notes, by note time, kept on this phone only (2026-11-09, see NoteSmsTexts)
     CarePortalNoteSmsTexts("careportal_note_sms_texts", defaultValue = "{}", exportable = false),
     // The bolus calculator's meal type (a CarbsType name) from the last confirmed meal calculation, so the next run

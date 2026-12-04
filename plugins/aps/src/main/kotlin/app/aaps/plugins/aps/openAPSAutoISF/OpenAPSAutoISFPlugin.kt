@@ -97,6 +97,7 @@ import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.DoubleKey
 import app.aaps.core.keys.IntKey
 import app.aaps.core.keys.StringKey
+import app.aaps.core.keys.StringNonKey
 import app.aaps.core.keys.IntentKey
 import app.aaps.core.keys.LongKey
 import app.aaps.core.keys.IntNonKey
@@ -4039,6 +4040,33 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     private fun useLiveSteroidEventsOnVirtual() =
         preferences.get(BooleanKey.ApsAutoIsfUseLiveSteroidEventsOnVirtual) && activePlugin.activePump is VirtualPump
 
+    /**
+     * 2026-12-04, per explicit request: while MJ is "MJ active" or "MJ2", Standard tier A uses the Low tier C profile. When MJ
+     * leaves those states (or the automation states are switched off), Standard tier A goes back to what it was before, also
+     * when it was empty (then it falls back to the Standard role again). Only the role changes: the tier B and C profiles are
+     * not remade. Runs at the start of each loop run, before anything reads Standard tier A.
+     */
+    private fun applyMjStandardTierA() {
+        val mjOn = checkAutomationState("MJ", "MJ active") || checkAutomationState("MJ", "MJ2")
+        val tierA = preferences.get(StringKey.ApsAutoIsfStandard100ProfileName).trim()
+        val lowC = resolveTieredProfileName(StringKey.ApsAutoIsfLow90ProfileName, StringKey.ApsAutoIsfLowProfileName).trim()
+        val saved = preferences.get(StringNonKey.ApsAutoIsfStandardTierAOwnName)
+        if (mjOn) {
+            if (lowC.isEmpty() || tierA == lowC) return
+            preferences.put(StringNonKey.ApsAutoIsfStandardTierAOwnName, "=$tierA")
+            preferences.put(StringKey.ApsAutoIsfStandard100ProfileName, lowC)
+            aapsLogger.info(LTag.APS, "MJ: Standard tier A set to the Low tier C profile '$lowC' (was '$tierA')")
+        } else if (saved.startsWith("=")) {
+            // Only if MJ's choice is still there: a profile picked meanwhile stays
+            if (tierA == lowC) {
+                val own = saved.removePrefix("=")
+                preferences.put(StringKey.ApsAutoIsfStandard100ProfileName, own)
+                aapsLogger.info(LTag.APS, "MJ ended: Standard tier A back to '$own'")
+            }
+            preferences.put(StringNonKey.ApsAutoIsfStandardTierAOwnName, "")
+        }
+    }
+
     // True only when MJ is literally the "MJ active" state — the state right after the native button
     // press, before the timed native automations advance it to MJ2/MJ3. Deliberately narrower than
     // "any non-NOMJremains value": MJ2/MJ3 do NOT block here, only "MJ active" does.
@@ -5636,6 +5664,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
 
     override fun invoke(initiator: String, tempBasalFallback: Boolean) {
         checkLiveLowStorage()
+        applyMjStandardTierA()
         val stepsCapturedAt = dateUtil.now()
         liveStepsForCycle = if (useLiveStepsOnVirtual()) liveStepsMirror.at(stepsCapturedAt) else null
         val stepsSourceForDisplay = if (useLiveStepsOnVirtual())
