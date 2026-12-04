@@ -3184,6 +3184,11 @@ open class OpenAPSAutoISFPlugin(
     // Skipped while a hypo alarm is recent and an MJ cycle is still on. The ratio and temp target still happen.
     private suspend fun escalateToStuckHighTierC(now: Long) {
         if (preferences.get(BooleanNonKey.ApsAutoIsfStuckHighTierCActive)) return
+        // While MJ is on, no move up to tier C (2026-12-04, per explicit request)
+        if (mjTierLimitOn()) {
+            aapsLogger.debug(LTag.APS, "Stuck high tier C skipped: MJ ${states().getState("MJ")}")
+            return
+        }
         val store = states()
         val statesOn = preferences.get(BooleanKey.AutomationStatesEnabled)
         val hypoRevert = statesOn && store.inState("AlarmHypo", "AlarmRecent") &&
@@ -6012,6 +6017,11 @@ open class OpenAPSAutoISFPlugin(
         }
         // An explicit role-only action can still repick the roles while another profile is running.
         val before = sharedRoleLadderIndex(standardCurrent, lowCurrent, standardRungs, lowRungs)
+        // While MJ is on, the roles do not move up to tier B or C (2026-12-04, per explicit request)
+        if (index >= 1 && index > before && mjTierLimitOn()) {
+            aapsLogger.info(LTag.APS, "MJ ${states().getState("MJ")}: roles not moved up to tier ${'A' + index} ($reason)")
+            return false
+        }
         writeSharedRoleNames(index, newLow, newStandard)
         val after = sharedRoleLadderIndex(newStandard, newLow, standardRungs, lowRungs)
         if (before != after) {
@@ -7031,6 +7041,10 @@ open class OpenAPSAutoISFPlugin(
         profileName: String, minutes: Int, now: Long, note: String = "AutoISF: high night", reassertSame: Boolean = false
     ): Boolean {
         if (profileName.isBlank()) return false
+        if (mjBlocksTierUp(profileName)) {
+            aapsLogger.info(LTag.APS, "MJ ${states().getState("MJ")}: no switch up to tier B or C profile '$profileName' ($note)")
+            return false
+        }
         val iCfg = profileFunction.getRunningOrRequestedICfg() ?: return false
         val store = profileRepository.profile.value ?: return false
         if (store.getSpecificProfile(profileName) == null) return false
@@ -7566,13 +7580,13 @@ open class OpenAPSAutoISFPlugin(
     }
 
     /**
-     * 2026-12-04, per explicit request: while MJ is "MJ active" or "MJ2", Standard tier A uses the Low tier C profile. When MJ
+     * 2026-12-04, per explicit request: while MJ is "MJ active", "MJ2" or "MJ3", Standard tier A uses the Low tier C profile. When MJ
      * leaves those states (or the automation states are switched off), Standard tier A goes back to the profile it had before.
      * Only the role changes: the tier B and C copies made from Standard tier A are not remade. Runs once a loop.
      */
     private fun applyMjStandardTierA() {
         val store = states()
-        val mjOn = preferences.get(BooleanKey.AutomationStatesEnabled) && (store.inState("MJ", "MJ active") || store.inState("MJ", "MJ2"))
+        val mjOn = mjTierLimitOn()
         val tierA = preferences.get(StringKey.ApsAutoIsfStandard100ProfileName).trim()
         val lowC = preferences.get(StringKey.ApsAutoIsfLow90ProfileName).trim()
         val own = preferences.get(StringNonKey.ApsAutoIsfStandardTierAOwnName)
@@ -7589,6 +7603,30 @@ open class OpenAPSAutoISFPlugin(
             }
             preferences.put(StringNonKey.ApsAutoIsfStandardTierAOwnName, "")
         }
+    }
+
+    /** True while MJ is "MJ active", "MJ2" or "MJ3" (automation states on). */
+    private fun mjTierLimitOn(): Boolean {
+        if (!preferences.get(BooleanKey.AutomationStatesEnabled)) return false
+        val store = states()
+        return store.inState("MJ", "MJ active") || store.inState("MJ", "MJ2") || store.inState("MJ", "MJ3")
+    }
+
+    /** The letter of [name]: 0 = A, 1 = B, 2 = C, on the Standard ladder first, then the Low ladder. -1 when on neither. */
+    private fun tierIndexOf(name: String): Int {
+        val standard = ladderIndexOf(name.trim(), standardLadderNames())
+        return if (standard >= 0) standard else ladderIndexOf(name.trim(), lowLadderNames())
+    }
+
+    /**
+     * 2026-12-04, per explicit request: while MJ is on (see [mjTierLimitOn]) no switch goes up to a tier B or C profile, Standard or
+     * Low. A step down, or a switch at the same letter as the running profile, is still allowed.
+     */
+    private suspend fun mjBlocksTierUp(name: String): Boolean {
+        if (!mjTierLimitOn()) return false
+        val target = tierIndexOf(name)
+        if (target < 1) return false
+        return target > tierIndexOf(profileFunction.getOriginalProfileName())
     }
 
     // mg/dL over about five minutes, from the Libre raw value stored in GV.noise.

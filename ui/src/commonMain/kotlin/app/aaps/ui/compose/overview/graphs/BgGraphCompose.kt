@@ -420,8 +420,8 @@ fun BgGraphCompose(
     }
     val bucketedData by viewModel.bucketedDataFlow.collectAsStateWithLifecycle()
     val showPredictions = SeriesType.PREDICTIONS in bgOverlays
-    // 2026-10-23, per explicit request: the automatic clean graph (zoomed out past its width) hides the insulin activity and
-    // carbs model curves. Regular bolus labels stay visible. 2026-11-15, per explicit request: Raw and UKF raw BG are no
+    // 2026-10-23, per explicit request: the automatic clean graph (zoomed out past its width) hides the carbs model curve
+    // (the insulin activity line stays since 2026-12-04). Regular bolus labels stay visible. 2026-11-15, per explicit request: Raw and UKF raw BG are no
     // longer hidden by it; they follow their own overlay switches, as set.
     val showRaw = SeriesType.RAW_BG in bgOverlays
     val showUkf = SeriesType.UKF_BG in bgOverlays
@@ -450,8 +450,8 @@ fun BgGraphCompose(
     val savedEpsPoints by viewModel.epsGraphFlow.collectAsStateWithLifecycle()
     // Simple graphs: no profile % numbers or stars
     val epsPoints = if (superClean) emptyList() else savedEpsPoints
-    // Simple graphs (superClean) keep the activity line when it is ticked (2026-12-03, per explicit request)
-    val showActivity = SeriesType.ACTIVITY in bgOverlays && (!automaticCleanGraph || superClean) && !bglOnly
+    // The activity line stays in the clean graph and in Simple graphs when it is ticked (2026-12-04, per explicit request)
+    val showActivity = SeriesType.ACTIVITY in bgOverlays && !bglOnly
     val showCarbModel = !automaticCleanGraph && !bglOnly
     val activityData by viewModel.activityGraphFlow.collectAsStateWithLifecycle()
     val chartConfig by viewModel.chartConfigFlow.collectAsStateWithLifecycle()
