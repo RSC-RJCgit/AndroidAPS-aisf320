@@ -255,10 +255,20 @@ fun GraphsSection(
     // Memoize these once so all zoom states below stay stable across recompositions.
     // 2026-11-28, per explicit request: the overview opens on 2 hours, ending at the current time (was the 3 hour default)
     val defaultZoom = remember { Zoom.x(OVERVIEW_START_ZOOM_MINUTES) }
-    // 2026-12-04, per explicit request: the wide landscape layout opens on 30 minutes, ending at the current time. Portrait and
-    // split landscape keep the 2 hours.
+    // 2026-12-04, per explicit request: the wide landscape layout opens in Detailed graphs, on 30 minutes ending at the current
+    // time. Once each time it opens (a rotation, the toggle to wide, the start of the app); S and U still switch after that, and
+    // they open on the 2 hours. Portrait and split landscape keep the 2 hours. Not in the history browser.
     val wideLandscapeZoom = remember { Zoom.x(WIDE_LANDSCAPE_START_ZOOM_MINUTES) }
-    val wideLandscape = isLandscape() && !splitLayout
+    val wideLandscape = isLandscape() && !splitLayout && !fitWholeWindow
+    val startPreferences = LocalPreferences.current
+    LaunchedEffect(wideLandscape) {
+        if (!wideLandscape) return@LaunchedEffect
+        startPreferences.put(BooleanNonKey.ApsAutoIsfSimpleGraphs, false)
+        startPreferences.put(BooleanNonKey.ApsAutoIsfUpstreamGraphs, false)
+    }
+    val simpleGraphsNow by startPreferences.observe(BooleanNonKey.ApsAutoIsfSimpleGraphs).collectAsStateWithLifecycle()
+    val upstreamGraphsNow by startPreferences.observe(BooleanNonKey.ApsAutoIsfUpstreamGraphs).collectAsStateWithLifecycle()
+    val detailedNow = !simpleGraphsNow && !upstreamGraphsNow
     // 2026-11-28, per explicit request: a new key each time the graphs open, so every visit starts on those 2 hours at now
     // instead of the zoom and place saved from the last visit. A plain remember: it lives as long as this screen does.
     val graphOpenKey = remember { Any() }
@@ -273,9 +283,9 @@ fun GraphsSection(
     // the whole window in that mode. Both pick one of the zoom objects above rather than allocating
     // a new one - see the note above on why a fresh Zoom instance tears the state down.
     val startZoom = when {
-        fitWholeWindow -> bgMinZoom
-        wideLandscape  -> wideLandscapeZoom
-        else           -> defaultZoom
+        fitWholeWindow               -> bgMinZoom
+        wideLandscape && detailedNow -> wideLandscapeZoom
+        else                         -> defaultZoom
     }
 
     // BG graph - primary interactive.
