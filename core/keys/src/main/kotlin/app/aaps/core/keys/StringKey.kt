@@ -160,6 +160,8 @@ enum class StringKey(
     // no drop is pending. Internal bookkeeping.
     ApsAutoIsfSteroidDropResumeProfile("autoisf_steroid_drop_resume_profile", ""),
     ApsAutoIsfSteroidDropProfile("autoisf_steroid_drop_profile", ""),
+    // 2026-12-05: the Standard tier C name from before Steroids ON, put back at Steroids Off (see ApsAutoIsfSteroidsUseTierC).
+    ApsAutoIsfSteroidTierCSaved("autoisf_steroid_tier_c_saved", ""),
     // Added 2026-08-27: Battery1pc/BatteryOver1pc (OpenAPSAutoISFPlugin.kt) previously hardcoded the
     // literal string "Current Profile50" for the low-battery safety-profile switch -- the one coded
     // profile role with no configurability or setup validation at all, unlike Standard/Low above.

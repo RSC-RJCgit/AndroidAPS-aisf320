@@ -69,6 +69,9 @@ enum class BooleanKey(
     ApsAutoIsfMjKotlinButtonsEnabled("autoisf_mj_kotlin_buttons_enabled", true),
     // Shows the direct Kotlin Steroids-ON button on Overview. Independent of native Automation events.
     ApsAutoIsfSteroidKotlinButtonEnabled("autoisf_steroid_kotlin_button_enabled", true),
+    // 2026-12-05, per explicit request: while Steroids are ON the steroid profile is Standard tier C, and the usual tier rules
+    // run instead of the steroid automations.
+    ApsAutoIsfSteroidsUseTierC("autoisf_steroids_use_tier_c", true),
     // VirtualPump only: use the loop phone's own step counts (parsed from its synced APSResult reason
     // text, the same fallback AAPSCLIENT already relies on) instead of this device's local StepService
     // sensor for every recentStepsXMinutes gate. Off by default -- Virtual keeps its own local sensor

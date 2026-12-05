@@ -802,42 +802,42 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 EventSteroidUserAction.Action.INCREASE_130 ->
                     directMenu ||
                         (automationStateService.inState("Steroids", "SteroidsON") &&
-                            (profileFunction.getProfile() as? ProfileSealed.EPS)?.value?.originalPercentage == 100 &&
-                            (!steroidKotlinButtonsEnabled || profileFunction.getProfileName() == preferences.get(StringKey.ApsAutoIsfSteroid110ProfileName)))
+                            (steroidsUseTierC() || (profileFunction.getProfile() as? ProfileSealed.EPS)?.value?.originalPercentage == 100) &&
+                            (!steroidKotlinButtonsEnabled || steroidNow() == preferences.get(StringKey.ApsAutoIsfSteroid110ProfileName)))
 
                 EventSteroidUserAction.Action.INCREASE_150 ->
                     directMenu ||
                         (automationStateService.inState("Steroids", "SteroidsON") &&
                             automationStateService.inState("MJ", "NOMJremains") &&
-                            (profileFunction.getProfile() as? ProfileSealed.EPS)?.value?.originalPercentage == 100 &&
-                            (!steroidKotlinButtonsEnabled || profileFunction.getProfileName() == preferences.get(StringKey.ApsAutoIsfSteroid130ProfileName)))
+                            (steroidsUseTierC() || (profileFunction.getProfile() as? ProfileSealed.EPS)?.value?.originalPercentage == 100) &&
+                            (!steroidKotlinButtonsEnabled || steroidNow() == preferences.get(StringKey.ApsAutoIsfSteroid130ProfileName)))
 
                 EventSteroidUserAction.Action.INCREASE_190 ->
                     directMenu ||
                         (automationStateService.inState("Steroids", "SteroidsON") &&
                             automationStateService.inState("MJ", "NOMJremains") &&
-                            (profileFunction.getProfile() as? ProfileSealed.EPS)?.value?.originalPercentage == 100 &&
-                            (!steroidKotlinButtonsEnabled || profileFunction.getProfileName() == preferences.get(StringKey.ApsAutoIsfSteroid150ProfileName)))
+                            (steroidsUseTierC() || (profileFunction.getProfile() as? ProfileSealed.EPS)?.value?.originalPercentage == 100) &&
+                            (!steroidKotlinButtonsEnabled || steroidNow() == preferences.get(StringKey.ApsAutoIsfSteroid150ProfileName)))
 
                 EventSteroidUserAction.Action.INCREASE_250 ->
                     directMenu ||
                         (automationStateService.inState("Steroids", "SteroidsON") &&
                             automationStateService.inState("MJ", "NOMJremains") &&
-                            (profileFunction.getProfile() as? ProfileSealed.EPS)?.value?.originalPercentage == 100 &&
-                            (!steroidKotlinButtonsEnabled || profileFunction.getProfileName() == preferences.get(StringKey.ApsAutoIsfSteroid190ProfileName)))
+                            (steroidsUseTierC() || (profileFunction.getProfile() as? ProfileSealed.EPS)?.value?.originalPercentage == 100) &&
+                            (!steroidKotlinButtonsEnabled || steroidNow() == preferences.get(StringKey.ApsAutoIsfSteroid190ProfileName)))
 
                 EventSteroidUserAction.Action.INCREASE_300 ->
                     directMenu ||
                         (automationStateService.inState("Steroids", "SteroidsON") &&
                             automationStateService.inState("MJ", "NOMJremains") &&
-                            (profileFunction.getProfile() as? ProfileSealed.EPS)?.value?.originalPercentage == 100 &&
-                            (!steroidKotlinButtonsEnabled || profileFunction.getProfileName() == preferences.get(StringKey.ApsAutoIsfSteroid250ProfileName)))
+                            (steroidsUseTierC() || (profileFunction.getProfile() as? ProfileSealed.EPS)?.value?.originalPercentage == 100) &&
+                            (!steroidKotlinButtonsEnabled || steroidNow() == preferences.get(StringKey.ApsAutoIsfSteroid250ProfileName)))
 
                 EventSteroidUserAction.Action.TURN_OFF ->
                     directMenu ||
                         (automationStateService.inState("Steroids", "SteroidsON") &&
                             automationStateService.inState("MJ", "NOMJremains") &&
-                            (profileFunction.getProfile() as? ProfileSealed.EPS)?.value?.originalPercentage == 100)
+                            (steroidsUseTierC() || (profileFunction.getProfile() as? ProfileSealed.EPS)?.value?.originalPercentage == 100))
             }
         } catch (e: IllegalStateException) {
             aapsLogger.error(LTag.APS, "Direct Steroid button cannot read automation states", e)
@@ -853,6 +853,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             EventSteroidUserAction.Action.START_110 -> {
                 sendSms("Turn SteroidsON")
                 setAutomationState("Steroids", "SteroidsON")
+                steroidToTierC(preferences.get(StringKey.ApsAutoIsfSteroid110ProfileName))
                 switchProfileIfNeeded(preferences.get(StringKey.ApsAutoIsfSteroid110ProfileName))
                 preferences.put(IntKey.ApsAutoIsfIobThPercent, 75)   // retuned 2026-08-27, was 71
                 setBgAccelIsfWeight(0.70)
@@ -861,6 +862,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
 
             EventSteroidUserAction.Action.INCREASE_130 -> {
                 sendSms("Steroids 110% are ON.. press to increase? to 130", noteTag = true)
+                steroidToTierC(preferences.get(StringKey.ApsAutoIsfSteroid130ProfileName))
                 switchProfileIfNeeded(preferences.get(StringKey.ApsAutoIsfSteroid130ProfileName))
                 preferences.put(IntKey.ApsAutoIsfIobThPercent, 78)   // retuned 2026-08-27, was 73
                 setBgAccelIsfWeight(0.70)
@@ -869,6 +871,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
 
             EventSteroidUserAction.Action.INCREASE_150 -> {
                 sendSms("Steroids 130% are ON.. press to increase? to 150", noteTag = true)
+                steroidToTierC(preferences.get(StringKey.ApsAutoIsfSteroid150ProfileName))
                 switchProfileIfNeeded(preferences.get(StringKey.ApsAutoIsfSteroid150ProfileName))
                 preferences.put(IntKey.ApsAutoIsfIobThPercent, 81)   // retuned 2026-08-27, was 74
                 setBgAccelIsfWeight(0.70)
@@ -877,6 +880,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
 
             EventSteroidUserAction.Action.INCREASE_190 -> {
                 sendSms("Steroids 150% are ON.. press to increase? to 190", noteTag = true)
+                steroidToTierC(preferences.get(StringKey.ApsAutoIsfSteroid190ProfileName))
                 switchProfileIfNeeded(preferences.get(StringKey.ApsAutoIsfSteroid190ProfileName))
                 preferences.put(IntKey.ApsAutoIsfIobThPercent, 84)   // retuned 2026-08-27, was 75
                 setBgAccelIsfWeight(0.70)
@@ -885,6 +889,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
 
             EventSteroidUserAction.Action.INCREASE_250 -> {
                 sendSms("Steroids 190% are ON.. press to increase? to 250", noteTag = true)
+                steroidToTierC(preferences.get(StringKey.ApsAutoIsfSteroid250ProfileName))
                 switchProfileIfNeeded(preferences.get(StringKey.ApsAutoIsfSteroid250ProfileName))
                 preferences.put(IntKey.ApsAutoIsfIobThPercent, 88)   // retuned 2026-08-27, was 76
                 setBgAccelIsfWeight(0.70)
@@ -893,6 +898,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
 
             EventSteroidUserAction.Action.INCREASE_300 -> {
                 val target = preferences.get(StringKey.ApsAutoIsfSteroid300ProfileName).trim()
+                steroidToTierC(target)
                 if (!switchProfileIfNeeded(target, automation = "Steroid300 QuickLaunch")) return
                 setAutomationState("Steroids", "SteroidsON")
                 sendSms("Steroid tier G: $target", noteTag = true)
@@ -901,7 +907,9 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
 
             EventSteroidUserAction.Action.TURN_OFF -> {
                 cancelPendingSteroidRestore()
-                switchProfileIfNeeded(preferences.get(StringKey.ApsAutoIsfSteroid100ProfileName))
+                // With "Steroids use tier C": tier B and the old tier C instead of the Steroid100 switch
+                if (steroidsUseTierC()) restoreTierCAfterSteroids(always = true)
+                else switchProfileIfNeeded(preferences.get(StringKey.ApsAutoIsfSteroid100ProfileName))
                 sendSms("Steroids are ON.. press to turn OFF? 71_0.71", noteTag = true)
                 preferences.put(IntKey.ApsAutoIsfIobThPercent, 71)
                 setBgAccelIsfWeight(0.71)
@@ -1330,6 +1338,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     private fun markSteroidsOnForCourseProfile(profileName: String) {
         if (config.AAPSCLIENT) return
         if (!steroidCourseProfile(profileName, steroidLadderNames())) return
+        steroidToTierC(profileName)
         try {
             if (checkAutomationState("Steroids", "SteroidsON")) return
             setAutomationState("Steroids", "SteroidsON")
@@ -1538,7 +1547,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     // 2026-11-27, per explicit request: the automatic Low/Standard switches leave an active Steroid profile alone.
     // [evenOnSteroid] is for the deliberate ones: StepsSteroidsOff (it ends steroids), the MJ buttons and List 1's Standard/Low codes.
     private fun switchToLowAtSharedTier(durationInMinutes: Int = 0, evenOnSteroid: Boolean = false) {
-        if (!evenOnSteroid && steroidTierProfileRunning()) {
+        if (!evenOnSteroid && steroidManaged()) {
             aapsLogger.debug(LTag.APS, "switchToLowAtSharedTier: Steroid profile ${profileFunction.getOriginalProfileName()} runs - left as it is")
             return
         }
@@ -1557,7 +1566,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         if (!isTimeBetween(8, 0, 12, 0)) return false
         if (g < 135.1 /* 7.5 mmol */ || d < 1.8 /* 0.1 mmol */ || sd < 1.8 /* 0.1 mmol */) return false
         if (!stepsOk || !onLowFamily || profilePercentage != 100) return false
-        if (!checkAutomationState("Steroids", "Steroids Off") || activeTtMgdl() != null) return false
+        if (!steroidsOffGate() || activeTtMgdl() != null) return false
         // No readings in the window counts as not safe.
         val low3h = recentLowBgMgdl(180) ?: return false
         if (low3h < 81.1 /* 4.5 mmol */) return false
@@ -1573,7 +1582,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     }
 
     private fun switchToStandardAtSharedTier(durationInMinutes: Int = 0, evenOnSteroid: Boolean = false, automation: String = "AutoISF Standard switch") {
-        if (!evenOnSteroid && steroidTierProfileRunning()) {
+        if (!evenOnSteroid && steroidManaged()) {
             aapsLogger.debug(LTag.APS, "switchToStandardAtSharedTier: Steroid profile ${profileFunction.getOriginalProfileName()} runs - left as it is")
             return
         }
@@ -1593,6 +1602,67 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         val ladder = steroidLadderNames()
         if (running in ladder.drop(1)) return true
         return running == ladder.first() && checkAutomationState("Steroids", "SteroidsON")
+    }
+
+    // 2026-12-05, per explicit request: "Steroids use tier C". While Steroids are ON the steroid profile is Standard tier C (the
+    // steroid buttons switch to it at once), and the usual tier rules run instead of the steroid automations. Steroids Off puts the
+    // old tier C back.
+    private fun steroidsUseTierC(): Boolean = preferences.get(BooleanKey.ApsAutoIsfSteroidsUseTierC)
+
+    /** True when the steroid automations look after a running steroid profile: only without "Steroids use tier C". */
+    private fun steroidManaged(): Boolean = !steroidsUseTierC() && steroidTierProfileRunning()
+
+    /** The "Steroids Off" condition of the usual automations. Always true with "Steroids use tier C". */
+    private fun steroidsOffGate(): Boolean = steroidsUseTierC() || checkAutomationState("Steroids", "Steroids Off")
+
+    /** The steroid step now: Standard tier C with "Steroids use tier C", else the running profile. */
+    private fun steroidNow(): String =
+        if (steroidsUseTierC()) preferences.get(standardRoleLadder[2]).trim() else profileFunction.getProfileName()
+
+    /** Puts [name] into Standard tier C and saves the old tier C once, for Steroids Off. Steroids ON turns the setting on. */
+    private fun steroidToTierC(name: String) {
+        if (config.AAPSCLIENT) return
+        preferences.put(BooleanKey.ApsAutoIsfSteroidsUseTierC, true)
+        val steroid = name.trim()
+        if (steroid.isBlank() || activePlugin.activeProfileSource.profile?.getSpecificProfile(steroid) == null) return
+        val before = preferences.get(standardRoleLadder[2]).trim()
+        if (before == steroid) return
+        if (preferences.get(StringKey.ApsAutoIsfSteroidTierCSaved).isBlank()) preferences.put(StringKey.ApsAutoIsfSteroidTierCSaved, before)
+        preferences.put(standardRoleLadder[2], steroid)
+        sendSms("Steroids: tier C $before -> $steroid", noteTag = true)
+        aapsLogger.debug(LTag.APS, "Steroids use tier C: tier C $before -> $steroid")
+    }
+
+    /**
+     * Steroids Off: the profile goes to tier B (2026-12-05, per explicit request), Low tier B when a Low profile runs, else Standard
+     * tier B. Then the saved tier C comes back. The switch comes first, while the steroid profile still counts as tier C, so the MJ
+     * rule does not see it as a step up.
+     */
+    // [always] true: the Steroids Off button, which goes to tier B even with no tier C saved
+    private fun restoreTierCAfterSteroids(always: Boolean = false) {
+        val saved = preferences.get(StringKey.ApsAutoIsfSteroidTierCSaved).trim()
+        if (saved.isBlank() && !always) return
+        val steroid = preferences.get(standardRoleLadder[2]).trim()
+        val onLow = ladderIndexOf(profileFunction.getOriginalProfileName().trim(), lowRoleLadder) >= 0
+        val tierB = preferences.get(if (onLow) lowRoleLadder[1] else standardRoleLadder[1]).trim()
+        if (tierB.isNotBlank()) switchProfileIfNeeded(tierB, reassertSame = true, automation = "Steroids Off: tier B")
+        if (saved.isNotBlank()) preferences.put(standardRoleLadder[2], saved)
+        preferences.put(StringKey.ApsAutoIsfSteroidTierCSaved, "")
+        sendSms("Steroids Off: tier C $steroid -> $saved, profile $tierB", noteTag = true)
+        aapsLogger.debug(LTag.APS, "Steroids use tier C: tier C back $steroid -> $saved")
+    }
+
+    /**
+     * Every loop: Steroids ON (any path) turns the setting on (2026-12-05, per explicit request). Tier C goes back when Steroids are
+     * Off (any path, e.g. StepsSteroidsOff).
+     */
+    private fun syncSteroidTierC() {
+        if (config.AAPSCLIENT) return
+        if (checkAutomationState("Steroids", "SteroidsON")) {
+            if (!steroidsUseTierC()) preferences.put(BooleanKey.ApsAutoIsfSteroidsUseTierC, true)
+            return
+        }
+        if (preferences.get(StringKey.ApsAutoIsfSteroidTierCSaved).isNotBlank()) restoreTierCAfterSteroids()
     }
 
     /**
@@ -1633,7 +1703,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     private fun applySteroidIobThFloor(g: Double, delta: Double, profilePercent: Int, iobTh: Int) {
         if (!readyToRun("SteroidIobThFloor", 30) || !isTimeBetween(8, 0, 22, 0) || profilePercent != 100) return
         if (!checkAutomationState("LowBG", "NO50rec") || activeTtMgdl() != null) return
-        if (g < 117.1 /* 6.5 mmol */ || delta < 0.0 || !steroidTierProfileRunning()) return
+        if (g < 117.1 /* 6.5 mmol */ || delta < 0.0 || !steroidManaged()) return
         val running = profileFunction.getOriginalProfileName().trim()
         val level = listOf(
             StringKey.ApsAutoIsfSteroid110ProfileName to 75, StringKey.ApsAutoIsfSteroid130ProfileName to 78,
@@ -1652,7 +1722,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     // 2026-11-29, per explicit request: a Steroid profile drops two tiers for the 50% (e.g. Steroid190 -> Steroid130); the profile
     // that ran (saved by markSet50FromStandard) comes back at 100% when the 50% ends
     private fun set50ProfileName(): String =
-        if (steroidTierProfileRunning()) {
+        if (steroidManaged()) {
             val running = profileFunction.getOriginalProfileName().trim()
             val dropPending = running == preferences.get(StringKey.ApsAutoIsfSteroidDropProfile).trim() &&
                 preferences.get(StringKey.ApsAutoIsfSteroidDropResumeProfile).isNotBlank()
@@ -1691,7 +1761,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
      * conditions to put back. Once per pending drop, and not within 3 h of the previous drop. True when the switch was requested.
      */
     private fun dropSteroidTwoTiers(reason: String): Boolean {
-        if (!steroidTierProfileRunning()) return false
+        if (!steroidManaged()) return false
         if (preferences.get(StringKey.ApsAutoIsfSteroidDropResumeProfile).isNotBlank()) return false
         val now = dateUtil.now()
         if (now - preferences.get(LongKey.ApsAutoIsfSteroidDropAt) < STEROID_DROP_REPEAT_MS) return false
@@ -1800,7 +1870,8 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     // Standard/Low role writes stay on the Steroids Off protocol. Never invent SteroidsON from these.
     // 2026-11-27, per explicit request: except while a Steroid profile runs - the roles are still written, the state stays ON.
     private fun keepSteroidsOff() {
-        if (steroidTierProfileRunning()) return
+        // 2026-12-05: with "Steroids use tier C" only the steroid buttons and Steroids Off change the state
+        if (steroidsUseTierC() || steroidTierProfileRunning()) return
         try {
             if (!checkAutomationState("Steroids", "Steroids Off")) {
                 setAutomationState("Steroids", "Steroids Off")
@@ -2053,7 +2124,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         // 2026-11-28, per explicit request: the profile saved at Set50 (a Steroid tier profile, or the Standard of the tier that ran,
         // B included). A Steroid drop keeps that same profile at 50%, so it counts as still dropped like a Low-role profile does.
         val set50Saved = preferences.get(StringKey.ApsAutoIsfSet50ResumeProfile).trim()
-        val set50Dropped = role?.low == true || (set50Saved.isNotBlank() && originalName.trim() == set50Saved && steroidTierProfileRunning()) ||
+        val set50Dropped = role?.low == true || (set50Saved.isNotBlank() && originalName.trim() == set50Saved && steroidManaged()) ||
             // 2026-11-29, per explicit request: a Steroid Set50 now runs two tiers lower, which also counts as still dropped
             (set50Saved.isNotBlank() && originalName.trim() == steroidTwoTiersDown(set50Saved, steroidLadderNames()))
         var keepSet50Mark = !set50Standard
@@ -2114,7 +2185,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         val fromStandard = roleKeyForProfileName(running) == StringKey.ApsAutoIsfStandardProfileName
         // 2026-11-28, per explicit request: a Steroid tier profile is remembered too, and the exact profile is saved (any tier,
         // B included), so the end of the 50% resumes it - see applyCurrentProfileAt100
-        val resumeAfter = fromStandard || steroidTierProfileRunning()
+        val resumeAfter = fromStandard || steroidManaged()
         preferences.put(LongKey.ApsAutoIsfSet50FromStandardAt, if (resumeAfter) dateUtil.now() else 0L)
         preferences.put(StringKey.ApsAutoIsfSet50ResumeProfile, if (resumeAfter) running else "")
     }
@@ -7087,7 +7158,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 val lowBgResetRecent = !readyToRun("LowBgTierAReset", 35)
                 // 2026-11-28, per explicit request: no switch to Standard110 while a Steroid profile runs (the SMB x1.3 still applies)
                 if (!lowBgResetRecent && oldPodProfile.isNotBlank() && profileFunction.getOriginalProfileName() != oldPodProfile &&
-                    !steroidTierProfileRunning())
+                    !steroidManaged())
                     switchProfileIfNeeded(oldPodProfile)
             }
         }
@@ -7396,7 +7467,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
 
             // Block F — SkittlesA3ok #3: very high IOB at higher glucose, steroids off
             val blkF = g <= 162.1 /* 9.0 */ && d <= -9.01 && sd <= -7.21 && ld <= -7.21 &&
-                iob >= 2.9 && cob <= 15.0 && gate && checkAutomationState("Steroids", "Steroids Off")
+                iob >= 2.9 && cob <= 15.0 && gate && steroidsOffGate()
 
             // Block G — Skittles3ok2BG9.0: tight multi-delta confirmation at higher glucose
             val blkG = g <= 171.2 /* 9.5 */ && d <= -19.82 /* -1.10 */ && sd <= -14.41 /* -0.80 */ &&
@@ -7467,7 +7538,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             && isTimeBetween(8, 0, 22, 0)
             && profile_percentage == 100
             && checkAutomationState("LowBG", "NO50rec")
-            && checkAutomationState("Steroids", "Steroids Off")
+            && steroidsOffGate()
             && activeTtMgdl() == null
             && iobThresholdPercent <= 50
             && glucoseStatus.glucose >= 117.1 /* 6.5 mmol */
@@ -7480,6 +7551,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             aapsLogger.debug(LTag.APS, "iobTHDaytimeFloor: restored iobTH $prevTh -> 70 (g=${String.format("%.1f", glucoseStatus.glucose / 18.016)}mmol)")
             markRun("iobTHDaytimeFloor")
         }
+        syncSteroidTierC()
         applySteroidIobThFloor(glucoseStatus.glucose, glucoseStatus.delta, profile_percentage, iobThresholdPercent)
 
         // --- Extra50%: deepens hypo protection (acce→0.07, iobTH→50%) when BGL falling on 100% profile ---
@@ -8102,7 +8174,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             // getOriginalProfileName() -- see sourceRoleRung()'s 2026-09-14 doc comment.
             val onCurrentProfile = profileFunction.getOriginalProfileName() == preferences.get(StringKey.ApsAutoIsfLowProfileName)
             val noTT = activeTtMgdl() == null
-            val steroidOff = checkAutomationState("Steroids", "Steroids Off")
+            val steroidOff = steroidsOffGate()
             // Hypo-prediction gate: only back off (drop to the low profile + acce 0.18 / iobTH 18) when a
             // low is actually predicted, not merely because BGL happens to be under 7.5 and drifting down
             // overnight. Without this the two blocks below fire on most quiet nights, and since the profile
@@ -8269,7 +8341,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 && sd >= 1.8 /* 0.1 mmol */ && ld >= 0.0
                 && lastBolusMin >= 90 && oldOrNew) {
                 startTempTargetIfNeeded(90.1 /* 5.0 mmol */, 5)
-                if (steroidTierProfileRunning()) {
+                if (steroidManaged()) {
                     requestHighOldPodSteroidIncrease(dateUtil.now())
                 } else {
                     val targetProfile = preferences.get(StringKey.ApsAutoIsfStandardProfileName)
@@ -8287,7 +8359,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         // --- Shower12: drops iobTH to 12% during quiet morning rise (no steps, no COB, long post-bolus) ---
         // 5-min floor throttle added on top of the preconditions (see readyToRun() usage note).
         if (readyToRun("Shower12", 5) && profile_percentage > 50 && iobThresholdPercent > 12
-            && checkAutomationState("Steroids", "Steroids Off")) {
+            && steroidsOffGate()) {
             val g  = glucoseStatus.glucose
             val d  = glucoseStatus.delta
             val sd = glucoseStatus.shortAvgDelta
@@ -8342,7 +8414,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         // tightened exit (see that block's own doc comment) instead of its normal shared 7.5mmol/
         // single-delta gate; OffHighProf clears the tag back to C100 when it reverts.
         // 60-min floor throttle added on top of the preconditions (see readyToRun() usage note).
-        if (readyToRun("HighNight00AM", 60) && activeTtMgdl() == null && checkAutomationState("Steroids", "Steroids Off")) {
+        if (readyToRun("HighNight00AM", 60) && activeTtMgdl() == null && steroidsOffGate()) {
             val g  = glucoseStatus.glucose
             val d  = glucoseStatus.delta
             val sd = glucoseStatus.shortAvgDelta
@@ -8374,7 +8446,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         // purpose: ActivityOff ends the drop at >= 9.5, and the gap stops a start/stop flip-flop around one value.
         // 2026-11-28, per explicit request: no Tier A Low drop while a Steroid profile runs (ActivityOff would then end on Standard)
         if (readyToRun("ActivityProf50", 5) && profile_percentage == 100 && !checkAutomationState("Profile", "Bolus") &&
-            preferences.get(StringKey.ApsAutoIsfActivityPrevStandardRole).isBlank() && !steroidTierProfileRunning()
+            preferences.get(StringKey.ApsAutoIsfActivityPrevStandardRole).isBlank() && !steroidManaged()
         ) {
             val tt = persistenceLayer.getTemporaryTargetActiveAt(dateUtil.now())
             if (tt != null && tt.reason == TT.Reason.ACTIVITY && !isCodedControlTt(tt) && glucoseStatus.glucose <= 153.1 /* 8.5 mmol */ &&
@@ -8433,7 +8505,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 if (store?.getSpecificProfile(activityPrevStandard) != null) {
                     preferences.put(StringKey.ApsAutoIsfStandardProfileName, activityPrevStandard)
                     // 2026-11-28, per explicit request: the roles go back, the running Steroid profile stays
-                    if (!steroidTierProfileRunning()) switchProfileIfNeeded(activityPrevStandard, reassertSame = true)
+                    if (!steroidManaged()) switchProfileIfNeeded(activityPrevStandard, reassertSame = true)
                 } else switchToStandardAtSharedTier()
                 preferences.put(StringKey.ApsAutoIsfActivityPrevStandardRole, "")
                 preferences.put(StringKey.ApsAutoIsfActivityPrevLowRole, "")
@@ -8646,7 +8718,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             val profileName = profileFunction.getOriginalProfileName()
             val onNormalProfile = profileName == preferences.get(StringKey.ApsAutoIsfStandardProfileName) || profileName == preferences.get(StringKey.ApsAutoIsfLowProfileName)
             val bg1 = postBolusGate && (bgRise1 || bgRise2) && recentSteps60Minutes <= 1600
-                && iobTH < 71 && g <= 198.2 && checkAutomationState("Steroids", "Steroids Off")
+                && iobTH < 71 && g <= 198.2 && steroidsOffGate()
                 && (lastBolusMin <= 120 || cob >= 10)
                 && lastBolusMin >= 5 && lastBolusMin <= 35 && onNormalProfile && recentBolusDeltaCapOk
             // Block 2: high BGL (>=10 mmol), COB>=9, rising, bolus within 90 min, not MJ state.
@@ -8695,7 +8767,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 // strengthening layer on top of the delivery-ratio bump above.
                 // 2026-11-28, per explicit request: on a running Steroid profile the 110% goes on that profile, not Standard
                 if (!bg3CautionFactor) startProfilePercentFor(110, 2,
-                    if (steroidTierProfileRunning()) profileFunction.getOriginalProfileName() else preferences.get(StringKey.ApsAutoIsfStandardProfileName),
+                    if (steroidManaged()) profileFunction.getOriginalProfileName() else preferences.get(StringKey.ApsAutoIsfStandardProfileName),
                     "BolusGiven71")//WAS duration = 10,
                 startTempTargetIfNeeded(75.7 /* 4.2 mmol */, 2)//WAS duration = 5,
             }
@@ -9186,7 +9258,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         // 5-min floor throttle added on top of the self-guard (see readyToRun() usage note).
         // 2026-11-29, per explicit request: a pending Steroid two-tier drop is checked against the same blocks without the iobTH and
         // Steroids Off gates (see restoreSteroidDropAtUsual2)
-        val usual2Gates = iobThresholdPercent < 70 && checkAutomationState("Steroids", "Steroids Off")
+        val usual2Gates = iobThresholdPercent < 70 && steroidsOffGate()
         if (readyToRun("Usual2forTH", 5)
             && profile_percentage == 100
             && activeTtMgdl() == null
@@ -9264,7 +9336,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         // it fired 51 s after Set50% (whose 50% was not effective yet, so profile_percentage still read 100), put Standard at
         // 100% and cleared LowBG - the overnight Set50 <-> reset flip-flop and 4 profile switches in 2.5 min.
         if (readyToRun("CarbsTHoff", 5) && profile_percentage == 100 && activeTtMgdl() == null
-            && checkAutomationState("Steroids", "Steroids Off") && !checkAutomationState("LowBG", "50recent")) {
+            && steroidsOffGate() && !checkAutomationState("LowBG", "50recent")) {
             val g   = glucoseStatus.glucose
             val d   = glucoseStatus.delta
             val sd  = glucoseStatus.shortAvgDelta
@@ -9388,7 +9460,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             val d = glucoseStatus.delta
             val podH = hoursSinceCurrentPodChange()
             if ((g <= 144.1 /* 8.0 mmol */ || d <= 1.8 /* 0.1 mmol */)
-                && checkAutomationState("Steroids", "Steroids Off")
+                && steroidsOffGate()
                 && podH != null && podH < 72.0
                 && !checkAutomationState("MJ", "NOMJremains")
                 && activeTtMgdl() == null
@@ -10013,7 +10085,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 // Raised 2026-08-29 from 135.1 (7.5mmol) to 162.2 (9.0mmol) at explicit request -- 7.5mmol
                 // was firing on real data at ~8.0-8.1mmol readings that felt too low a bar for this brake.
                 && glucoseStatus.glucose >= 162.2 /* 9.0 mmol */
-                && checkAutomationState("Steroids", "Steroids Off")
+                && steroidsOffGate()
                 // 2026-09-19: all three deltas must be above 0 (was a plateau band reaching slightly below 0:
                 // SD > -0.1, D >= 0, LD >= -0.2 mmol); upper bounds unchanged. Raw UKF delta5 AND delta15 must
                 // also be above 0 (checked last -- it reads the BG history). Real 19 Sep 19:57/20:10 fires had
@@ -10111,7 +10183,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 && readyToRun("HighEveNightBrake", 30)   // shared lockout with the night brake (2026-09-19)
                 && readyToRun("HiBrkTwilight", 30)
                 && isTimeBetween(6, 0, 1, 30)
-                && checkAutomationState("Steroids", "Steroids Off")
+                && steroidsOffGate()
                 // 2026-09-19: all three deltas must be above 0 (was SD > -0.1, D >= 0, LD >= -0.2 mmol); upper
                 // bounds unchanged. Same gate as HighEveNightBrake. (Missed on the first pass -- only the day
                 // block's cut-short and throttle had been changed; fixed at review.)
@@ -10245,7 +10317,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             } else if (isTimeBetween(4, 0, 7, 0) && activeTarget == null
                 && readyToRun("HiBrkTwilight", 15)
                 && readyToRun("HighEveNightBrake", 30) && readyToRun("HighDaytimeBrake", 30)
-                && checkAutomationState("Steroids", "Steroids Off")
+                && steroidsOffGate()
                 && glucoseStatus.glucose > 6.5 * 18.0 && glucoseStatus.glucose < 9.0 * 18.0
                 && deltasInRange && iobChange5 < 0.5
                 && autoIsfValues.duraIsf >= autoIsfValues.acceIsf
@@ -10277,7 +10349,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         // 0.15-0.35mmol bands are accepted as well as the gentle test (all three deltas positive but under 0.15mmol);
         // from 60 min on only the gentle test applies. IOB floor 1.0U (was 1.2U, 2026-10-06).
         if (readyToRun("StuckRisingSlowly", 5) && isTimeBetween(8, 0, 1, 0)
-            && activeTtMgdl() == null && checkAutomationState("Steroids", "Steroids Off")
+            && activeTtMgdl() == null && steroidsOffGate()
         ) {
             val mirroredSteps = if (useLiveStepsOnVirtual()) liveStepsMirror.at(dateUtil.now()) else null
             val steps60 = if (useLiveStepsOnVirtual()) mirroredSteps?.steps(60) else recentSteps60Minutes
@@ -10392,7 +10464,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         // role's CURRENT profile until you explicitly re-pick a distinct one for it via the extended
         // "Select coded profiles" popup, so stepping through unconfigured rungs stays a safe no-op.
         run {
-            if (isTimeBetween(3, 0, 7, 0) && checkAutomationState("Steroids", "Steroids Off") && readyToRun("MorningRoleSwap", 240)) {
+            if (isTimeBetween(3, 0, 7, 0) && steroidsOffGate() && readyToRun("MorningRoleSwap", 240)) {
                 // Morning role review uses HP (not HP2); retain the existing prediction thresholds.
                 val hp = hypoPrediction1Mmol(glucoseStatus.glucose, iobData.iob, glucoseStatus.shortAvgDelta, mealData.mealCOB)
                 val highMatch = hp != null && hp > 6.0 &&
@@ -10640,7 +10712,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 && g <= 117.1 /* 6.5 mmol */
                 && activeTtMgdl() == null
                 && iobTH > 16 && iobTH <= 39
-                && checkAutomationState("Steroids", "Steroids Off")
+                && steroidsOffGate()
                 && d <= 0.0) {
                 preferences.put(IntKey.ApsAutoIsfIobThPercent, 15)
                 setBgAccelIsfWeight(0.50)
@@ -10665,7 +10737,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 && mealData.mealCOB <= 0.0
                 && activeTtMgdl() == null
                 && glucoseStatus.glucose <= 108.1 /* 6.0 mmol */
-                && checkAutomationState("Steroids", "Steroids Off")
+                && steroidsOffGate()
                 && acceW >= 0.08) {
                 setBgAccelIsfWeight(0.35)
                 // Profile switch now HP2-GATED rather than unconditional -- same rationale and same
@@ -10698,13 +10770,13 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             val iobTH = iobThresholdPercent
             val acceW = preferences.get(DoubleKey.ApsAutoIsfBgAccelWeight)
             val stB1 = isTimeBetween(6, 0, 9, 0) && recentSteps180Minutes >= 10
-                && activeTtMgdl() == null && iobTH <= 15 && checkAutomationState("Steroids", "Steroids Off")
+                && activeTtMgdl() == null && iobTH <= 15 && steroidsOffGate()
             val stB2 = isTimeBetween(2, 0, 9, 0) && g >= 180.2 /* 10.0 mmol */ && acceW <= 0.025
-                && activeTtMgdl() == null && checkAutomationState("Steroids", "Steroids Off")
+                && activeTtMgdl() == null && steroidsOffGate()
             val stB3 = isTimeBetween(6, 0, 10, 30) && g >= 126.1 /* 7.0 mmol */
                 && ld >= 0.0 && d >= 1.8 /* 0.1 mmol */ && sd >= 0.0
                 && iobTH == 16 && iobTH < 40
-                && checkAutomationState("Steroids", "Steroids Off")
+                && steroidsOffGate()
             if (stB1 || stB2 || stB3) {
                 setBgAccelIsfWeight(0.50)
                 preferences.put(IntKey.ApsAutoIsfIobThPercent, 16)
@@ -13021,6 +13093,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             addPreference(AdaptiveSwitchPreference(ctx = context, booleanKey = BooleanKey.ApsAutoIsfUseLiveMjStateOnVirtual, summary = R.string.use_live_mj_state_on_virtual_summary, title = R.string.use_live_mj_state_on_virtual_title))
             addPreference(AdaptiveSwitchPreference(ctx = context, booleanKey = BooleanKey.ApsAutoIsfUseLiveSteroidEventsOnVirtual, summary = R.string.use_live_steroid_events_on_virtual_summary, title = R.string.use_live_steroid_events_on_virtual_title))
             addPreference(AdaptiveSwitchPreference(ctx = context, booleanKey = BooleanKey.ApsAutoIsfSteroidKotlinButtonEnabled, summary = R.string.steroid_kotlin_button_enabled_summary, title = R.string.steroid_kotlin_button_enabled_title))
+            addPreference(AdaptiveSwitchPreference(ctx = context, booleanKey = BooleanKey.ApsAutoIsfSteroidsUseTierC, summary = R.string.steroids_use_tier_c_summary, title = R.string.steroids_use_tier_c_title))
             addPreference(AdaptiveDoublePreference(ctx = context, doubleKey = DoubleKey.ApsMaxBasal, dialogMessage = R.string.openapsma_max_basal_summary, title = R.string.openapsma_max_basal_title))
             addPreference(AdaptiveDoublePreference(ctx = context, doubleKey = DoubleKey.ApsSmbMaxIob, dialogMessage = R.string.openapssmb_max_iob_summary, title = R.string.openapssmb_max_iob_title))
             addPreference(AdaptiveSwitchPreference(ctx = context, booleanKey = BooleanKey.ApsUseAutosens, title = R.string.openapsama_use_autosens))

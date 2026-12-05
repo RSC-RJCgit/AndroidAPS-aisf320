@@ -1016,6 +1016,11 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         val pump = activePlugin.activePump
         val profile = profileFunction.getProfile()
         val profileName = profileFunction.getProfileName()
+        // 2026-12-05, per explicit request: with "Steroids use tier C" the steroid step is the profile in Standard tier C, whichever
+        // tier runs now; without it, the running profile at 100%
+        val steroidTierC = preferences.get(BooleanKey.ApsAutoIsfSteroidsUseTierC)
+        val steroidAt100 = steroidTierC || (profile as? ProfileSealed.EPS)?.value?.originalPercentage == 100
+        val steroidStep = if (steroidTierC) preferences.get(StringKey.ApsAutoIsfStandard110ProfileName).trim() else profileName
         val actualBG = iobCobCalculator.ads.actualBg()
         var list = ""
 
@@ -1215,8 +1220,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 preferences.get(BooleanKey.ApsAutoIsfSteroidKotlinButtonEnabled) &&
                     preferences.get(BooleanKey.AutomationStatesEnabled) &&
                     !config.AAPSCLIENT &&
-                    (profile as? ProfileSealed.EPS)?.value?.originalPercentage == 100 &&
-                    profileName == preferences.get(StringKey.ApsAutoIsfSteroid110ProfileName) &&
+                    steroidAt100 &&
+                    steroidStep == preferences.get(StringKey.ApsAutoIsfSteroid110ProfileName) &&
                     try {
                         activePlugin.activeAPS.algorithm.name == "AUTO_ISF" &&
                             automationStateService.getState("Steroids") == "SteroidsON"
@@ -1255,8 +1260,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 preferences.get(BooleanKey.ApsAutoIsfSteroidKotlinButtonEnabled) &&
                     preferences.get(BooleanKey.AutomationStatesEnabled) &&
                     !config.AAPSCLIENT &&
-                    (profile as? ProfileSealed.EPS)?.value?.originalPercentage == 100 &&
-                    profileName == preferences.get(StringKey.ApsAutoIsfSteroid130ProfileName) &&
+                    steroidAt100 &&
+                    steroidStep == preferences.get(StringKey.ApsAutoIsfSteroid130ProfileName) &&
                     try {
                         activePlugin.activeAPS.algorithm.name == "AUTO_ISF" &&
                             automationStateService.getState("Steroids") == "SteroidsON" &&
@@ -1296,8 +1301,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 preferences.get(BooleanKey.ApsAutoIsfSteroidKotlinButtonEnabled) &&
                     preferences.get(BooleanKey.AutomationStatesEnabled) &&
                     !config.AAPSCLIENT &&
-                    (profile as? ProfileSealed.EPS)?.value?.originalPercentage == 100 &&
-                    profileName == preferences.get(StringKey.ApsAutoIsfSteroid150ProfileName) &&
+                    steroidAt100 &&
+                    steroidStep == preferences.get(StringKey.ApsAutoIsfSteroid150ProfileName) &&
                     try {
                         activePlugin.activeAPS.algorithm.name == "AUTO_ISF" &&
                             automationStateService.getState("Steroids") == "SteroidsON" &&
@@ -1337,8 +1342,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 preferences.get(BooleanKey.ApsAutoIsfSteroidKotlinButtonEnabled) &&
                     preferences.get(BooleanKey.AutomationStatesEnabled) &&
                     !config.AAPSCLIENT &&
-                    (profile as? ProfileSealed.EPS)?.value?.originalPercentage == 100 &&
-                    profileName == preferences.get(StringKey.ApsAutoIsfSteroid190ProfileName) &&
+                    steroidAt100 &&
+                    steroidStep == preferences.get(StringKey.ApsAutoIsfSteroid190ProfileName) &&
                     try {
                         activePlugin.activeAPS.algorithm.name == "AUTO_ISF" &&
                             automationStateService.getState("Steroids") == "SteroidsON" &&
@@ -1378,8 +1383,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 preferences.get(BooleanKey.ApsAutoIsfSteroidKotlinButtonEnabled) &&
                     preferences.get(BooleanKey.AutomationStatesEnabled) &&
                     !config.AAPSCLIENT &&
-                    (profile as? ProfileSealed.EPS)?.value?.originalPercentage == 100 &&
-                    profileName == preferences.get(StringKey.ApsAutoIsfSteroid250ProfileName) &&
+                    steroidAt100 &&
+                    steroidStep == preferences.get(StringKey.ApsAutoIsfSteroid250ProfileName) &&
                     try {
                         activePlugin.activeAPS.algorithm.name == "AUTO_ISF" &&
                             automationStateService.getState("Steroids") == "SteroidsON" &&
@@ -1419,7 +1424,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 preferences.get(BooleanKey.ApsAutoIsfSteroidKotlinButtonEnabled) &&
                     preferences.get(BooleanKey.AutomationStatesEnabled) &&
                     !config.AAPSCLIENT &&
-                    (profile as? ProfileSealed.EPS)?.value?.originalPercentage == 100 &&
+                    steroidAt100 &&
                     try {
                         activePlugin.activeAPS.algorithm.name == "AUTO_ISF" &&
                             automationStateService.getState("Steroids") == "SteroidsON" &&

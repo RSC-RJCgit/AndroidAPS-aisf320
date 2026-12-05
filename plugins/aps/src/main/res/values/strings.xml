@@ -31,6 +31,8 @@
     <string name="use_live_steroid_events_on_virtual_title">Adopt loop phone\'s Steroid button events on VirtualPump</string>
     <string name="use_live_steroid_events_on_virtual_summary">VirtualPump only — has no effect on any other pump type. When on, a real Steroids ON/OFF button press on the loop phone seeds Virtual\'s own Steroids automation state the same way. A real 110/130/150/190/250 escalation press also switches Virtual\'s active profile to match that tier. Both are one-time seeds, not an ongoing mirror — Virtual\'s own logic continues independently from there.</string>
     <string name="steroid_kotlin_button_enabled_title">Steroid Kotlin button</string>
+    <string name="steroids_use_tier_c_title">Steroids use tier C</string>
+    <string name="steroids_use_tier_c_summary">While Steroids are ON, the steroid profile is Standard tier C and the usual tier rules run. The steroid automations are off. Steroids Off puts the old tier C back.</string>
     <string name="steroid_kotlin_button_enabled_summary">Show the direct Steroids-ON button on Overview. This does not use the native Automation entry.</string>
     <string name="smb_interval_summary">How frequently SMBs will be given in min</string>
     <string name="resistance_lowers_target_title">Resistance lowers target</string>
