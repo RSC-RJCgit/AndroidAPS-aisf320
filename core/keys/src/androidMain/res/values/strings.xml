@@ -635,6 +635,8 @@
     <string name="pref_summary_mj_kotlin_buttons">Show the MJ start and restore buttons on the overview.</string>
     <string name="pref_title_steroid_kotlin_button">Steroid buttons</string>
     <string name="pref_summary_steroid_kotlin_button">Show the steroid buttons on the overview.</string>
+    <string name="pref_title_steroids_use_tier_c">Steroids use tier C</string>
+    <string name="pref_summary_steroids_use_tier_c">While Steroids are ON, the steroid profile is Standard tier C and the usual tier rules run. The steroid automations are off. Steroids Off puts the old tier C back.</string>
     <string name="pref_title_loop_every_minute">Loop every minute (off = every 5 minutes)</string>
     <string name="pref_summary_loop_every_minute">On: the loop, and one AIV row, runs on every new 1-minute reading. Off: once every 5 minutes. Applies at once.</string>
     <string name="pref_title_show_insulin_totals">Insulin totals row</string>

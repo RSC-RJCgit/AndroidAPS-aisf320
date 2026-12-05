@@ -220,6 +220,8 @@ autoisf_steroid_drop_at|LongNonKey|false
 autoisf_steroid_drop_profile|StringNonKey|false
 autoisf_steroid_drop_resume_profile|StringNonKey|false
 autoisf_steroid_kotlin_button|BooleanKey|true
+autoisf_steroid_tier_c_saved|StringNonKey|false
+autoisf_steroids_use_tier_c|BooleanKey|true
 autoisf_stuck_high_prev_low|StringNonKey|false
 autoisf_stuck_high_prev_standard|StringNonKey|false
 autoisf_stuck_high_tier_c_active|BooleanNonKey|false

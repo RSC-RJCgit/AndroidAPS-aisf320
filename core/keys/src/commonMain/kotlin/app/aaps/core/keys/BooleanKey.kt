@@ -659,6 +659,14 @@ enum class BooleanKey(
         KeysStrings.pref_title_steroid_kotlin_button,
         KeysStrings.pref_summary_steroid_kotlin_button
     ),
+    // 2026-12-05, per explicit request: while Steroids are ON the steroid profile is Standard tier C, and the usual tier rules run
+    // instead of the steroid automations.
+    ApsAutoIsfSteroidsUseTierC(
+        "autoisf_steroids_use_tier_c",
+        true,
+        KeysStrings.pref_title_steroids_use_tier_c,
+        KeysStrings.pref_summary_steroids_use_tier_c
+    ),
     // 2026-10-08: true (default) = loop on every new 1-minute reading (rolling bucket); false = every 5 minutes (grid pinned).
     ApsAutoIsfLoopEveryMinute(
         "autoisf_loop_every_minute",

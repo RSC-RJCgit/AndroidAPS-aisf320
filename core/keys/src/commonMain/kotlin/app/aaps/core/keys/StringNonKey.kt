@@ -258,6 +258,8 @@ enum class StringNonKey(
      */
     ApsAutoIsfSteroidDropResumeProfile("autoisf_steroid_drop_resume_profile", "", exportable = false),
     ApsAutoIsfSteroidDropProfile("autoisf_steroid_drop_profile", "", exportable = false),
+    /** The Standard tier C name from before Steroids ON, put back at Steroids Off (see ApsAutoIsfSteroidsUseTierC, 2026-12-05). */
+    ApsAutoIsfSteroidTierCSaved("autoisf_steroid_tier_c_saved", "", exportable = false),
     /** This phone's battery discharge start as "time:percent" (UploaderBatteryEstimate.unpluggedSnapshot), kept over restarts (2026-11-25). */
     UploaderBatteryUnplugged("uploader_battery_unplugged", "", exportable = false),
 

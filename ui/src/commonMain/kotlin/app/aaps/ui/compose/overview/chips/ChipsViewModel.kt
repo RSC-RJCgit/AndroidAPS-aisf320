@@ -629,10 +629,13 @@ class ChipsViewModel(
         ) actions += QuickLaunchAction.SteroidOn
         if (steroids != "SteroidsON") return actions
 
+        // 2026-12-05, per explicit request: with "Steroids use tier C" the steroid step is the profile in Standard tier C, whichever
+        // tier runs now; without it, the running profile at 100%
+        val tierC = preferences.get(BooleanKey.ApsAutoIsfSteroidsUseTierC)
         val profile = profileFunction.getProfile()
         val originalPercent = (profile as? ProfileSealed.EPS)?.value?.originalPercentage ?: profile?.percentage
-        if (originalPercent != 100) return actions
-        val profileName = profileFunction.getOriginalProfileName()
+        if (!tierC && originalPercent != 100) return actions
+        val profileName = if (tierC) preferences.get(StringKey.ApsAutoIsfStandard110ProfileName).trim() else profileFunction.getOriginalProfileName()
         if (profileName == preferences.get(StringKey.ApsAutoIsfSteroid110ProfileName)) {
             actions += QuickLaunchAction.Steroid130
         }
