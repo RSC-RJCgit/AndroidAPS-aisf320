@@ -59,6 +59,7 @@ include ':pump:omnipod:dash'
 // Trial (2026-11-24): AIMI's multiplatform Omnipod Dash driver (Android and iOS) and its pod emulator
 include ':pump:omnipod:dashctl'
 include ':pump:omnipod:dashctl:emulator'
+include ':pump:omnipod:emulator'
 include ':pump:omnipod:eros'
 include ':pump:omnipod:omnipod5'
 include ':pump:common'
