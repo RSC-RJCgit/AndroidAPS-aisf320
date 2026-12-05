@@ -88,7 +88,7 @@ internal fun SensitivityChip(
             if (state.asText.isNotEmpty()) {
                 Text(
                     text = state.asText,
-                    style = chipValueTextStyle,
+                    style = MaterialTheme.typography.titleMedium, // normal size in large mode too (2026-12-05, per explicit request)
                     color = textColor,
                     modifier = Modifier.padding(start = AapsSpacing.medium)
                 )
@@ -99,7 +99,7 @@ internal fun SensitivityChip(
             if (state.isfFrom.isNotEmpty()) {
                 Text(
                     text = state.isfFrom,
-                    style = chipValueTextStyle,
+                    style = MaterialTheme.typography.titleMedium, // normal size in large mode too (2026-12-05, per explicit request)
                     color = textColor
                 )
                 Icon(
@@ -110,7 +110,7 @@ internal fun SensitivityChip(
                 )
                 Text(
                     text = state.isfTo,
-                    style = chipValueTextStyle,
+                    style = MaterialTheme.typography.titleMedium, // normal size in large mode too (2026-12-05, per explicit request)
                     color = textColor
                 )
             }

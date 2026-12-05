@@ -76,7 +76,6 @@ import app.aaps.core.objects.autoisf.loadAutoIsfHistoryRows
 import app.aaps.core.objects.extensions.round
 import app.aaps.core.objects.profile.ProfileSealed
 import app.aaps.core.ui.CoreUiStrings
-import app.aaps.core.ui.extensions.displayText
 import app.aaps.ui.UiStrings
 import app.aaps.ui.compose.quickLaunch.QuickLaunchAction
 import app.aaps.core.ui.extensions.toStringShort
@@ -166,7 +165,8 @@ class ChipsViewModel(
         val basalIob = iobCobCalculator.calculateIobFromTempBasalsIncludingConvertedExtended().round()
         val total = masterIob() ?: (bolusIob.iob + basalIob.basaliob)
         IobUiState(
-            text = rh.gs(InterfacesStrings.format_insulin_units, total),
+            // No "U" after the number (2026-12-05, per explicit request)
+            text = decimalFormatter.to2Decimal(total),
             iobTotal = total
         )
     }.stateIn(
@@ -177,8 +177,10 @@ class ChipsViewModel(
 
     val cobUiState: StateFlow<CobUiState> = iobCobTicker.combine(cache.cobGraphFlow) { _, _ ->
         val cobInfo = iobCobCalculator.getCobInfo("ChipsViewModel COB")
-        var cobText = cobInfo.displayText(rh, decimalFormatter)
-            ?: rh.gs(CoreUiStrings.value_unavailable_short)
+        // No "g" after the number (2026-12-05, per explicit request); future carbs still in brackets
+        var cobText = cobInfo.displayCob?.let { cob ->
+            decimalFormatter.to0Decimal(cob) + if (cobInfo.futureCarbs > 0) "(" + decimalFormatter.to0Decimal(cobInfo.futureCarbs) + ")" else ""
+        } ?: rh.gs(CoreUiStrings.value_unavailable_short)
         var carbsReq = 0
 
         val constraintsProcessed = loop.lastRun?.constraintsProcessed

@@ -404,7 +404,10 @@ fun GraphsSection(
     SideEffect { graphViewModel.heightMode = heightMode }
     fun simpleHeight(target: GraphHeightTarget): Int =
         heightsByMode.simple(heightMode, target) ?: simpleHeights.height(target, simpleIosOrDesktop, graphConfig)
-    fun detailedHeight(target: GraphHeightTarget, saved: Int): Int = heightsByMode.detailed(heightMode, target) ?: saved
+    // 2026-12-05, per explicit request: U graphs keep their own heights too. Without one, a U graph uses the height it used before.
+    fun upstreamHeight(target: GraphHeightTarget): Int? = if (upstreamMode) heightsByMode.upstream(heightMode, target) else null
+    fun detailedHeight(target: GraphHeightTarget, saved: Int): Int =
+        upstreamHeight(target) ?: heightsByMode.detailed(heightMode, target) ?: saved
 
     // Settle further before feeding into BG specifically: unlike the secondary graphs (which are
     // non-interactive and unaffected by frequent updates), BG has live pinch-zoom. Updating its
@@ -1424,7 +1427,7 @@ fun GraphsSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     // 2026-11-27, per explicit request: the Simple height in U mode too
-                    .height(simpleHeight(GraphHeightTarget.Main).dp * graphHeightScale * desktopGraphScale)
+                    .height((upstreamHeight(GraphHeightTarget.Main) ?: simpleHeight(GraphHeightTarget.Main)).dp * graphHeightScale * desktopGraphScale)
                     .onScrollOrZoomGesture {
                         graphViewModel.onGraphInteraction()
                         followNow = false
@@ -1603,7 +1606,7 @@ fun GraphsSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     // 2026-11-27, per explicit request: the Simple G1 height in U mode too
-                    .height(simpleHeight(GraphHeightTarget.Iob).dp * graphHeightScale * desktopGraphScale)
+                    .height((upstreamHeight(GraphHeightTarget.Iob) ?: simpleHeight(GraphHeightTarget.Iob)).dp * graphHeightScale * desktopGraphScale)
             ) else SecondaryGraphCompose(
                 viewModel = graphViewModel,
                 masterZone = masterZone,

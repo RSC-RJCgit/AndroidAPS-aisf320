@@ -132,7 +132,7 @@ fun RunningModeChip(
                     if (remaining.isNotEmpty()) {
                         Text(
                             text = remaining,
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = chipValueTextStyle, // same size as the numbers beside the BG circle (2026-12-05)
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(start = AapsSpacing.small)
                         )

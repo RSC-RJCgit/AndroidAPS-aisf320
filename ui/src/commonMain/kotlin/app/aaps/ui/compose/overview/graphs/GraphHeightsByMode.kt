@@ -32,10 +32,15 @@ internal fun detailedHeightKey(target: GraphHeightTarget): String = when (target
     is GraphHeightTarget.Secondary -> "g:" + target.expectedSeries.joinToString("+") { it.name }
 }
 
+/** The graph type a height belongs to: Simple, Upstream (U) or Detailed (2026-12-05, per explicit request: U got its own). */
+internal enum class GraphHeightSet { Simple, Upstream, Detailed }
+
 /**
  * The heights the pencil set, per mode (see [graphHeightMode]): `{"wide-large": {"s:bg": 120, "d:g:IOB+COB": 90}}`, "s:" for a
- * Simple height, "d:" for a Detailed one. A mode with no height saved for a graph uses the height that applied before
- * 2026-12-04: the Simple height in [SimpleGraphHeights], or the Detailed one in the graph layout.
+ * Simple height, "u:" for an Upstream one, "d:" for a Detailed one. So each of the 6 modes has 3 sets of heights.
+ * A mode with no height saved for a graph uses the height that applied before 2026-12-04: the Simple height in
+ * [SimpleGraphHeights], or the Detailed one in the graph layout. A U graph with no U height of its own uses the height it used
+ * before 2026-12-05: the Simple one for the main graph and G1, the Detailed one for the graphs below.
  */
 internal data class GraphHeightsByMode(val modes: Map<String, Map<String, Int>> = emptyMap()) {
 
@@ -43,8 +48,14 @@ internal data class GraphHeightsByMode(val modes: Map<String, Map<String, Int>> 
 
     fun detailed(mode: String, target: GraphHeightTarget): Int? = modes[mode]?.get("d:" + detailedHeightKey(target))
 
-    fun with(mode: String, simple: Boolean, target: GraphHeightTarget, height: Int): GraphHeightsByMode {
-        val key = if (simple) "s:" + target.storeKey else "d:" + detailedHeightKey(target)
+    fun upstream(mode: String, target: GraphHeightTarget): Int? = modes[mode]?.get("u:" + detailedHeightKey(target))
+
+    fun with(mode: String, set: GraphHeightSet, target: GraphHeightTarget, height: Int): GraphHeightsByMode {
+        val key = when (set) {
+            GraphHeightSet.Simple   -> "s:" + target.storeKey
+            GraphHeightSet.Upstream -> "u:" + detailedHeightKey(target)
+            GraphHeightSet.Detailed -> "d:" + detailedHeightKey(target)
+        }
         val value = height.coerceIn(GraphConfig.DEFAULT_GRAPH_HEIGHT_DP, SimpleGraphHeights.maxHeight(target))
         return copy(modes = modes + (mode to (modes[mode].orEmpty() + (key to value))))
     }

@@ -333,19 +333,19 @@ class GraphViewModel(
     /** The screen mode the graphs are drawn in now, see [graphHeightMode]. GraphsSection sets it. */
     internal var heightMode: String = DEFAULT_GRAPH_HEIGHT_MODE
 
-    /**
-     * True while [target] is drawn at its Simple height: in Simple graphs, and for the main graph and G1 also in U mode,
-     * which draws those two at their Simple height.
-     */
-    private fun usesSimpleHeight(target: GraphHeightTarget): Boolean {
-        val simple = preferences.get(BooleanNonKey.ApsAutoIsfSimpleGraphs)
-        val upstream = preferences.get(BooleanNonKey.ApsAutoIsfUpstreamGraphs) && !simple
-        return simple || (upstream && (target == GraphHeightTarget.Main || target == GraphHeightTarget.Iob))
-    }
+    /** True in U graphs (Simple wins when both are set). */
+    private fun upstreamGraphsOn(): Boolean =
+        preferences.get(BooleanNonKey.ApsAutoIsfUpstreamGraphs) && !preferences.get(BooleanNonKey.ApsAutoIsfSimpleGraphs)
 
-    /** The height the pencil shows for [target]: the Simple one or the Detailed one, whichever is drawn now. */
+    /** True while [target] is drawn at its Simple height: in Simple graphs, and for the main graph and G1 also in U mode. */
+    private fun usesSimpleHeight(target: GraphHeightTarget): Boolean =
+        preferences.get(BooleanNonKey.ApsAutoIsfSimpleGraphs) ||
+            (upstreamGraphsOn() && (target == GraphHeightTarget.Main || target == GraphHeightTarget.Iob))
+
+    /** The height the pencil shows for [target]: the Simple, U or Detailed one, whichever is drawn now. */
     internal fun editorHeight(target: GraphHeightTarget, iosOrDesktop: Boolean): Int {
         val config = graphConfigFlow.value
+        if (upstreamGraphsOn()) heightsByMode.value.upstream(heightMode, target)?.let { return it }
         if (usesSimpleHeight(target)) {
             return heightsByMode.value.simple(heightMode, target) ?: simpleHeights.value.height(target, iosOrDesktop, config)
         }
@@ -359,11 +359,16 @@ class GraphViewModel(
     }
 
     /**
-     * A height set with the pencil: saved as the Simple height or the Detailed height, whichever is drawn now, for the screen
-     * mode the graphs are in now only (2026-12-04, per explicit request; before, one height served every mode).
+     * A height set with the pencil: saved as the Simple, U or Detailed height, whichever graph type is drawn now, for the screen
+     * mode the graphs are in now only (2026-12-04, per explicit request; U got its own heights on 2026-12-05).
      */
     internal fun editHeight(target: GraphHeightTarget, height: Int) {
-        val updated = heightsByMode.value.with(heightMode, usesSimpleHeight(target), target, height)
+        val set = when {
+            preferences.get(BooleanNonKey.ApsAutoIsfSimpleGraphs) -> GraphHeightSet.Simple
+            upstreamGraphsOn()                                    -> GraphHeightSet.Upstream
+            else                                                  -> GraphHeightSet.Detailed
+        }
+        val updated = heightsByMode.value.with(heightMode, set, target, height)
         preferences.put(StringNonKey.ComposeGraphHeightsByMode, updated.toJson())
     }
 

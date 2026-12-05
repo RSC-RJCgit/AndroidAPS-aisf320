@@ -838,7 +838,7 @@ fun MainScreen(
                                     }
                                 }
                             },
-                            onGripDoubleTap = {
+                            onGripTap = {
                                 if (quickLaunchVertical) {
                                     quickLaunchDragPos = position
                                 } else {

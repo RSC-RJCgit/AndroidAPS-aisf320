@@ -96,11 +96,11 @@ fun QuickLaunchToolbar(
     large: Boolean = false,
     scrollState: ScrollState = rememberScrollState(),
     // 2026-11-27, per explicit request: a grip at the start of the bar. Hold and drag it to move the bar ([onGripDrag] gets each
-    // move, [onGripDragEnd] the end); double-tap it to turn the bar between horizontal and vertical ([onGripDoubleTap]).
+    // move, [onGripDragEnd] the end); tap it to turn the bar between horizontal and vertical (a single tap since 2026-12-05, per explicit request; was a double tap) ([onGripTap]).
     // No grip when [onGripDrag] is null (the landscape rail).
     onGripDrag: ((Offset) -> Unit)? = null,
     onGripDragEnd: () -> Unit = {},
-    onGripDoubleTap: () -> Unit = {},
+    onGripTap: () -> Unit = {},
     onGripLongPress: () -> Unit = {},
 ) {
     if (items.isEmpty()) return
@@ -135,7 +135,7 @@ fun QuickLaunchToolbar(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.padding(vertical = 4.dp)
                 ) {
-                    if (onGripDrag != null) QuickLaunchGrip(vertical = true, buttonSize, gripLength, onGripDrag, onGripDragEnd, onGripDoubleTap, onGripLongPress)
+                    if (onGripDrag != null) QuickLaunchGrip(vertical = true, buttonSize, gripLength, onGripDrag, onGripDragEnd, onGripTap, onGripLongPress)
                     visibleItems.forEach { item ->
                         ToolbarIconButton(item, onActionClick, buttonSize, iconSize, tooltipBeside = true)
                     }
@@ -146,7 +146,7 @@ fun QuickLaunchToolbar(
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     // The grip stays put while the icons scroll
-                    if (onGripDrag != null) QuickLaunchGrip(vertical = false, buttonSize, gripLength, onGripDrag, onGripDragEnd, onGripDoubleTap, onGripLongPress)
+                    if (onGripDrag != null) QuickLaunchGrip(vertical = false, buttonSize, gripLength, onGripDrag, onGripDragEnd, onGripTap, onGripLongPress)
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
@@ -244,7 +244,7 @@ private fun ToolbarIconButton(
 
 internal fun quickLaunchGripLength(large: Boolean): Dp = if (large) QuickLaunchLargeButtonSize else 22.dp
 
-/** Six dots: drag to move, double-tap to turn, and long-press to toggle button size. */
+/** Six dots: drag to move, tap to turn, and long-press to toggle button size. */
 @Composable
 private fun QuickLaunchGrip(
     vertical: Boolean,
@@ -252,15 +252,15 @@ private fun QuickLaunchGrip(
     gripLength: Dp,
     onDrag: (Offset) -> Unit,
     onDragEnd: () -> Unit,
-    onDoubleTap: () -> Unit,
+    onTap: () -> Unit,
     onLongPress: () -> Unit,
 ) {
     val dotColor = MaterialTheme.colorScheme.onSurfaceVariant
-    val gripName = "Move quick launch (double-tap to turn)"
+    val gripName = "Move quick launch (tap to turn)"
     // The gesture blocks below start once; these keep them calling the newest callbacks (positions change every frame)
     val drag by rememberUpdatedState(onDrag)
     val dragEnd by rememberUpdatedState(onDragEnd)
-    val doubleTap by rememberUpdatedState(onDoubleTap)
+    val tap by rememberUpdatedState(onTap)
     val longPress by rememberUpdatedState(onLongPress)
     Box(
         contentAlignment = Alignment.Center,
@@ -273,7 +273,7 @@ private fun QuickLaunchGrip(
                 }
             }
             .pointerInput(Unit) {
-                detectTapGestures(onDoubleTap = { doubleTap() }, onLongPress = { longPress() })
+                detectTapGestures(onTap = { tap() }, onLongPress = { longPress() })
             }
             .clearAndSetSemantics {
                 contentDescription = gripName

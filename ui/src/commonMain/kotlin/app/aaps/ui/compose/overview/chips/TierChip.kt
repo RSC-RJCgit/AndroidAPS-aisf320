@@ -34,7 +34,7 @@ fun TierChip(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) 
         Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = AapsSpacing.medium)) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.bodyMedium,
+                style = chipValueTextStyle, // same size as the numbers beside the BG circle (2026-12-05)
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                 maxLines = 1
             )

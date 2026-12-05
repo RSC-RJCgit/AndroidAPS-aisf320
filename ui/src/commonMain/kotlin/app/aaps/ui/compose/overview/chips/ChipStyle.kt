@@ -66,7 +66,7 @@ internal fun largeModeOn(): Boolean {
 }
 
 /**
- * The text of the values in the chips beside the BG circle: temp target, TBR, IOB, COB and sensitivity
+ * The text of the values in the chips beside the BG circle: temp target, TBR, IOB, COB, profile, running mode and tier (the sensitivity row stays at titleMedium since 2026-12-05)
  * (2026-12-04, per explicit request: titleMedium in normal mode, larger again, titleLarge, in large mode).
  */
 internal val chipValueTextStyle: TextStyle

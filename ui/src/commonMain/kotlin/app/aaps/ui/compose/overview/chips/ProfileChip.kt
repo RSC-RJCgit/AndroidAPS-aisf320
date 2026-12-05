@@ -80,7 +80,7 @@ fun ProfileChip(
                 // keeps the scene badge on the chip when the name is long.
                 Text(
                     text = profileName,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = chipValueTextStyle, // same size as the numbers beside the BG circle (2026-12-05)
                     color = contentColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
