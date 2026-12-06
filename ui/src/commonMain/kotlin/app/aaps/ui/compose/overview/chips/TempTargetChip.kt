@@ -4,7 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -87,7 +87,7 @@ fun TempTargetChip(
         color = Color.Transparent,
         modifier = modifier
             .fillMaxWidth()
-            .height(AapsSpacing.chipHeight * LocalAapsScale.current)
+            .heightIn(min = AapsSpacing.chipHeight * LocalAapsScale.current)
             .then(
                 if (reasonState != null) Modifier.semantics { stateDescription = reasonState }
                 else Modifier

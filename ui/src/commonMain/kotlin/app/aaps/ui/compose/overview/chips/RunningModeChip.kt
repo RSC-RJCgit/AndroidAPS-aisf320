@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -95,7 +95,7 @@ fun RunningModeChip(
             shape = RoundedCornerShape(AapsSpacing.chipCornerRadius),
             color = containerColor,
             modifier = modifier
-                .height(if (enlargeClosedLoop) maxOf(chipHeight, iconSize + AapsSpacing.small * 2) else chipHeight)
+                .heightIn(min = if (enlargeClosedLoop) maxOf(chipHeight, iconSize + AapsSpacing.small * 2) else chipHeight)
         ) {
             Box(
                 modifier = Modifier

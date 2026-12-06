@@ -1,7 +1,7 @@
 package app.aaps.ui.compose.overview.chips
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -29,7 +29,7 @@ fun TierChip(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) 
         onClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onClick() },
         shape = RoundedCornerShape(AapsSpacing.chipCornerRadius),
         color = MaterialTheme.colorScheme.secondaryContainer,
-        modifier = modifier.height(AapsSpacing.chipHeight * LocalAapsScale.current)
+        modifier = modifier.heightIn(min = AapsSpacing.chipHeight * LocalAapsScale.current)
     ) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = AapsSpacing.medium)) {
             Text(
