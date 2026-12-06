@@ -373,7 +373,13 @@ fun AapsTheme(
     val scheme = if (isDark) darkColors else lightColors
     val profileViewerColors = if (isDark) DarkProfileHelperColors else LightProfileHelperColors
     val treatmentIconColors = if (isDark) DarkElementColors else LightElementColors
-    val generalColors = if (isDark) DarkGeneralColors else LightGeneralColors
+    val largeMode by preferences.observe(BooleanNonKey.QuickLaunchLargeButtons).collectAsState()
+    // 2026-12-06, per explicit request: dark theme in large mode shows the insulin text blue and the acce ISF blue as white
+    val generalColors = when {
+        !isDark   -> LightGeneralColors
+        largeMode -> DarkGeneralColors.copy(activeInsulinText = Color.White, acceIsf = Color.White)
+        else      -> DarkGeneralColors
+    }
     val snackbarColors = if (isDark) DarkSnackbarColors else LightSnackbarColors
 
     // Scale typography up on tablets, as far as the room allows. Orientation-independent.
