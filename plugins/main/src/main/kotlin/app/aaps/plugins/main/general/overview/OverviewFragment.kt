@@ -2521,7 +2521,9 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
 
     private fun updateProfile() {
         val profile = profileFunction.getProfile()
-        val tierLabel = if (profile == null) "" else tierChipLabel(profileFunction.getOriginalProfileName())
+        // 2026-12-06, per explicit request: while the profile is still loading the last label stays, so the chip does not blink out
+        val runningName = if (profile == null) "" else profileFunction.getOriginalProfileName()
+        val tierLabel = if (runningName.isBlank()) lastTierLabel else tierChipLabel(runningName).also { lastTierLabel = it }
         runOnUiThread {
             _binding ?: return@runOnUiThread
             val profileBackgroundColor = profile?.let {
@@ -2549,18 +2551,24 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
     // Fork (2026-11-25, per explicit request): the coded tier of the running profile, right of the profile ribbon.
     // tAS / tBS / tCS = Standard tier A / B / C, tAL / tBL / tCL = Low tier A / B / C; a profile in two tier roles shows
     // both (tAS·tCL). With no tier match: St100..St250 for a steroid role, S or L for the current Standard or Low role,
-    // and no chip otherwise. Same rules as the v4 TierChip.
+    // and otherwise the tier of the current Standard (or Low) role as tA / tB / tC. Same rules as the v4 TierChip.
+    // 2026-12-06, per explicit request: names match without spaces at the ends and without capitals.
+    private var lastTierLabel = ""
+
     private fun tierChipLabel(runningName: String): String {
-        if (runningName.isBlank()) return ""
-        fun matches(key: StringKey) = preferences.get(key).let { it.isNotBlank() && it == runningName }
-        val tiers = listOf(
+        fun norm(name: String) = name.trim().lowercase()
+        val running = norm(runningName)
+        if (running.isEmpty()) return ""
+        fun matches(key: StringKey) = norm(preferences.get(key)).let { it.isNotEmpty() && it == running }
+        val tierRoles = listOf(
             "tAS" to StringKey.ApsAutoIsfStandard100ProfileName,
             "tBS" to StringKey.ApsAutoIsfStandard105ProfileName,
             "tCS" to StringKey.ApsAutoIsfStandard110ProfileName,
             "tAL" to StringKey.ApsAutoIsfLow70ProfileName,
             "tBL" to StringKey.ApsAutoIsfLow80ProfileName,
             "tCL" to StringKey.ApsAutoIsfLow90ProfileName,
-        ).filter { matches(it.second) }.map { it.first }
+        )
+        val tiers = tierRoles.filter { matches(it.second) }.map { it.first }
         if (tiers.isNotEmpty()) return tiers.joinToString("·")
         listOf(
             "St100" to StringKey.ApsAutoIsfSteroid100ProfileName,
@@ -2573,7 +2581,13 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         ).firstOrNull { matches(it.second) }?.let { return it.first }
         if (matches(StringKey.ApsAutoIsfStandardProfileName)) return "S"
         if (matches(StringKey.ApsAutoIsfLowProfileName)) return "L"
-        return ""
+        // In no role: the tier of the current Standard role, else of the current Low role
+        fun tierOf(roleKey: StringKey): String? {
+            val name = norm(preferences.get(roleKey))
+            if (name.isEmpty()) return null
+            return tierRoles.firstOrNull { norm(preferences.get(it.second)) == name }?.first?.take(2)
+        }
+        return tierOf(StringKey.ApsAutoIsfStandardProfileName) ?: tierOf(StringKey.ApsAutoIsfLowProfileName) ?: ""
     }
 
     private fun updateTemporaryBasal() {

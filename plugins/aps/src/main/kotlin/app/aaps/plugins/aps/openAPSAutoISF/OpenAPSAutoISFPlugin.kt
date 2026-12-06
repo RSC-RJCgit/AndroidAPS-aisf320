@@ -11682,7 +11682,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     private fun autoIsfSettingsSnapshot(): String {
         val lines = mutableListOf<String>()
         lines.add("configuration_flavor = ${config.FLAVOR}")
-        lines.add("configuration_version = ${config.VERSION_NAME}")
+        lines.add("configuration_version = ${config.VERSION_NAME} (${config.HEAD.substringAfterLast("-g").take(4)})") // 2026-12-06: with the commit
         lines.add("configuration_application_id = ${config.APPLICATION_ID}")
         lines.add("configuration_profile = ${profileFunction.getProfileName()}")
         BooleanKey.entries.filter { it.name.contains("AutoIsf") }.forEach { lines.add("${it.key} = ${preferences.get(it)}") }

@@ -48,6 +48,10 @@ class DetermineBasalAutoISF @Inject constructor(
     @Inject lateinit var profileFunction: ProfileFunction
     @Inject lateinit var config: Config
 
+    // 2026-12-06, per explicit request: the first 4 characters of the commit after the version label ("ai321_1658 (55a8)"),
+    // so the OpenAPS tab shows which build the loop runs. HEAD is "git describe --always": a hash, or "tag-N-g<hash>".
+    private val commitShort: String get() = config.HEAD.substringAfterLast("-g").take(4)
+
     // TDD-based ratio passed from OpenAPSAutoISFPlugin via class-level properties (Option 3)
     var tddRatio: Double = 1.0
     var tdd7D: Double = 0.0
@@ -804,7 +808,7 @@ class DetermineBasalAutoISF @Inject constructor(
 
         if (autoIsfMode) {
             consoleError.add("----------------------------------")
-            consoleError.add("start AutoISF ${profile.autoISF_version} __ ${config.VERSION_NAME.takeLast(13)}")
+            consoleError.add("start AutoISF ${profile.autoISF_version} __ ${config.VERSION_NAME.takeLast(13)} ($commitShort)")
             consoleError.add("----------------------------------")
             consoleError.add("Sensitivity: ${autosens_data.sensResult}")
             consoleError.addAll(auto_isf_consoleLog)
@@ -1181,7 +1185,7 @@ class DetermineBasalAutoISF @Inject constructor(
         val TwilightTimeMins = 0
         val TwilightTimeDec = TwilightTimeAM + TwilightTimeMins / 100
         rT.reason.append(
-            " ${config.VERSION_NAME.takeLast(13)} COB: ${round(meal_data.mealCOB, 1).withoutZeros()}, Dev: ${convert_bg2(deviation.toDouble())}, BGI: ${convert_bg2(bgi)}, ISF: ${convert_isf(sens)}, CR: ${
+            " ${config.VERSION_NAME.takeLast(13)} ($commitShort) COB: ${round(meal_data.mealCOB, 1).withoutZeros()}, Dev: ${convert_bg2(deviation.toDouble())}, BGI: ${convert_bg2(bgi)}, ISF: ${convert_isf(sens)}, CR: ${
                 round(profile.carb_ratio, 2)
                     .withoutZeros()
             }, Target: ${convert_bg(target_bg)}, minPredBG ${convert_bg(minPredBG)}, minGuardBG ${convert_bg(minGuardBG)}, IOBpredBG ${convert_bg(lastIOBpredBG)}"
