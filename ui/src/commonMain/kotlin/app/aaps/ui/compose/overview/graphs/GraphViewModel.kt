@@ -126,8 +126,10 @@ class GraphViewModel(
         fun create(cache: OverviewDataCache, fullWindow: Boolean): GraphViewModel
     }
 
+    // 2026-12-06, per explicit request: in Simple graphs G1 leaves basal out whenever the main graph shows it (Simple draws no
+    // insulin columns, so basal is there on any device)
     fun hideG1Basal(display: GraphDisplay, simpleGraphs: Boolean): Boolean =
-        display.iobGraphWithoutBasal ||
+        display.iobGraphWithoutBasal || (simpleGraphs && display.basalOnBgGraph) ||
             (!simpleGraphs && config.APS && !config.AAPSCLIENT && display.basalOnBgGraph && !display.bgGraphInsulinColumns)
 
     fun uploaderBatteryLabel(now: Long): String? {

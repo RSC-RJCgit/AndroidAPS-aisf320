@@ -1,5 +1,6 @@
 package app.aaps.ui.compose.overview.chips
 
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Row
@@ -85,10 +86,15 @@ internal fun SensitivityChip(
                 tint = ElementType.SENSITIVITY.color(),
                 modifier = Modifier.size(AapsSpacing.chipIconSize)
             )
+            // 2026-12-06, per explicit request: the values scroll by themselves when they do not fit, like long profile names
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f, fill = false).basicMarquee()
+            ) {
             if (state.asText.isNotEmpty()) {
                 Text(
                     text = state.asText,
-                    style = MaterialTheme.typography.titleMedium, // normal size in large mode too (2026-12-05, per explicit request)
+                    style = chipValueTextStyle, // large in large mode again (2026-12-06, per explicit request), see the marquee row below
                     color = textColor,
                     modifier = Modifier.padding(start = AapsSpacing.medium)
                 )
@@ -99,7 +105,7 @@ internal fun SensitivityChip(
             if (state.isfFrom.isNotEmpty()) {
                 Text(
                     text = state.isfFrom,
-                    style = MaterialTheme.typography.titleMedium, // normal size in large mode too (2026-12-05, per explicit request)
+                    style = chipValueTextStyle, // large in large mode again (2026-12-06, per explicit request), see the marquee row below
                     color = textColor
                 )
                 Icon(
@@ -110,9 +116,10 @@ internal fun SensitivityChip(
                 )
                 Text(
                     text = state.isfTo,
-                    style = MaterialTheme.typography.titleMedium, // normal size in large mode too (2026-12-05, per explicit request)
+                    style = chipValueTextStyle, // large in large mode again (2026-12-06, per explicit request), see the marquee row below
                     color = textColor
                 )
+            }
             }
         }
     }

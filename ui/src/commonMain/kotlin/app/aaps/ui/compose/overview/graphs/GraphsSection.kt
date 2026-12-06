@@ -1588,6 +1588,9 @@ fun GraphsSection(
         val iobDisplay by graphViewModel.graphDisplay.collectAsStateWithLifecycle()
         val iobHeight = if (simpleGraphs) simpleHeight(GraphHeightTarget.Iob) else detailedHeight(GraphHeightTarget.Iob, graphConfig.iobHeight)
         val hideG1Basal = graphViewModel.hideG1Basal(iobDisplay, simpleGraphs)
+        // 2026-12-06, per explicit request: in Simple graphs G1 leaves the activity line out when the main graph shows it
+        val g1Overlays = if (simpleGraphs && SeriesType.ACTIVITY in simpleBgOverlays(graphConfig.bgOverlays))
+            graphConfig.iobOverlays - SeriesType.ACTIVITY else graphConfig.iobOverlays
         val iobPanelHeight = iobHeight.dp * graphHeightScale * desktopGraphScale * iosDetailedMainScale * (if (hideG1Basal) 0.67f else 1f)
         // Fork (restored after the 2026-10-16 merge): the graphs below BG keep their time labels and full height,
         // each drawn 8 dp higher as before. Upstream's pull-up covered the BG graph's own time labels.
@@ -1619,7 +1622,7 @@ fun GraphsSection(
                 derivedTimeRange = derivedTimeRange,
                 nowTimestamp = nowTimestamp,
                 scaleLookbackHours = scaleLookbackHours,
-                activityOverlay = SeriesType.ACTIVITY in graphConfig.iobOverlays,
+                activityOverlay = SeriesType.ACTIVITY in g1Overlays,
                 onVisibleRangeChanged = { iobVisibleRange = it },
                 basalSnapshot = basalSnapshot,
                 onRenderReady = { renderedGraphs = renderedGraphs + (-2 to it) },
@@ -1631,7 +1634,7 @@ fun GraphsSection(
                 // 2026-11-24, per explicit request: "Basal  Max rates" moved up beside the -/+ buttons (below), out of this label.
                 cornerLabel = (
                     listOf(stringResource(UiStrings.graph_short_number, 1), stringResource(CoreUiStrings.iob)) +
-                        graphConfig.iobOverlays.map { stringResource(seriesShortNameId(it)) }
+                        g1Overlays.map { stringResource(seriesShortNameId(it)) }
                     ).joinToString("  "),
                 modifier = Modifier
                     .fillMaxWidth()

@@ -30,6 +30,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import app.aaps.core.ui.compose.dialogs.LargeDialogText
+import app.aaps.ui.compose.overview.chips.largeModeOn
 import app.aaps.core.interfaces.nsclient.ProcessedDeviceStatusData.AutoIsfListSnapshot
 import app.aaps.core.objects.autoisf.List1Row
 import app.aaps.core.objects.autoisf.ListTick
@@ -62,7 +64,8 @@ fun List1Dialog(viewModel: ChipsViewModel) {
         CodedProfileDialog(viewModel, onDismiss = { pickProfiles = false; viewModel.refreshTierChip() })
     }
     if (viewModel.codedRolesOpen) {
-        CodedProfileDialog(viewModel, onDismiss = viewModel::closeCodedRoles)
+        // The tier chip's popup: large text in large mode (2026-12-06, per explicit request)
+        LargeDialogText(largeModeOn()) { CodedProfileDialog(viewModel, onDismiss = viewModel::closeCodedRoles) }
     }
     NotAutoIsfNotice(viewModel)
 }

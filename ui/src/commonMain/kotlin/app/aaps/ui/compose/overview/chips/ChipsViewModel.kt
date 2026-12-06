@@ -812,7 +812,8 @@ class ChipsViewModel(
             rxBus.send(
                 EventShowDialog.Ok(
                     title = rh.gs(CoreUiStrings.iob),
-                    message = message
+                    message = message,
+                    largeText = preferences.get(BooleanNonKey.QuickLaunchLargeButtons)
                 )
             )
         }

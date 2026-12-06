@@ -21,7 +21,9 @@ sealed class EventShowDialog : Event() {
     data class Ok(
         val title: String,
         val message: String,
-        val onOk: (() -> Unit)? = null
+        val onOk: (() -> Unit)? = null,
+        /** Large text (2026-12-06, per explicit request): the IOB and TBR chip popups in large mode. */
+        val largeText: Boolean = false
     ) : EventShowDialog()
 
     /**

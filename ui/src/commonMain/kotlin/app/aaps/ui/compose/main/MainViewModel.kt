@@ -884,7 +884,7 @@ class MainViewModel(
                 else
                     rh.gs(UiStrings.no_temp_basal_running)
             }
-            rxBus.send(EventShowDialog.Ok(title = title, message = message))
+            rxBus.send(EventShowDialog.Ok(title = title, message = message, largeText = preferences.get(BooleanNonKey.QuickLaunchLargeButtons)))
         }
     }
 

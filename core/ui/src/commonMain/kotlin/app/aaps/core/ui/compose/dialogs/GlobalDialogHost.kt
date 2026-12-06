@@ -77,12 +77,13 @@ fun GlobalDialogHost(rxBus: RxBus) {
     val (event, choice) = active
 
     when (event) {
-        is EventShowDialog.Ok          ->
+        is EventShowDialog.Ok          -> LargeDialogText(event.largeText) {
             OkDialog(
                 title = event.title,
                 message = event.message,
                 onDismiss = { choice.complete(true) }
             )
+        }
 
         is EventShowDialog.OkCancel    -> {
             // Structured confirmation lines win and are themed here (render time); otherwise fall back to
