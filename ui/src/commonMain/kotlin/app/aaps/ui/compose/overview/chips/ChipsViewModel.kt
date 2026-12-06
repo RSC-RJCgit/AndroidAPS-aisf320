@@ -344,8 +344,23 @@ class ChipsViewModel(
     var codedRolesOpen by mutableStateOf(false)
         private set
 
+    // 2026-12-06, per explicit request: while the profile is still loading (no name yet) the last label stays, so the chip
+    // does not blink out
     fun refreshTierChip() {
-        viewModelScope.launch { tierChipText = tierChipLabel(profileFunction.getOriginalProfileName()) { preferences.get(it) } }
+        viewModelScope.launch {
+            val running = profileFunction.getOriginalProfileName()
+            if (running.isBlank()) return@launch
+            tierChipText = tierChipLabel(running) { preferences.get(it) }
+        }
+    }
+
+    // 2026-12-06, per explicit request: a role change (by hand, an automation or a client taking the loop phone's roles)
+    // updates the chip at once
+    init {
+        viewModelScope.launch {
+            @OptIn(FlowPreview::class)
+            merge(*tierChipRoleKeys.map { preferences.observe(it) }.toTypedArray()).debounce(300L).collect { refreshTierChip() }
+        }
     }
 
     fun openCodedRoles() {

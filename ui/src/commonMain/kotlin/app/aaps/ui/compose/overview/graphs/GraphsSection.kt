@@ -172,6 +172,9 @@ private var nextGraphSectionId = 1
 /** Moves the pill up over the treatment belt (48 dp, of which 16 dp overlap the BG graph). */
 private val INSPECT_PILL_OFFSET = (-32).dp
 
+/** Width of the layout switch button in the screen's top right corner, which covers the first graph's corner in split. */
+private val SPLIT_SWITCH_BUTTON_WIDTH = 48.dp
+
 /** Size of the edit button (pencil) on a graph. The icon in it is 16 dp. */
 private val GRAPH_EDIT_BUTTON_SIZE = 28.dp
 
@@ -1486,7 +1489,9 @@ fun GraphsSection(
             val shownSpanText = shownGraphSpanText(bgVisibleTimeRange)
             if (shownSpanText != null || hpText != null || batteryText != null || showZoomButtons || !isSimpleMode) {
                 Row(
-                    modifier = Modifier.align(Alignment.TopEnd).padding(end = 4.dp, top = 2.dp),
+                    // 2026-12-06, per explicit request: in the split layout the layout switch button sits over this corner
+                    // and hid the pencil, so the row moves left of it there
+                    modifier = Modifier.align(Alignment.TopEnd).padding(end = 4.dp + if (splitLayout) SPLIT_SWITCH_BUTTON_WIDTH else 0.dp, top = 2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     shownSpanText?.let {
