@@ -11657,6 +11657,8 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 rt.reason.append("AcceIsfWeight: ${round(bgAccel_ISF_weight, 2)} ;")
                 // For the ppwt column of a KMP client's AutoISF table (2026-10-21, per explicit request)
                 rt.reason.append("ppIsfWeight: ${round(pp_ISF_weight, 2)} ;")
+                // 2026-12-06, per explicit request: the running profile and its tier, for the graph pill of a v4 client
+                profileTierText().takeIf { it.isNotBlank() }?.let { rt.reason.append("ProfTier: $it ;") }
                 // LowBG state, logged EVERY cycle (not only when the recent-low rebound guard in
                 // DetermineBasalAutoISF.kt actually fires) so the exporter's LowBG column shows whether
                 // the guard was armed at any given row, not merely where it bit. That distinction is the
@@ -11676,6 +11678,45 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         }
         disposable += persistenceLayer.insertOrUpdateAutoIsfValues(autoIsfValues).subscribe()
         rxBus.send(EventOpenAPSUpdateGui())
+    }
+
+    /**
+     * The running profile and its tier for the "ProfTier:" reason line (2026-12-06, per explicit request), e.g.
+     * "Standard 2 · tAS". Same tier rules as the overview's tier chip and the v4 loop row; names match without end
+     * spaces or capitals.
+     */
+    private fun profileTierText(): String {
+        val original = profileFunction.getOriginalProfileName().trim()
+        if (original.isEmpty()) return ""
+        val shown = profileFunction.getProfileName().trim().ifEmpty { original }
+        fun norm(name: String) = name.trim().lowercase()
+        val running = norm(original)
+        val tierRoles = listOf(
+            "tAS" to StringKey.ApsAutoIsfStandard100ProfileName, "tBS" to StringKey.ApsAutoIsfStandard105ProfileName,
+            "tCS" to StringKey.ApsAutoIsfStandard110ProfileName, "tAL" to StringKey.ApsAutoIsfLow70ProfileName,
+            "tBL" to StringKey.ApsAutoIsfLow80ProfileName, "tCL" to StringKey.ApsAutoIsfLow90ProfileName,
+        )
+        val steroidRoles = listOf(
+            "St100" to StringKey.ApsAutoIsfSteroid100ProfileName, "St110" to StringKey.ApsAutoIsfSteroid110ProfileName,
+            "St130" to StringKey.ApsAutoIsfSteroid130ProfileName, "St150" to StringKey.ApsAutoIsfSteroid150ProfileName,
+            "St190" to StringKey.ApsAutoIsfSteroid190ProfileName, "St250" to StringKey.ApsAutoIsfSteroid250ProfileName,
+            "St300" to StringKey.ApsAutoIsfSteroid300ProfileName,
+        )
+        fun matches(key: StringKey) = norm(preferences.get(key)).let { it.isNotEmpty() && it == running }
+        fun tierOf(roleKey: StringKey): String? {
+            val name = norm(preferences.get(roleKey))
+            if (name.isEmpty()) return null
+            return tierRoles.firstOrNull { norm(preferences.get(it.second)) == name }?.first?.take(2)
+        }
+        val tier = tierRoles.filter { matches(it.second) }.map { it.first }.joinToString("·").ifEmpty {
+            steroidRoles.firstOrNull { matches(it.second) }?.first
+                ?: (if (matches(StringKey.ApsAutoIsfStandardProfileName)) "S" else null)
+                ?: (if (matches(StringKey.ApsAutoIsfLowProfileName)) "L" else null)
+                ?: tierOf(StringKey.ApsAutoIsfStandardProfileName) ?: tierOf(StringKey.ApsAutoIsfLowProfileName) ?: ""
+        }
+        // The reason line ends at " ;", so the text itself must not hold one
+        val text = if (tier.isEmpty()) shown else "$shown · $tier"
+        return text.replace(";", ",").take(60)
     }
 
     /** Stable, sorted snapshot mirrored to AAPSClient with each AutoISF device-status result. */
