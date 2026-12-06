@@ -6,8 +6,10 @@ import androidx.sqlite.execSQL
 import app.aaps.database.migration35to36
 import app.aaps.database.migration36to37
 import app.aaps.database.migration37to38
+import app.aaps.database.addColumnIfMissing
 import app.aaps.database.migration38to39
 import app.aaps.database.entities.TABLE_APS_RESULTS
+import app.aaps.database.entities.TABLE_AUTO_ISF_VALUES
 import app.aaps.database.entities.TABLE_BOLUSES
 import app.aaps.database.entities.TABLE_CARBS
 import app.aaps.database.entities.TABLE_CALIBRATION_ENTRIES
@@ -401,6 +403,15 @@ private val migration40to41 = object : Migration(40, 41) {
     }
 }
 
+// 2026-12-06, per explicit request: each AutoISF loop row keeps the running profile and its tier (the graph pill shows it).
+// Older rows stay blank.
+private val migration41to42 = object : Migration(41, 42) {
+    override fun migrate(connection: SQLiteConnection) {
+        connection.addColumnIfMissing(TABLE_AUTO_ISF_VALUES, "profileTier", "TEXT NOT NULL DEFAULT ''")
+        dropCustomIndexes(connection)
+    }
+}
+
 /** Every migration, in order. Passed to the Room builder by each platform. */
 internal val databaseMigrations: Array<Migration> = arrayOf(
     migration22to23,
@@ -424,4 +435,5 @@ internal val databaseMigrations: Array<Migration> = arrayOf(
     // Upstream's 35 to 36, renumbered: it rewrites glucose source sensor names and changes no table.
     migration39to40,
     migration40to41,
+    migration41to42,
 )

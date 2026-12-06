@@ -43,4 +43,9 @@ data class AIV(
     val basal: Double = 0.0,
     /** Care-portal notes written during this loop. Empty when there were none. */
     val note: String = "",
+    /**
+     * The running profile and its tier at this loop, e.g. "Standard 2 · tAS" or "Standard 2 50% · tCL" (2026-12-06, per
+     * explicit request: the graph pill shows it). Empty for loops before this field existed.
+     */
+    val profileTier: String = "",
 )

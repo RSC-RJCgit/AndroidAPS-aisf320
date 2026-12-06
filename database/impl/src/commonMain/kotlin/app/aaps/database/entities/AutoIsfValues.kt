@@ -38,4 +38,5 @@ data class AutoIsfValues(
     var cob: Double = 0.0,
     var basal: Double = 0.0,
     var note: String = "",
+    var profileTier: String = "",
 )

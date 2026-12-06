@@ -51,7 +51,7 @@ import app.aaps.database.entities.VersionChange
 
 // This branch used 36 to 39 for AutoISF and 39 to 40 for upstream's glucose source rewrite.
 // Version 41 preserves imported carb nutrition and source/FPU links.
-const val DATABASE_VERSION = 41
+const val DATABASE_VERSION = 42
 
 @Database(
     version = DATABASE_VERSION,

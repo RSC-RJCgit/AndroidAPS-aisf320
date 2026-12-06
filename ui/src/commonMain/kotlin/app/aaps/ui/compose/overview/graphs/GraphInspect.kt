@@ -546,6 +546,7 @@ fun GraphInspectEffects(
                 predictions = predictions,
                 iob = iobGraph.iob,
                 loopIob = autoIsfLoop.loopIob,
+                profileTiers = autoIsfLoop.profileTiers,
                 cob = cobGraph.cob,
                 actualBasal = basalGraph.actualBasal,
                 profileBasal = basalGraph.profileBasal,
@@ -632,7 +633,9 @@ data class InspectData(
     /** The running mode at that time, or null for closed loop, which the belt does not colour either. */
     val runningMode: RM.Mode? = null,
     /** The treatment belt's events at that time: notes, exercise, announcements. */
-    val events: List<TherapyEventGraphPoint> = emptyList()
+    val events: List<TherapyEventGraphPoint> = emptyList(),
+    /** The running profile and tier of the loop row within 3 minutes, e.g. "Standard 2 · tAS" (2026-12-06). Null without one. */
+    val profileTier: String? = null
 )
 
 /** The nearest reading to [timestamp], with the values and treatments at its time. */
@@ -650,7 +653,9 @@ fun inspectDataAt(
     therapyEvents: List<TherapyEventGraphPoint>,
     runningModes: List<RunningModeSegment> = emptyList(),
     /** The loop's own IOB per loop row (AutoISF rows). Shown in place of [iob] when a row is within 3 minutes (2026-11-20). */
-    loopIob: List<GraphDataPoint> = emptyList()
+    loopIob: List<GraphDataPoint> = emptyList(),
+    /** The running profile and tier per loop row (2026-12-06, per explicit request); the row within 3 minutes is shown. */
+    profileTiers: List<Pair<Long, String>> = emptyList()
 ): InspectData {
     // The time snaps to a reading or, after the last reading, to a prediction point. So a hold on
     // any graph steps through the same times as a hold on the BG graph, in steps of a reading, not
@@ -688,7 +693,8 @@ fun inspectDataAt(
             event.isOnBelt() &&
                 (abs(event.timestamp - timestamp) <= INSPECT_TREATMENT_MS || event.duration > 0 && time in event.timestamp..endOf(event.timestamp, event.duration))
         },
-        ukfShortDelta = bg?.let { ukfShortDelta(bgReadings, it) }
+        ukfShortDelta = bg?.let { ukfShortDelta(bgReadings, it) },
+        profileTier = profileTiers.nearest(time) { it.first }?.takeIf { abs(it.first - time) <= LOOP_IOB_REACH_MS }?.second
     )
 }
 
@@ -732,6 +738,9 @@ internal fun shownCob(cob: Double?): Int? = cob?.roundToInt()?.takeIf { it > 0 }
 
 /** A loop row further than this from the shown time leaves the IOB to the IOB curve. */
 private const val LOOP_IOB_REACH_MS = 3 * 60_000L
+
+/** The pill's profile and tier text (2026-12-06, per explicit request: yellow). */
+private val PILL_PROFILE_TIER_YELLOW = Color(0xFFFFD600)
 
 private fun <T> List<T>.nearest(timestamp: Long, time: (T) -> Long): T? =
     minByOrNull { abs(time(it) - timestamp) }?.takeIf { abs(time(it) - timestamp) <= INSPECT_MATCH_MS }
@@ -802,6 +811,8 @@ fun GraphInspectPill(
                     PillItem(IcBgCheck, label, AapsTheme.elementColors.bgCheck)
                 }
                 // The treatment belt's items, same icons and colours as on the belt
+                // The loop's running profile and tier at that time, in yellow (2026-12-06, per explicit request)
+                data.profileTier?.let { PillText(it, PILL_PROFILE_TIER_YELLOW) }
                 data.runningMode?.let { mode ->
                     PillItem(mode.toIcon(), mode.label(), mode.beltColor(AapsTheme.elementColors))
                 }

@@ -1150,6 +1150,8 @@ open class OpenAPSAutoISFPlugin(
             val iobThEffective = if (autoIsfFactors.recorded && use_iobTH) iobTHvirtual / iobTHtolerance * 100.0
             else if (autoIsfFactors.recorded) oapsProfile.max_iob
             else 0.0
+            // 2026-12-06, per explicit request: the running profile and its tier, kept with the loop row and sent to clients
+            val profileTier = if (autoIsfFactors.recorded) profileTierText() else ""
             if (autoIsfFactors.recorded) {
                 attachAutoIsfForNightscout(
                     rt = it,
@@ -1166,6 +1168,7 @@ open class OpenAPSAutoISFPlugin(
                     basal = currentTemp.rate,
                     profile = oapsProfile,
                     profilePercentage = profile_percentage,
+                    profileTier = profileTier,
                 )
             }
             determineBasalAutoISF.smbStackStartToStore?.let { start ->
@@ -1258,6 +1261,7 @@ open class OpenAPSAutoISFPlugin(
                         cob = mealData.mealCOB,
                         basal = currentTemp.rate,
                         note = cycleNotes.toString().take(80),
+                        profileTier = profileTier,
                     )
                 )
             }
@@ -6995,6 +6999,46 @@ open class OpenAPSAutoISFPlugin(
         }
     }
 
+    /**
+     * The running profile and its tier for the loop row and the "ProfTier:" reason line (2026-12-06, per explicit request),
+     * e.g. "Standard 2 · tAS" or "Standard 2(50%) · tCL". Same tier rules as the overview's tier chip: tAS..tCL for a tier
+     * role (both when in two), St100..St300 for a steroid role, S or L for the Standard or Low role, else the tier of the
+     * current Standard (or Low) role as tA / tB / tC. Names match without end spaces or capitals.
+     */
+    private suspend fun profileTierText(): String {
+        val original = profileFunction.getOriginalProfileName().trim()
+        if (original.isEmpty()) return ""
+        val shown = profileFunction.getProfileName().trim().ifEmpty { original }
+        fun norm(name: String) = name.trim().lowercase()
+        val running = norm(original)
+        val tierRoles = listOf(
+            "tAS" to StringKey.ApsAutoIsfStandard100ProfileName, "tBS" to StringKey.ApsAutoIsfStandard105ProfileName,
+            "tCS" to StringKey.ApsAutoIsfStandard110ProfileName, "tAL" to StringKey.ApsAutoIsfLow70ProfileName,
+            "tBL" to StringKey.ApsAutoIsfLow80ProfileName, "tCL" to StringKey.ApsAutoIsfLow90ProfileName,
+        )
+        val steroidRoles = listOf(
+            "St100" to StringKey.ApsAutoIsfSteroid100ProfileName, "St110" to StringKey.ApsAutoIsfSteroid110ProfileName,
+            "St130" to StringKey.ApsAutoIsfSteroid130ProfileName, "St150" to StringKey.ApsAutoIsfSteroid150ProfileName,
+            "St190" to StringKey.ApsAutoIsfSteroid190ProfileName, "St250" to StringKey.ApsAutoIsfSteroid250ProfileName,
+            "St300" to StringKey.ApsAutoIsfSteroid300ProfileName,
+        )
+        fun matches(key: StringKey) = norm(preferences.get(key)).let { it.isNotEmpty() && it == running }
+        fun tierOf(roleKey: StringKey): String? {
+            val name = norm(preferences.get(roleKey))
+            if (name.isEmpty()) return null
+            return tierRoles.firstOrNull { norm(preferences.get(it.second)) == name }?.first?.take(2)
+        }
+        val tier = tierRoles.filter { matches(it.second) }.map { it.first }.joinToString("·").ifEmpty {
+            steroidRoles.firstOrNull { matches(it.second) }?.first
+                ?: (if (matches(StringKey.ApsAutoIsfStandardProfileName)) "S" else null)
+                ?: (if (matches(StringKey.ApsAutoIsfLowProfileName)) "L" else null)
+                ?: tierOf(StringKey.ApsAutoIsfStandardProfileName) ?: tierOf(StringKey.ApsAutoIsfLowProfileName) ?: ""
+        }
+        // The reason line ends at " ;", so the text itself must not hold one
+        val text = if (tier.isEmpty()) shown else "$shown · $tier"
+        return text.replace(";", ",").take(60)
+    }
+
     private fun lowLadderNames(): List<String> = listOf(
         preferences.get(StringKey.ApsAutoIsfLow70ProfileName).trim(),
         preferences.get(StringKey.ApsAutoIsfLow80ProfileName).trim(),
@@ -7787,6 +7831,7 @@ open class OpenAPSAutoISFPlugin(
         basal: Double,
         profile: OapsProfileAutoIsf,
         profilePercentage: Int,
+        profileTier: String = "",
     ) {
         rt.autoIsfAcce = factors.acceIsf
         rt.autoIsfBg = factors.bgIsf
@@ -7817,6 +7862,8 @@ open class OpenAPSAutoISFPlugin(
         rt.reason.append("mealCOB: ${round(cob, 1)} ;")
         rt.reason.append("basalRate: ${round(basal, 2)} ;")
         rt.reason.append("targetMgdl: ${round(targetMgdl, 1)} ;")
+        // 2026-12-06, per explicit request: a client reads this into its loop row for the graph pill
+        if (profileTier.isNotBlank()) rt.reason.append("ProfTier: $profileTier ;")
         // Display-only text, the same names the 3426 master writes, so a client shows the same detail from either
         // master. Nothing here feeds the dosing.
         val deltaAccl = if (kotlin.math.abs(factors.shortAvgDelta) == 0.0) 0.0

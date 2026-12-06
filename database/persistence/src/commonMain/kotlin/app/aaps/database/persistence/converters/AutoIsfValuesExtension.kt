@@ -29,6 +29,7 @@ fun AutoIsfValues.fromDb(): AIV =
         cob = cob,
         basal = basal,
         note = note,
+        profileTier = profileTier,
     )
 
 fun AIV.toDb(): AutoIsfValues =
@@ -57,4 +58,5 @@ fun AIV.toDb(): AutoIsfValues =
         cob = cob,
         basal = basal,
         note = note,
+        profileTier = profileTier,
     )

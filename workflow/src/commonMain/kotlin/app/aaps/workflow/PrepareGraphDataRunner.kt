@@ -975,6 +975,7 @@ class PrepareGraphDataRunner(
                 acceWeight = autoIsfRows.map { GraphDataPoint(it.timestamp, it.acceIsfWeight) },
                 ppWeight = autoIsfRows.map { GraphDataPoint(it.timestamp, it.ppIsfWeight) },
                 loopIob = autoIsfRows.map { GraphDataPoint(it.timestamp, it.iob) },
+                profileTiers = autoIsfRows.filter { it.profileTier.isNotBlank() }.map { it.timestamp to it.profileTier },
                 hypoPrediction = hypoPrediction,
                 hypoPredictionAt = latestAutoIsf?.timestamp,
                 statusTarget = currentAutoIsf?.let { statusTargetLine(it) },

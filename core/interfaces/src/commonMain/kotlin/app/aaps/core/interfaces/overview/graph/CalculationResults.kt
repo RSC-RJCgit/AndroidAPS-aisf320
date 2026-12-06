@@ -218,6 +218,8 @@ data class AutoIsfGraphData(
     val ppWeight: List<GraphDataPoint> = emptyList(),
     /** The loop's own IOB at each loop row, in U (on a client: the loop phone's, from its results); see the long-press panel. */
     val loopIob: List<GraphDataPoint> = emptyList(),
+    /** The running profile and tier at each loop row ("Standard 2 · tAS"), blank rows left out; see the long-press panel (2026-12-06). */
+    val profileTiers: List<Pair<Long, String>> = emptyList(),
     /** Latest hypo prediction in mmol, or null when the UKF 5 minute change is missing. */
     val hypoPrediction: Double? = null,
     /** Time of the loop row [hypoPrediction] came from (2026-11-24), so a late one can be shown with its age. */

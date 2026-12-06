@@ -17,6 +17,9 @@ private val mealCobRegex = Regex("""mealCOB:\s*([0-9.]+)""")
 private val basalRateRegex = Regex("""basalRate:\s*([0-9.]+)""")
 private val targetMgdlRegex = Regex("""targetMgdl:\s*([0-9.]+)""")
 
+/** The loop phone's running profile and tier, e.g. "ProfTier: Standard 2 · tAS ;" (2026-12-06, per explicit request). */
+private val profTierRegex = Regex("""ProfTier:\s*([^;]*?)\s*;""")
+
 /**
  * One history row from a loop result the live phone already uploaded.
  * Returns null when that result has no AutoISF fields and no delta text.
@@ -64,6 +67,7 @@ internal fun receivedAutoIsfRow(
         fslCalSlope = firstNumber(fslCalSlopeRegex, reason) ?: 0.0,
         cob = firstNumber(mealCobRegex, reason) ?: rt.COB ?: 0.0,
         basal = firstNumber(basalRateRegex, reason) ?: enactedRate ?: rt.rate ?: 0.0,
+        profileTier = profTierRegex.find(reason)?.groupValues?.get(1).orEmpty(),
     )
 }
 
