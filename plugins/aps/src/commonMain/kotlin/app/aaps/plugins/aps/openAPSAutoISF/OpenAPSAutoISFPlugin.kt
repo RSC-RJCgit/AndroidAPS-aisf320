@@ -1209,67 +1209,82 @@ open class OpenAPSAutoISFPlugin(
             lastCycleSmb = determineBasalResult.smb
             lastCycleSmbAt = now
             lastCycleInsulinReq = it.insulinReq
-            // 2026-10-16, per explicit request: full AAPS on the Virtual pump only. On 16 Oct the 3426 one ran on Live (a real pump).
-            if (determineBasalAutoISF.uamBoostFiredThisCycle && activePlugin.activePump is VirtualPump && !config.AAPSCLIENT) {
-                val calc = uamTier3PseudoWizardEntry(
-                    timestamp = now,
-                    smbDelivered = determineBasalResult.smb,
-                    glucoseMgdl = glucoseStatus.glucose,
-                    targetLowMgdl = profile.getTargetLowMgdl(),
-                    targetHighMgdl = profile.getTargetHighMgdl(),
-                    isfMgdl = profile.getIsfMgdl("UamTier3PseudoWizard"),
-                    ic = profile.getIc(),
-                    profileName = profileFunction.getProfileName(),
-                )
-                if (calc != null) {
-                    try {
-                        persistenceLayer.insertOrUpdateBolusCalculatorResult(calc)
-                    } catch (error: Exception) {
-                        aapsLogger.error(LTag.APS, "Failed to save UAM Tier 3 pseudo-wizard calc", error)
-                    }
-                    // 2026-10-16, per explicit request: its fat and protein are really scheduled as a Warsaw FPU series, through
-                    // the same scheduler as a confirmed wizard: it cancels a series still waiting from an earlier wizard, and a
-                    // later wizard cancels it. Each dose keeps its BG and insulinReq checks. The 10 g carbs stay calc-only.
-                    // 2026-10-18: scaled by the activity factor (0.5 while walking). At 0 the boost was off, so this is not reached.
-                    scheduleTier3Fpu(tier3Activity, profile.getIc(), iobArray[0].iob)
-                }
-            }
+            // Moved to its own function on 2026-12-07: this loop body went over the JVM's 64 KB method size limit (Android and desktop)
+            saveUamTier3PseudoWizard(now, determineBasalResult.smb, glucoseStatus.glucose, profile, tier3Activity, iobArray[0].iob)
             if (autoIsfFactors.recorded) {
-                persistenceLayer.insertAutoIsfValue(
-                    AIV(
-                        timestamp = now,
-                        acceIsf = autoIsfFactors.acceIsf,
-                        bgIsf = autoIsfFactors.bgIsf,
-                        ppIsf = autoIsfFactors.ppIsf,
-                        duraIsf = autoIsfFactors.duraIsf,
-                        finalIsf = autoIsfFactors.finalIsf,
-                        glucose = autoIsfFactors.glucose,
-                        delta = autoIsfFactors.delta,
-                        shortAvgDelta = autoIsfFactors.shortAvgDelta,
-                        longAvgDelta = autoIsfFactors.longAvgDelta,
-                        bgAcceleration = autoIsfFactors.bgAcceleration,
-                        iob = iobData.iob,
-                        smbDelivered = determineBasalResult.smb,
-                        ukfRawBgl = ukf.glucose ?: 0.0,
-                        iobThEffective = iobThEffective,
-                        targetMgdl = oapsProfile.target_bg,
-                        uamCarbImpact = determineBasalAutoISF.uamCarbImpactToStore,
-                        smbDeliveryRatio = smb_delivery_ratio,
-                        acceIsfWeight = bgAccel_ISF_weight,
-                        ppIsfWeight = pp_ISF_weight,
-                        fslCalSlope = preferences.get(DoubleKey.FslCalSlope),
-                        cob = mealData.mealCOB,
-                        basal = currentTemp.rate,
-                        note = cycleNotes.toString().take(80),
-                        profileTier = profileTier,
-                    )
-                )
+                saveLoopRow(now, autoIsfFactors, iobData.iob, determineBasalResult.smb, ukf.glucose ?: 0.0, iobThEffective,
+                    oapsProfile.target_bg, mealData.mealCOB, currentTemp.rate, profileTier)
             }
             aapsLogger.debug(LTag.APS, "Result: $it")
             rxBus.send(EventAPSCalculationFinished())
         }
 
         rxBus.send(EventOpenAPSUpdateGui())
+    }
+
+    /** The UAM Tier 3 pseudo-wizard entry and its FPU series, Virtual pump only (moved out of [invoke] on 2026-12-07, method size limit). */
+    private suspend fun saveUamTier3PseudoWizard(now: Long, smbDelivered: Double, glucoseMgdl: Double, profile: Profile, tier3Activity: Double, iob: Double) {
+        // 2026-10-16, per explicit request: full AAPS on the Virtual pump only. On 16 Oct the 3426 one ran on Live (a real pump).
+        if (determineBasalAutoISF.uamBoostFiredThisCycle && activePlugin.activePump is VirtualPump && !config.AAPSCLIENT) {
+            val calc = uamTier3PseudoWizardEntry(
+                timestamp = now,
+                smbDelivered = smbDelivered,
+                glucoseMgdl = glucoseMgdl,
+                targetLowMgdl = profile.getTargetLowMgdl(),
+                targetHighMgdl = profile.getTargetHighMgdl(),
+                isfMgdl = profile.getIsfMgdl("UamTier3PseudoWizard"),
+                ic = profile.getIc(),
+                profileName = profileFunction.getProfileName(),
+            )
+            if (calc != null) {
+                try {
+                    persistenceLayer.insertOrUpdateBolusCalculatorResult(calc)
+                } catch (error: Exception) {
+                    aapsLogger.error(LTag.APS, "Failed to save UAM Tier 3 pseudo-wizard calc", error)
+                }
+                // 2026-10-16, per explicit request: its fat and protein are really scheduled as a Warsaw FPU series, through
+                // the same scheduler as a confirmed wizard: it cancels a series still waiting from an earlier wizard, and a
+                // later wizard cancels it. Each dose keeps its BG and insulinReq checks. The 10 g carbs stay calc-only.
+                // 2026-10-18: scaled by the activity factor (0.5 while walking). At 0 the boost was off, so this is not reached.
+                scheduleTier3Fpu(tier3Activity, profile.getIc(), iob)
+            }
+        }
+    }
+
+    /** Stores this loop's AutoISF row (moved out of [invoke] on 2026-12-07, method size limit). */
+    private suspend fun saveLoopRow(
+        now: Long, factors: AutoIsfFactors, iob: Double, smbDelivered: Double, ukfRawBgl: Double, iobThEffective: Double,
+        targetMgdl: Double, cob: Double, basal: Double, profileTier: String,
+    ) {
+        persistenceLayer.insertAutoIsfValue(
+            AIV(
+                timestamp = now,
+                acceIsf = factors.acceIsf,
+                bgIsf = factors.bgIsf,
+                ppIsf = factors.ppIsf,
+                duraIsf = factors.duraIsf,
+                finalIsf = factors.finalIsf,
+                glucose = factors.glucose,
+                delta = factors.delta,
+                shortAvgDelta = factors.shortAvgDelta,
+                longAvgDelta = factors.longAvgDelta,
+                bgAcceleration = factors.bgAcceleration,
+                iob = iob,
+                smbDelivered = smbDelivered,
+                ukfRawBgl = ukfRawBgl,
+                iobThEffective = iobThEffective,
+                targetMgdl = targetMgdl,
+                uamCarbImpact = determineBasalAutoISF.uamCarbImpactToStore,
+                smbDeliveryRatio = smb_delivery_ratio,
+                acceIsfWeight = bgAccel_ISF_weight,
+                ppIsfWeight = pp_ISF_weight,
+                fslCalSlope = preferences.get(DoubleKey.FslCalSlope),
+                cob = cob,
+                basal = basal,
+                note = cycleNotes.toString().take(80),
+                profileTier = profileTier,
+            )
+        )
     }
 
     override fun getGlucoseStatusData(allowOldData: Boolean): GlucoseStatus? = glucoseStatusCalculatorAutoIsf.getGlucoseStatusData(allowOldData)
