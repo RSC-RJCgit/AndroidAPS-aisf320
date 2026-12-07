@@ -338,6 +338,8 @@
     <string name="coded_role_low_a">Low tier A</string>
     <string name="coded_role_low_b">Low tier B</string>
     <string name="coded_role_low_c">Low tier C</string>
+    <string name="pill_set_role" comment="%1$s = role name, %2$s = profile name. Example: Role Standard tier B = Standard 2">Role %1$s = %2$s</string>
+    <string name="pill_set_role_cleared" comment="%1$s = role name. Example: Role Standard tier B cleared">Role %1$s cleared</string>
     <string name="coded_role_steroid_a">Steroid tier A</string>
     <string name="coded_role_steroid_b">Steroid tier B</string>
     <string name="coded_role_steroid_c">Steroid tier C</string>

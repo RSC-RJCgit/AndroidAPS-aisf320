@@ -79,6 +79,7 @@ import app.aaps.core.ui.compose.navigation.color
 import app.aaps.core.ui.compose.navigation.icon
 import app.aaps.core.ui.compose.stringResource
 import app.aaps.ui.UiStrings
+import app.aaps.ui.compose.profileManagement.codedRoleLabel
 import app.aaps.ui.compose.overview.chips.toIcon
 import com.patrykandpatrick.vico.compose.cartesian.CartesianDrawingContext
 import com.patrykandpatrick.vico.compose.cartesian.axis.Axis
@@ -818,7 +819,7 @@ fun GraphInspectPill(
                 }
                 data.events.forEach { event ->
                     PillItem(
-                        event.eventType.beltIcon(), event.label, event.eventType.beltColor(AapsTheme.elementColors),
+                        event.eventType.beltIcon(), pillEventLabel(event.label), event.eventType.beltColor(AapsTheme.elementColors),
                         maxLines = PILL_EVENT_MAX_LINES
                     )
                 }
@@ -943,4 +944,21 @@ private fun PillTriangle(pointsUp: Boolean, color: Color) {
         }
         drawPath(path, color)
     }
+}
+
+/** "SetRole <key>=<profile>" note text, e.g. "SetRole autoisf_standard105_profile_name=Standard 2". */
+private val SET_ROLE_NOTE = Regex("""^SetRole\s+(\S+?)=(.*)$""", RegexOption.DOT_MATCHES_ALL)
+
+/**
+ * A belt event's text for the pill. A "SetRole" note shows the role's own name instead of its stored key
+ * (2026-12-07, per explicit request): "Role Standard tier B = Standard 2", or "Role Standard tier B cleared" when
+ * nothing follows "=". The note itself is unchanged, the masters read the key.
+ */
+@Composable
+private fun pillEventLabel(label: String): String {
+    val match = SET_ROLE_NOTE.find(label.trim()) ?: return label
+    val role = codedRoleLabel(match.groupValues[1])
+    val profile = match.groupValues[2].trim()
+    return if (profile.isEmpty()) stringResource(UiStrings.pill_set_role_cleared, role)
+    else stringResource(UiStrings.pill_set_role, role, profile)
 }
