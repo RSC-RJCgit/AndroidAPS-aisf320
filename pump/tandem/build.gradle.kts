@@ -12,21 +12,6 @@ android {
 
     namespace = "app.aaps.pump.tandem"
 
-    // defaultConfig {
-    //     ksp {
-    //         arg("room.incremental", "true")
-    //         arg("room.schemaLocation", "$projectDir/schemas")
-    //     }
-    // }
-
-
-    // buildFeatures {
-    //     compose=true
-    // }
-    //
-    // composeOptions {
-    //     kotlinCompilerExtensionVersion="1.5.3"
-    // }
 }
 
 
@@ -44,11 +29,11 @@ dependencies {
     implementation(project(":core:keys"))
     implementation(project(":core:ui"))
 
-    implementation(libs.jetbrains.compose.ui.tooling.preview)
-    debugImplementation(libs.jetbrains.compose.ui.tooling)
-
     testImplementation(project(":shared:impl"))
     testImplementation(project(":shared:tests"))
+
+    implementation(libs.jetbrains.compose.ui.tooling.preview)
+    debugImplementation(libs.jetbrains.compose.ui.tooling)
 
 
     // pump-common

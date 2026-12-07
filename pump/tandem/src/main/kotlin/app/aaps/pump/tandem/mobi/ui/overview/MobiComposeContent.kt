@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -21,6 +22,7 @@ import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.interfaces.pump.BlePreCheck
 import app.aaps.core.interfaces.resources.ResourceHelper
 import app.aaps.core.interfaces.rx.bus.RxBus
+import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.ui.compose.ComposablePluginContent
 import app.aaps.core.ui.compose.ToolbarConfig
 import app.aaps.core.ui.compose.metroViewModel
@@ -35,6 +37,7 @@ import app.aaps.pump.tandem.mobi.ui.TandemUiController
 import app.aaps.pump.tandem.mobi.ui.actions.Actions
 import app.aaps.pump.tandem.mobi.ui.actions.DebugCommands
 import app.aaps.pump.tandem.mobi.ui.actions.PumpInfo
+import app.aaps.pump.tandem.mobi.ui.actions.SoundConfiguration
 import app.aaps.pump.tandem.mobi.ui.actions.cartridge.CartridgeActions
 import app.aaps.pump.tandem.mobi.ui.actions.cartridge.ChangeCartridgeScreen
 import app.aaps.pump.tandem.mobi.ui.actions.cartridge.FillCannulaScreen
@@ -63,6 +66,7 @@ private enum class MobiScreen {
     ACTIONS_PUMP_INFO,
     ACTIONS_DEBUG_COMMANDS,
     ACTIONS_SITE_REMINDER,
+    ACTIONS_SOUND_CONFIGURATION,
 
     PAIR_WIZARD
 }
@@ -75,6 +79,7 @@ class MobiComposeContent(
     private val resourceHelper: ResourceHelper,
     private val tandemUiController: TandemUiController,
     private val tandemPumpUtil: TandemPumpUtil,
+    private val preferences: Preferences,
     private val blePreCheck: BlePreCheck
 ) : ComposablePluginContent {
 
@@ -91,22 +96,7 @@ class MobiComposeContent(
         // Navigation state
         var currentScreen by remember { mutableStateOf(MobiScreen.OVERVIEW) }
 
-        var currentWizardStep by remember { mutableStateOf(1) }
-
-
-        // Dialogs
-        var showUnpairDialog by remember { mutableStateOf(false) }
-        var errorMessage by remember { mutableStateOf<String?>(null) }
-
-        // errorMessage?.let { msg ->
-        //     OkDialog(
-        //         title = stringResource(R.string.pumperror),
-        //         message = msg,
-        //         onDismiss = { errorMessage = null }
-        //     )
-        // }
-
-        //val iconBack = Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Rco.string.back))
+        var currentWizardStep by remember { mutableIntStateOf(1) }
 
 
         val overviewNavIcon: @Composable () -> Unit = {
@@ -231,6 +221,10 @@ class MobiComposeContent(
                             title = resourceHelper.gs(R.string.sr_title),
                             navigationIcon = navIconBackToCartridgeActions, actions = {})
 
+                        MobiScreen.ACTIONS_SOUND_CONFIGURATION -> ToolbarConfig(
+                            title = resourceHelper.gs(R.string.sc_title),
+                            navigationIcon = navIconBackToActions, actions = {})
+
                         MobiScreen.PAIR_WIZARD     -> ToolbarConfig(
                             title = resourceHelper.gs(R.string.tandem_wizard_title),
                             navigationIcon = navIconBackToCartridgeActions, actions = {})
@@ -272,7 +266,10 @@ class MobiComposeContent(
             MobiScreen.ACTIONS_DEBUG_COMMANDS,
             MobiScreen.ACTIONS_SITE_REMINDER
         )
-        val dataScreens = setOf(MobiScreen.DATA, MobiScreen.DATA_NOTIFICATIONS, MobiScreen.DATA_EVENTS, MobiScreen.DATA_HISTORY)
+        val dataScreens = setOf(MobiScreen.DATA,
+                                MobiScreen.DATA_NOTIFICATIONS,
+                                MobiScreen.DATA_EVENTS,
+                                MobiScreen.DATA_HISTORY)
         var lastScreen by remember { mutableStateOf<MobiScreen?>(null) }
         LaunchedEffect(currentScreen) {
             val leftActions = lastScreen in actionsScreens && currentScreen !in actionsScreens
@@ -294,7 +291,6 @@ class MobiComposeContent(
         val lifecycle = LocalLifecycleOwner.current.lifecycle
         DisposableEffect(lifecycle) {
             val observer = LifecycleEventObserver { _, _ ->
-                //aapsLogger.error(LTag.PUMP, "QQ Prevent Queue Execution reset on Mobi Tab dispose")
                 tandemPumpStatus.preventQueueExecution = false
             }
             lifecycle.addObserver(observer)
@@ -333,24 +329,15 @@ class MobiComposeContent(
                     refreshDatabase = { target, queryParameters -> tandemUiController.refreshDatabase(target, queryParameters) },
                     refreshMainAppData = { refreshData -> tandemUiController.refreshMainAppData(refreshData = refreshData)},
                     aapsLogger = aapsLogger,
-                    resourceHelper = resourceHelper,
-                    showHeader = false,
-                    navigateBack = {
-                        currentScreen = MobiScreen.DATA
-                    },
+                    resourceHelper = resourceHelper
                 )
             }
 
             MobiScreen.DATA_EVENTS -> {
                 QualifyingEvents (
                     aapsLogger = aapsLogger,
-                    resourceHelper = resourceHelper,
-                    showHeader = false,
                     refreshDatabase = { target, queryParameters -> tandemUiController.refreshDatabase(target, queryParameters) },
-                    refreshMainAppData = { refreshData -> tandemUiController.refreshMainAppData(refreshData = refreshData)},
-                    navigateBack = {
-                        currentScreen = MobiScreen.DATA
-                    },
+                    refreshMainAppData = { refreshData -> tandemUiController.refreshMainAppData(refreshData = refreshData)}
                 )
             }
 
@@ -372,13 +359,15 @@ class MobiComposeContent(
                     sendPumpCommands = { messages -> tandemUiController.sendPumpCommands(messages) },
                     aapsLogger = aapsLogger,
                     resourceHelper = resourceHelper,
-                    showHeader = false,
                     refreshMainAppData = { data -> tandemUiController.refreshMainAppData(data) },
                     navigateToPumpInfo = {
                         currentScreen = MobiScreen.ACTIONS_PUMP_INFO
                     },
                     navigateToCartridgeActions = {
                         currentScreen = MobiScreen.ACTIONS_CARTRIDGE_ACTIONS
+                    },
+                    navigateToSoundConfiguration = {
+                        currentScreen = MobiScreen.ACTIONS_SOUND_CONFIGURATION
                     }
                 )
             }
@@ -387,10 +376,6 @@ class MobiComposeContent(
                 PumpInfo(
                     resourceHelper = resourceHelper,
                     tandemPumpStatus = tandemPumpStatus,
-                    showHeader = false,
-                    navigateBack = {
-                        currentScreen = MobiScreen.ACTIONS
-                    },
                     navigateToDebugCommands = {
                         currentScreen = MobiScreen.ACTIONS_DEBUG_COMMANDS
                     },
@@ -498,6 +483,15 @@ class MobiComposeContent(
                     navigateBack = {
                         currentScreen = MobiScreen.ACTIONS_CARTRIDGE_ACTIONS
                     }
+                )
+            }
+
+            MobiScreen.ACTIONS_SOUND_CONFIGURATION -> {
+                SoundConfiguration(
+                    sendPumpCommands = { messages -> tandemUiController.sendPumpCommands(messages) },
+                    resourceHelper = resourceHelper,
+                    preferences = preferences,
+                    aapsLogger = aapsLogger
                 )
             }
 

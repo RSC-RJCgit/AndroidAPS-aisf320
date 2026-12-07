@@ -1,6 +1,7 @@
 package app.aaps.pump.tandem.common.util
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.content.Context
@@ -42,7 +43,7 @@ class TandemPumpUtil(
     preferences: Preferences,
     var tandemPumpStatus: TandemPumpStatus,
 
-): PumpUtil(aapsLogger, rxBus, context, resourceHelper, notificationManager, preferences) {
+    ): PumpUtil(aapsLogger, rxBus, context, resourceHelper, notificationManager, preferences) {
 
 
     fun getTimeFromPumpAsEpochMillis(pumpTime: Long): Long {
@@ -117,7 +118,7 @@ class TandemPumpUtil(
         set(status) {
             field = status
             setPumpCommandExecutionActivity(pumpDriverState = if (status==null) PumpDriverState.Connected
-                                            else PumpDriverState.ExecutingCommand, PumpCommandType.GetHistoryWithParameters)
+            else PumpDriverState.ExecutingCommand, PumpCommandType.GetHistoryWithParameters)
         }
 
     /**
@@ -204,7 +205,7 @@ class TandemPumpUtil(
      * nothing to unbond against. Async — returns quickly; actual unbond arrives via
      * ACTION_BOND_STATE_CHANGED broadcast.
      */
-    @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
+    @SuppressLint("MissingPermission")
     fun removeAndroidBond(btAddress: String?): Boolean {
         if (btAddress.isNullOrEmpty()) {
             aapsLogger.info(LTag.PUMPBTCOMM, "removeAndroidBond: no address provided, skipping")
@@ -293,6 +294,7 @@ class TandemPumpUtil(
 
     companion object {
         @JvmStatic val MAX_BOLUS_SEGMENTS: Int = 16
+        @JvmStatic val MAX_BOLUS: Double = 25.0
 
         var PAIRING_CODE_TYPE = PairingCodeType.SHORT_6CHAR  // defaults to 6char for Mobi (if we would implement tslim, we could set this differently from main pumpPlugin class
 

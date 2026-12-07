@@ -55,7 +55,6 @@ import app.aaps.pump.tandem.common.comm.ui.TandemUIDataStore
 import app.aaps.pump.tandem.R
 import app.aaps.pump.tandem.common.data.defs.RefreshData
 import app.aaps.core.ui.R as Rco
-import app.aaps.pump.tandem.mobi.ui.util.HeaderLine
 import app.aaps.pump.tandem.mobi.ui.util.LifecycleStateObserver
 import app.aaps.pump.tandem.mobi.ui.util.intervalOf
 import app.aaps.pump.tandem.common.driver.LocalTandemDataStore
@@ -80,21 +79,22 @@ import java.time.Instant
 fun Actions(
     innerPadding: PaddingValues = PaddingValues(),
     sendPumpCommands: (List<Message>) -> Boolean,
-    _stopTempRateMenuState: Boolean = false,
+    stopTempRateMenuState: Boolean = false,
     aapsLogger: AAPSLogger,
     resourceHelper: ResourceHelper,
     navigateToCartridgeActions: () -> Unit,
     navigateToPumpInfo: () -> Unit,
-    refreshMainAppData: (RefreshData) -> Unit,
-    showHeader: Boolean = true
+    navigateToSoundConfiguration: () -> Unit,
+    refreshMainAppData: (RefreshData) -> Unit
 ) {
 
     var showStartStopInsulinSheet by remember { mutableStateOf(false) }
-    var showStopTempRateMenu by remember { mutableStateOf(_stopTempRateMenuState) }
+    var showStopTempRateMenu by remember { mutableStateOf(stopTempRateMenuState) }
 
     val ds = LocalTandemDataStore.current
     @Suppress("LocalVariable")
-    val TAG = LTag.PUMPCOMM
+    //val TAG = LTag.PUMPCOMM
+
 
     val tempRateActive = ds.tempRateActive.observeAsState()
     val tempRateDetails = ds.tempRateDetails.observeAsState()
@@ -128,40 +128,42 @@ fun Actions(
             }
             sinceLastFetchTime += 250
         }
-        aapsLogger.debug(TAG, "Actions loading done: ${actionsFields.map { it.value }}")
+        aapsLogger.debug(LTag.PUMPCOMM, "Actions loading done: ${actionsFields.map { it.value }}")
         refreshing = false
     }
 
     fun refresh() = refreshScope.launch {
-
-        aapsLogger.debug(TAG, "reloading Actions with force")
+        aapsLogger.debug(LTag.PUMPCOMM, "reloading Actions with force")
         refreshing = true
 
         actionsFields.forEach { field -> field.value = null }
         fetchDataStoreFields()
     }
 
-    //val state = rememberPullRefreshState(refreshing, ::refresh)
+
     val pullRefreshState = rememberPullToRefreshState()
 
-// LocalLifecycleOwner.current
+
     LifecycleStateObserver(lifecycleOwner = LocalLifecycleOwner.current, onStop = {
         refreshScope.cancel()
     }) {
-        aapsLogger.debug(TAG, "reloading Actions from onStart lifecyclestate")
+        aapsLogger.debug(LTag.PUMPCOMM, "reloading Actions from onStart lifecycleOwner")
         fetchDataStoreFields()
         refreshMainAppData(RefreshData.START_ACTIONS)
         ds.requestInsulinLoadData.value = true
     }
 
+
     LaunchedEffect(intervalOf(60)) {
-        aapsLogger.debug(TAG, "reloading Actions from interval")
+        aapsLogger.debug(LTag.PUMPCOMM, "reloading Actions from interval")
         fetchDataStoreFields()
     }
+
 
     LaunchedEffect(refreshing) {
         waitForLoaded()
     }
+
 
     Box(
         modifier = Modifier
@@ -184,11 +186,7 @@ fun Actions(
                 .fillMaxSize()
                 .padding(horizontal = 0.dp),
             content = {
-                if (showHeader) {
-                    item {
-                        HeaderLine(resourceHelper.gs(R.string.ui_a_title))
-                    }
-                }
+
                 item {
                     PumpStatusHeader(resourceHelper = resourceHelper)
                 }
@@ -260,10 +258,9 @@ fun Actions(
                                     }
                                 )},
                                 supportingContent =  {
-                                    when (tempRateActive.value) {
-                                        true -> Text(resourceHelper.gs(R.string.ca_active,
+                                    if (tempRateActive.value==true) {
+                                        Text(resourceHelper.gs(R.string.ca_active,
                                                                        compactTBRDisplay(tempRateResponse = tempRateDetails.value, resourceHelper = resourceHelper)))
-                                        else -> null
                                     }
                                 },
                                 leadingContent = {
@@ -380,6 +377,28 @@ fun Actions(
                     }
                 }
 
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .wrapContentSize(Alignment.TopStart)
+                    ) {
+                        ListItem(
+                            headlineContent = { Text(
+                                resourceHelper.gs(R.string.sc_title)
+                            )},
+                            supportingContent = {
+                            },
+                            leadingContent = {
+                                Icon(Icons.Filled.Info, contentDescription = null)
+                            },
+                            modifier = Modifier.clickable {
+                                navigateToSoundConfiguration()
+                            }
+                        )
+                    }
+                }
+
             }
         )
     }
@@ -412,6 +431,7 @@ val actionsFields = listOf(
     tandemUiDataStore.tempRateDetails,
 )
 
+
 @Preview(showBackground = true)
 @Composable
 private fun PreviewInsulinActive() {
@@ -427,6 +447,7 @@ private fun PreviewInsulinActive() {
                 navigateToCartridgeActions = {},
                 resourceHelper = PreviewResourceHelper(),
                 navigateToPumpInfo = {},
+                navigateToSoundConfiguration = {},
                 refreshMainAppData = {}
             )
         }
@@ -448,6 +469,7 @@ private fun PreviewInsulinSuspended() {
                 aapsLogger = PreviewAAPSLogger(),
                 navigateToCartridgeActions = {},
                 navigateToPumpInfo = {},
+                navigateToSoundConfiguration = {},
                 resourceHelper = PreviewResourceHelper(),
                 refreshMainAppData = {}
             )

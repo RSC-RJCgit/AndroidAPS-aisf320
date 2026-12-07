@@ -22,7 +22,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -80,17 +79,18 @@ import java.time.Duration
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
-fun Line(
+fun Line2(
     modifier: Modifier = Modifier,
-    text: String,
+    text2: String,
     style: TextStyle = MaterialTheme.typography.bodyLarge,
     bold: Boolean = false,
         ) {
     Text1(
-            text = text,
+            text = text2,
             style = style,
             fontWeight = when (bold) {
         true -> FontWeight.Bold
@@ -143,7 +143,7 @@ fun intervalOf(seconds: Int): Int {
 fun HeaderLine(
     text: String
 ) {
-    Line(text = text, style = MaterialTheme.typography.headlineMedium,
+    Line2(text2 = text, style = MaterialTheme.typography.headlineMedium,
          modifier = Modifier.padding(all = 20.dp))
 }
 
@@ -309,7 +309,6 @@ fun LifecycleStateObserver(
 }
 
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DecimalOutlinedText(
     title: String,
@@ -358,7 +357,7 @@ fun DecimalOutlinedText(
 
 
 fun twoDecimalPlaces(decimal: Double): String {
-    return String.format("%.2f", decimal)
+    return String.format(Locale.ROOT, "%.2f", decimal)
 }
 
 // fun prettyDuration(seconds: Long?): String {
@@ -613,7 +612,7 @@ fun NotificationDismissPills(
                     alarm.bitmask().toLong()
                 )
             ))
-            delay(500)
+            delay(timeMillis = 500)
             sendPumpCommands(listOf(AlertStatusRequest(), AlarmStatusRequest()))
             dismissingItem = null
         }
