@@ -3473,6 +3473,9 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     // HpBudget (2026-12-08): set each cycle next to hp2NowMmol, read by the GivBlk and HardStackDelOff checks
     private var hpBudgetActiveNow = false
 
+    // RiseRelief (2026-12-08): set each cycle next to hpBudgetActiveNow, read by the HardStackDelOff check
+    private var riseReliefActiveNow = false
+
     // StepBrakesOff (2026-11-25, per explicit request): set each cycle in invoke(). While HP (HP1) is over 7.0 and BG over
     // 8.0 mmol, no step count brakes insulin: the walking activity ratio, the dura walking half, the activity factor, the
     // walking SMB cap, the Tier 3 walking cuts and the HIGH STEPS SMB cut all stand aside. Step rules that protect against a
@@ -5993,6 +5996,12 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         determineBasalAutoISF.hpBudgetActive = hpBudgetActiveNow
         determineBasalAutoISF.ruleARiseAllowed = autoIsfMode && dayWindow && noLow60 &&
             (minutesSinceLastManualBolus() ?: Int.MAX_VALUE) >= 60
+        // RiseRelief (2026-12-08): BG >= 8 on a rise before HpBudget, see DetermineBasalAutoISF.riseReliefActive
+        riseReliefActiveNow = autoIsfMode && dayWindow && noLow60 && !hpBudgetActiveNow &&
+            glucoseStatus.glucose >= 144.1 /* 8.0 mmol */ &&
+            glucoseStatus.delta >= 5.4 /* 0.3 mmol */ && glucoseStatus.shortAvgDelta >= 5.4 &&
+            hp2ForBudget != null && hp2ForBudget >= determineBasalAutoISF.hp2NoSmbBelowMmol
+        determineBasalAutoISF.riseReliefActive = riseReliefActiveNow
         // Mcap (2026-10-26): boluses count in the 30 min SMB cap, see DetermineBasalAutoISF.bolusSum30ForCap
         val mcapOn = preferences.get(BooleanKey.ApsAutoIsfMealBolusInSmbCap)
         determineBasalAutoISF.bolusSum30ForCap = if (mcapOn) normalBolusSum30Min() else 0.0
@@ -8638,9 +8647,10 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         val recentOwnBoostFire = (lastRunTimestamps["BolusGiven"] ?: 0L) > dateUtil.now() - T.mins(3).msecs() ||
             (lastRunTimestamps["BolusGivenMild"] ?: 0L) > dateUtil.now() - T.mins(3).msecs()
         val mealCobExempt = mealData.mealCOB >= 9.0
-        // HpBudget (2026-12-08): while HP2 >= 6.0 on a rise the SMBs are not stacking past need, so no ratio cut
+        // HpBudget and RiseRelief (2026-12-08): on a rise with HP2 >= 6.0, or BG >= 8 with HP2 >= 5.0, no ratio cut
         if (!atHardStackTarget
             && !hpBudgetActiveNow
+            && !riseReliefActiveNow
             && smbStacking
             && !recentOwnBoostFire
             && !mealCobExempt) {

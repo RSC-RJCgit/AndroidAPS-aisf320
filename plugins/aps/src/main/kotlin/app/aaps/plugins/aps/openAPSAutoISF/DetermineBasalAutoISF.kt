@@ -117,6 +117,12 @@ class DetermineBasalAutoISF @Inject constructor(
     // Rule A held every SMB while HP2 sat at 4.3-5.0 just after a 1.1 U boost.
     var ruleARiseAllowed: Boolean = false
 
+    // RiseRelief (2026-12-08, per explicit request): set by the plugin each cycle. True when BG >= 8.0 mmol, Delta and
+    // SDelta >= 0.3 mmol, HP2 at or above the Rule A setting (5.0) but HpBudget not yet on, 06:00-22:00 and no BG under 4.0
+    // in the last 60 min. Then the late-FastRise halving is skipped, and the plugin does not cut the delivery ratio
+    // (HardStackDelOff). 8 Dec Live 14:35-14:45: BG 8+ rising, HP2 5-6, SMBs halved and the ratio cut to 0.07.
+    var riseReliefActive: Boolean = false
+
     // Mcap (2026-10-26, per explicit request): set by the plugin each cycle. The normal (meal and correction) boluses of the
     // last 30 minutes, counted in the 30 min SMB cap below only -- smbSum30Min stays SMB only, because the late-FastRise trim
     // and other rules read it (including normal boluses in it was tried once and reverted for that reason). 0 when the
@@ -1482,6 +1488,7 @@ class DetermineBasalAutoISF @Inject constructor(
         val ruleARiseExempt = ruleARiseAllowed && bg >= 108.1 /* 6.0 mmol */ &&
             glucose_status.delta >= 5.4 /* 0.3 mmol */ && glucose_status.shortAvgDelta >= 5.4 &&
             glucose_status.longAvgDelta >= 3.6 /* 0.2 mmol */ && minGuardBG >= 90.1 /* 5.0 mmol */
+        if (riseReliefActive) rT.reason.append("RiseRelief: BG >= 8 rising, HardStack and late FastRise halving off; ")
         if (enableSMB && hp2 != null && hp2NoSmbBelowMmol > 0.0 && hp2 < hp2NoSmbBelowMmol && ruleARiseExempt) {
             rT.reason.append("HP2 ${round(hp2, 1)} < ${round(hp2NoSmbBelowMmol, 1)} but steady rise, no bolus: SMB kept (RuleARise); ")
         }
@@ -2663,7 +2670,10 @@ class DetermineBasalAutoISF @Inject constructor(
                 if (hpBudgetActive && (fastRiseNow || postUamBstLate) && microBolus > 0.0) {
                     rT.reason.append(" late FastRise skipped (HpBudget, HP2 ${round(hp2NowMmol ?: 0.0, 1)}) ")
                 }
-                if ((fastRiseNow || postUamBstLate) && microBolus > 0.0 && !hpBudgetActive) {
+                if (riseReliefActive && !hpBudgetActive && (fastRiseNow || postUamBstLate) && microBolus > 0.0) {
+                    rT.reason.append(" late FastRise skipped (RiseRelief, HP2 ${round(hp2NowMmol ?: 0.0, 1)}) ")
+                }
+                if ((fastRiseNow || postUamBstLate) && microBolus > 0.0 && !hpBudgetActive && !riseReliefActive) {
                     val lateFastRiseFactor = when {
                         laterRiseAfterBoost -> if ((recentHp1Mmol(currentTime) ?: 0.0) >= 6.0) 0.70 else 0.50
                         smbSum30Min >= 1.9 -> 0.50
