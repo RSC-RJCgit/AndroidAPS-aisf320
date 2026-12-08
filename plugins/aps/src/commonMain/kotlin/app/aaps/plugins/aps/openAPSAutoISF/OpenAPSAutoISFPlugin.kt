@@ -270,6 +270,8 @@ open class OpenAPSAutoISFPlugin(
     private var walkingRiseScaleNow = 0.5
     /** HpBudget is on this loop: GivBlk and HardStack stand back, see DetermineBasalAutoISF.hpBudgetActive. */
     private var hpBudgetActiveNow = false
+    /** RiseRelief is on this loop: HardStack stands back, see DetermineBasalAutoISF.riseReliefActive. */
+    private var riseReliefActiveNow = false
 
     // StepBrakesOff (2026-11-25, per explicit request, same as 3426): set each cycle in invoke(). While HP (HP1) is over 7.0 and
     // BG over 8.0 mmol, no step count brakes insulin: the walking activity ratio, the dura walking cut, the activity factor
@@ -590,7 +592,7 @@ open class OpenAPSAutoISFPlugin(
             else walkingRiseScale(glucoseStatus.glucose, glucoseStatus.delta, glucoseStatus.shortAvgDelta, liveHp2)
             variableSensitivity = autoISF(profile, autoIsfFactors, iobData.iob, liveHp2)
         }
-        updateHpBudgetFlags(now, autoIsfMode, liveHp2, glucoseStatus.delta, glucoseStatus.shortAvgDelta)
+        updateHpBudgetFlags(now, autoIsfMode, liveHp2, glucoseStatus.glucose, glucoseStatus.delta, glucoseStatus.shortAvgDelta)
         val oapsProfile = OapsProfileAutoIsf(
             dia = 0.0, // not used
             min_5m_carbimpact = 0.0, // not used
@@ -2207,7 +2209,7 @@ open class OpenAPSAutoISFPlugin(
         val recentBoost = runMarks.recent(RunMark.BOLUS_GIVEN, 3, now) ||
             runMarks.recent(RunMark.BOLUS_GIVEN_MILD, 3, now)
         if (hardStackShouldReduce(
-                atHardStackTarget = atHardStack || hpBudgetActiveNow,
+                atHardStackTarget = atHardStack || hpBudgetActiveNow || riseReliefActiveNow,
                 smbStacking = stacking,
                 recentOwnBoost = recentBoost,
                 mealCob = mealCob,
@@ -7537,10 +7539,10 @@ open class OpenAPSAutoISFPlugin(
     // Lowest stored glucose in the last hour, mg/dL. 999 when the hour has no reading,
     // so the Tier 3 low brake stays closed.
     /**
-     * HpBudget and RuleARise (2026-12-08, per explicit request, same as 3426), see DetermineBasalAutoISF.hpBudgetActive.
+     * HpBudget, RuleARise and RiseRelief (2026-12-08, per explicit request, same as 3426), see DetermineBasalAutoISF.hpBudgetActive.
      * Kept out of invoke(), which is near the 64 KB JVM method limit.
      */
-    private suspend fun updateHpBudgetFlags(now: Long, autoIsfMode: Boolean, liveHp2: Double?, delta: Double, shortDelta: Double) {
+    private suspend fun updateHpBudgetFlags(now: Long, autoIsfMode: Boolean, liveHp2: Double?, bgMgdl: Double, delta: Double, shortDelta: Double) {
         val minuteOfDay = Instant.fromEpochMilliseconds(now).toLocalDateTime(AppTimeZone.current()).let { it.hour * 60 + it.minute }
         val dayWindow = minuteOfDay in 360 until 1320
         val noLow60 = recentLowBgMgdl(now) >= 72.1 /* 4.0 mmol */
@@ -7548,6 +7550,11 @@ open class OpenAPSAutoISFPlugin(
             delta >= 5.4 /* 0.3 mmol */ && shortDelta >= 5.4
         determineBasalAutoISF.hpBudgetActive = hpBudgetActiveNow
         determineBasalAutoISF.ruleARiseAllowed = autoIsfMode && dayWindow && noLow60 && minutesSinceLastManualBolus(now) >= 60
+        // RiseRelief: BG >= 8 on a rise before HpBudget, see DetermineBasalAutoISF.riseReliefActive
+        riseReliefActiveNow = autoIsfMode && dayWindow && noLow60 && !hpBudgetActiveNow && bgMgdl >= 144.1 /* 8.0 mmol */ &&
+            delta >= 5.4 /* 0.3 mmol */ && shortDelta >= 5.4 &&
+            liveHp2 != null && liveHp2 >= preferences.get(DoubleKey.ApsAutoIsfHp2NoSmbBelow)
+        determineBasalAutoISF.riseReliefActive = riseReliefActiveNow
     }
 
     private suspend fun recentLowBgMgdl(now: Long): Double =

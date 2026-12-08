@@ -860,6 +860,8 @@ internal data class AfterFastRiseInput(
     val hpBudgetActive: Boolean = false,
     /** ISF in mg/dL per U, for the HpBudget limit. */
     val sensMgdl: Double = 0.0,
+    /** RiseRelief (2026-12-08, same as 3426): no late taper; the caps stay. */
+    val riseReliefActive: Boolean = false,
 )
 
 /** HpBudget limit in U: what takes HP2 down to 5.5 mmol. 0 when HP2 or ISF is missing. */
@@ -941,11 +943,15 @@ internal fun afterFastRiseSmb(input: AfterFastRiseInput): SmbStepResult {
         if (!smb.isFinite() || smb <= 0.0) smb = 0.0
         return SmbStepResult(smb, reason.toString(), console.toString(), stepCut)
     }
-    val taper = lateFastRiseTaper(
-        smb, input.fastRiseNow, input.iob, input.maxIob, input.cob, input.smbSum30, input.uamBoostRecent, input.riseHold, input.hp1Mmol
-    )
-    smb = taper.microBolus
-    reason.append(taper.reason)
+    if (input.riseReliefActive) {
+        reason.append(" late FastRise skipped (RiseRelief, HP2 ${twoDecimals(input.hypoPrediction2 ?: 0.0)}) ")
+    } else {
+        val taper = lateFastRiseTaper(
+            smb, input.fastRiseNow, input.iob, input.maxIob, input.cob, input.smbSum30, input.uamBoostRecent, input.riseHold, input.hp1Mmol
+        )
+        smb = taper.microBolus
+        reason.append(taper.reason)
+    }
     if (input.highRiseCapRelease) reason.append(" HighRiseCapRelease (BG ${twoDecimals(input.bg / 18.0182)}, IOB ${twoDecimals(input.iob)}) ")
     val cap30Used = if (input.highRiseCapRelease) max(input.cap30, 3.2) else input.cap30
     val cap30 = smbCap30Min(smb, input.smbSum30, input.bolusSum30, cap30Used, input.cap30Note)
@@ -1047,6 +1053,12 @@ class DetermineBasalAutoISF(
     // under 4.0 in 60 min, 06:00-22:00. Rule A then lets SMBs through on a steady rise (Delta and SDelta >= 0.3, LDelta
     // >= 0.2 mmol, BG >= 6.0, minGuardBG >= 5.0). The 26 Oct low that Rule A was built for followed a meal bolus.
     var ruleARiseAllowed: Boolean = false
+
+    // RiseRelief (2026-12-08, per explicit request, same as 3426): set by the plugin each loop. BG >= 8.0 mmol, Delta and
+    // SDelta >= 0.3 mmol, HP2 at or above the Rule A setting but HpBudget not yet on, 06:00-22:00, no BG under 4.0 in 60 min.
+    // Then the late-FastRise halving is skipped and the plugin does not cut the delivery ratio (HardStackDelOff).
+    // 8 Dec Live 14:35-14:45: BG 8+ rising, HP2 5-6, SMBs halved and the ratio cut to 0.07.
+    var riseReliefActive: Boolean = false
 
     // Mcap (2026-10-26, per explicit request): the normal boluses of the last 30 minutes, counted in the 30 min SMB cap
     // (see smbCap30Min). Set by the plugin each loop; 0 when its setting is off.
@@ -2048,6 +2060,7 @@ class DetermineBasalAutoISF(
             rT.reason.append("DuraCap: SMB disabled; ")
             enableSMB = false
         }
+        if (riseReliefActive) rT.reason.append("RiseRelief: BG >= 8 rising, HardStack and late FastRise halving off; ")
         val ruleARiseExempt = ruleARiseAllowed && bg >= 108.1 /* 6.0 mmol */ &&
             glucose_status.delta >= 5.4 /* 0.3 mmol */ && glucose_status.shortAvgDelta >= 5.4 &&
             glucose_status.longAvgDelta >= 3.6 /* 0.2 mmol */ && minGuardBG >= 90.1 /* 5.0 mmol */
@@ -2527,6 +2540,7 @@ class DetermineBasalAutoISF(
                             hp1Mmol = hp1Mmol,
                             hpBudgetActive = hpBudgetActive,
                             sensMgdl = sens,
+                            riseReliefActive = riseReliefActive,
                             smbBoostRecent = smbBoostRecent,
                             nightFrSkipActive = nightFrSkipActive,
                             uamBoostRecent = uamBoostRecent,
