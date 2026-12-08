@@ -5,6 +5,7 @@ import app.aaps.core.data.model.BS
 import app.aaps.core.data.model.DS
 import app.aaps.core.data.model.RM
 import app.aaps.core.data.model.TE
+import app.aaps.core.data.model.EPS
 import app.aaps.core.data.model.TT
 import app.aaps.core.data.plugin.PluginType
 import app.aaps.core.data.pump.defs.PumpDescription
@@ -227,6 +228,21 @@ class LoopPlugin(
                     invoke("TempTargetChange", true)
                 } catch (e: Exception) {
                     aapsLogger.error(LTag.APS, "invoke on TempTarget change failed", e)
+                }
+            }
+            .launchIn(appScope).also(collectors::add)
+        // ProfileSwitchReloop (2026-12-08, per explicit request; same as v3): on Omnipod Dash a new basal program
+        // cancels the running temp basal, and nothing re-set it until the next BG. 8 Dec Live: the 14:52:30 switch
+        // back to Profile110 100% cut a 4.4 U/h temp after 2 min, then no BG came 14:50-15:03, so only ~0.4 U/h ran
+        // while BG went 9.5 -> 11.4. Run the loop once the switch has settled; it uses the last BG as usual and
+        // still refuses to act on stale BG.
+        persistenceLayer.observeChanges(EPS::class)
+            .debounce(15.seconds)
+            .onEach {
+                try {
+                    invoke("EffectiveProfileSwitchChange", true)
+                } catch (e: Exception) {
+                    aapsLogger.error(LTag.APS, "invoke on EffectiveProfileSwitch change failed", e)
                 }
             }
             .launchIn(appScope).also(collectors::add)

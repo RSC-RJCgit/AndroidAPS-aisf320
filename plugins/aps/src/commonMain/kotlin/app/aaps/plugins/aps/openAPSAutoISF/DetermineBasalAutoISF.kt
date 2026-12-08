@@ -2604,6 +2604,15 @@ class DetermineBasalAutoISF(
                 }
                 //rT.reason += ". ";
 
+                // SmbCapNoLowTemp (2026-12-08, per explicit request; same as v3): the SMB low temp was sized from
+                // the first microBolus, before the late-FastRise, 30/10-min caps and the rest cut it. When those
+                // caps take the SMB below one pump step while insulin is still needed, no SMB goes out, so keeping
+                // the low temp loses both. 8 Dec Live 14:46-14:48: BG 8.8-9.1 rising, insulinReq 1.4-2.3 U,
+                // 30-min cap left 0.05 -> 0, loop set 0.2 then 0.0 U/h. Fall through to the normal temp logic.
+                if (durationReq > 0 && insulinReq > 0 && microBolus < profile.bolus_increment) {
+                    rT.reason.append("SMB capped below ${round(profile.bolus_increment, 2)}U: low temp dropped. ")
+                    durationReq = 0
+                }
                 // if no zero temp is required, don't return yet; allow later code to set a high temp
                 if (durationReq > 0) {
                     rT.rate = smbLowTempReq
