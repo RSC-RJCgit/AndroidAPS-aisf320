@@ -856,7 +856,15 @@ internal data class AfterFastRiseInput(
     val riseHold: Boolean = false,
     /** See [highRiseCapRelease]: the 30 min cap at least 3.2 U and the 10 min cap 2.5 U. */
     val highRiseCapRelease: Boolean = false,
+    /** HpBudget (2026-12-08, same as 3426): no late taper and no 30/10 min caps; SMB may take HP2 down to 5.5 only. */
+    val hpBudgetActive: Boolean = false,
+    /** ISF in mg/dL per U, for the HpBudget limit. */
+    val sensMgdl: Double = 0.0,
 )
+
+/** HpBudget limit in U: what takes HP2 down to 5.5 mmol. 0 when HP2 or ISF is missing. */
+internal fun hpBudgetUnits(hp2Mmol: Double?, sensMgdl: Double): Double =
+    if (hp2Mmol == null || sensMgdl <= 0.0) 0.0 else ((hp2Mmol - 5.5) * 18.0182 / sensMgdl).coerceAtLeast(0.0)
 
 /**
  * HighRiseCapRelease (2026-11-26, per explicit request, same as 3426): BG >= 10.0 mmol rising fast (Delta >= +0.3, SDelta >= +0.2
@@ -920,6 +928,19 @@ internal fun afterFastRiseSmb(input: AfterFastRiseInput): SmbStepResult {
     val loReb = loRebSmbTrim(smb, input.loRebActive, input.loRebGuardEnabled)
     smb = loReb.microBolus
     reason.append(loReb.reason)
+    if (input.hpBudgetActive) {
+        // HpBudget replaces the late taper and both caps
+        val budget = hpBudgetUnits(input.hypoPrediction2, input.sensMgdl)
+        val before = smb
+        if (smb > budget) smb = budget
+        reason.append(" HpBudget: HP2 ${twoDecimals(input.hypoPrediction2 ?: 0.0)} allows ${twoDecimals(budget)}U, SMB ${twoDecimals(before)} -> ${twoDecimals(smb)} (30/10min caps off) ")
+        val sub75 = sub75CooldownCut(smb, input.sub75Cooldown, input.bg)
+        smb = sub75.microBolus
+        reason.append(sub75.reason)
+        if (input.roundSmbTo > 0.0 && smb.isFinite()) smb = floor(smb * input.roundSmbTo) / input.roundSmbTo
+        if (!smb.isFinite() || smb <= 0.0) smb = 0.0
+        return SmbStepResult(smb, reason.toString(), console.toString(), stepCut)
+    }
     val taper = lateFastRiseTaper(
         smb, input.fastRiseNow, input.iob, input.maxIob, input.cob, input.smbSum30, input.uamBoostRecent, input.riseHold, input.hp1Mmol
     )
@@ -1015,6 +1036,17 @@ class DetermineBasalAutoISF(
     // Rule A (2026-10-26, per explicit request): no SMB while HP2 is below this, in mmol. 0 = off. Set by the plugin each
     // loop from DoubleKey.ApsAutoIsfHp2NoSmbBelow; see hp2BlocksSmb.
     var hp2NoSmbBelowMmol: Double = 5.0
+
+    // HpBudget (2026-12-08, per explicit request, same as 3426): set by the plugin each loop. HP2 >= 6.0 mmol, Delta and
+    // SDelta >= 0.3 mmol, 06:00-22:00, no BG under 4.0 in 60 min. HP2 is about "BG after all IOB has worked", so more insulin
+    // is still safe. Then the late taper and the 30/10 min caps are off and an SMB may take HP2 down to 5.5 only
+    // (see hpBudgetUnits). 8 Dec Live 14:46-14:50: HP 6.0-6.8, BG 8.8-9.5 rising, SMBs held at 0-0.05 by the caps.
+    var hpBudgetActive: Boolean = false
+
+    // RuleARise (2026-12-08, per explicit request, same as 3426): set by the plugin each loop. No manual bolus and no BG
+    // under 4.0 in 60 min, 06:00-22:00. Rule A then lets SMBs through on a steady rise (Delta and SDelta >= 0.3, LDelta
+    // >= 0.2 mmol, BG >= 6.0, minGuardBG >= 5.0). The 26 Oct low that Rule A was built for followed a meal bolus.
+    var ruleARiseAllowed: Boolean = false
 
     // Mcap (2026-10-26, per explicit request): the normal boluses of the last 30 minutes, counted in the 30 min SMB cap
     // (see smbCap30Min). Set by the plugin each loop; 0 when its setting is off.
@@ -2016,7 +2048,13 @@ class DetermineBasalAutoISF(
             rT.reason.append("DuraCap: SMB disabled; ")
             enableSMB = false
         }
-        if (enableSMB && hypoPrediction2 != null && hp2BlocksSmb(hypoPrediction2, hp2NoSmbBelowMmol)) {
+        val ruleARiseExempt = ruleARiseAllowed && bg >= 108.1 /* 6.0 mmol */ &&
+            glucose_status.delta >= 5.4 /* 0.3 mmol */ && glucose_status.shortAvgDelta >= 5.4 &&
+            glucose_status.longAvgDelta >= 3.6 /* 0.2 mmol */ && minGuardBG >= 90.1 /* 5.0 mmol */
+        if (enableSMB && hypoPrediction2 != null && hp2BlocksSmb(hypoPrediction2, hp2NoSmbBelowMmol) && ruleARiseExempt) {
+            rT.reason.append("HP2 ${round(hypoPrediction2, 1)} < ${round(hp2NoSmbBelowMmol, 1)} but steady rise, no bolus: SMB kept (RuleARise); ")
+        }
+        if (enableSMB && hypoPrediction2 != null && hp2BlocksSmb(hypoPrediction2, hp2NoSmbBelowMmol) && !ruleARiseExempt) {
             consoleError.add("Rule A: HP2 ${round(hypoPrediction2, 1)} < ${round(hp2NoSmbBelowMmol, 1)} - disabling SMB")
             rT.reason.append("HP2 ${round(hypoPrediction2, 1)} < ${round(hp2NoSmbBelowMmol, 1)}: SMB disabled; ")
             enableSMB = false
@@ -2487,6 +2525,8 @@ class DetermineBasalAutoISF(
                             steps15 = steps15,
                             hypoPrediction2 = hypoPrediction2,
                             hp1Mmol = hp1Mmol,
+                            hpBudgetActive = hpBudgetActive,
+                            sensMgdl = sens,
                             smbBoostRecent = smbBoostRecent,
                             nightFrSkipActive = nightFrSkipActive,
                             uamBoostRecent = uamBoostRecent,

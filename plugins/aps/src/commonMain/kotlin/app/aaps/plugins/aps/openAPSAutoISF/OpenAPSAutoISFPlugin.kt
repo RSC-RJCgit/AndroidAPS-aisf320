@@ -268,6 +268,8 @@ open class OpenAPSAutoISFPlugin(
     private var duraCapWasActive: Boolean = false
     // Walking cut on a confirmed rise (2026-11-24): set each cycle once HP2 is known, see walkingRiseScale()
     private var walkingRiseScaleNow = 0.5
+    /** HpBudget is on this loop: GivBlk and HardStack stand back, see DetermineBasalAutoISF.hpBudgetActive. */
+    private var hpBudgetActiveNow = false
 
     // StepBrakesOff (2026-11-25, per explicit request, same as 3426): set each cycle in invoke(). While HP (HP1) is over 7.0 and
     // BG over 8.0 mmol, no step count brakes insulin: the walking activity ratio, the dura walking cut, the activity factor
@@ -588,6 +590,14 @@ open class OpenAPSAutoISFPlugin(
             else walkingRiseScale(glucoseStatus.glucose, glucoseStatus.delta, glucoseStatus.shortAvgDelta, liveHp2)
             variableSensitivity = autoISF(profile, autoIsfFactors, iobData.iob, liveHp2)
         }
+        // HpBudget and RuleARise (2026-12-08, per explicit request, same as 3426), see DetermineBasalAutoISF.hpBudgetActive
+        val budgetMinuteOfDay = Instant.fromEpochMilliseconds(now).toLocalDateTime(AppTimeZone.current()).let { it.hour * 60 + it.minute }
+        val dayWindow = budgetMinuteOfDay in 360 until 1320
+        val noLow60 = recentLowBgMgdl(now) >= 72.1 /* 4.0 mmol */
+        hpBudgetActiveNow = autoIsfMode && dayWindow && noLow60 && liveHp2 != null && liveHp2 >= 6.0 &&
+            glucoseStatus.delta >= 5.4 /* 0.3 mmol */ && glucoseStatus.shortAvgDelta >= 5.4
+        determineBasalAutoISF.hpBudgetActive = hpBudgetActiveNow
+        determineBasalAutoISF.ruleARiseAllowed = autoIsfMode && dayWindow && noLow60 && minutesSinceLastManualBolus(now) >= 60
         val oapsProfile = OapsProfileAutoIsf(
             dia = 0.0, // not used
             min_5m_carbimpact = 0.0, // not used
@@ -2204,7 +2214,7 @@ open class OpenAPSAutoISFPlugin(
         val recentBoost = runMarks.recent(RunMark.BOLUS_GIVEN, 3, now) ||
             runMarks.recent(RunMark.BOLUS_GIVEN_MILD, 3, now)
         if (hardStackShouldReduce(
-                atHardStackTarget = atHardStack,
+                atHardStackTarget = atHardStack || hpBudgetActiveNow,
                 smbStacking = stacking,
                 recentOwnBoost = recentBoost,
                 mealCob = mealCob,
@@ -2347,7 +2357,7 @@ open class OpenAPSAutoISFPlugin(
             recentMild = runMarks.recent(RunMark.BOLUS_GIVEN_MILD, 60, now),
             recentMildFailsafe = runMarks.recent(RunMark.BOLUS_GIVEN_MILD_FAILSAFE, 60, now),
             iob = iob,
-            riseHold = riseHoldThisCycle,
+            riseHold = riseHoldThisCycle || hpBudgetActiveNow,
         )
         val standard110 = preferences.get(StringKey.ApsAutoIsfStandard110ProfileName)
         val caution = (statesOn && !states().inState("MJ", "NOMJremains")) ||
