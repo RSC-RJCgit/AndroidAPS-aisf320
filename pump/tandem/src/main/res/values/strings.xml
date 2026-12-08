@@ -45,6 +45,7 @@
     <string name="data_pump_history">Pump History</string>
     <string name="data_pump_history_desc">Pump History stored in database</string>
     <string name="data_pump_history_log_details_title">History Log Details</string>
+    <string name="tandem_pump_history">Tandem Pump History</string>
     <string name="data_history_log_date_time">Date &amp; Time</string>
     <string name="data_history_log_group">Group</string>
     <string name="data_history_log_details">Details</string>
