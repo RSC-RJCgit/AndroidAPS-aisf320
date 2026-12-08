@@ -12,7 +12,6 @@ import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.interfaces.profile.ProfileUtil
 import app.aaps.core.interfaces.resources.TextResolver
 import app.aaps.core.interfaces.utils.DateUtil
-import app.aaps.core.interfaces.utils.DecimalFormatter
 import app.aaps.core.objects.extensions.round
 import app.aaps.core.objects.extensions.fromGv
 import app.aaps.core.keys.UnitDoubleKey
@@ -79,7 +78,6 @@ class IosLiveActivityUpdater(
     private val glucoseStatusProvider: GlucoseStatusProvider,
     private val iobCobCalculator: IobCobCalculator,
     private val profileUtil: ProfileUtil,
-    private val decimalFormatter: DecimalFormatter,
     private val rh: TextResolver,
     private val dateUtil: DateUtil,
     private val aapsLogger: AAPSLogger
@@ -158,7 +156,7 @@ class IosLiveActivityUpdater(
                 val basalIob = iobCobCalculator.calculateIobFromTempBasalsIncludingConvertedExtended().round()
                 rh.gs(InterfacesStrings.format_insulin_units, bolusIob.iob + basalIob.basaliob)
             },
-            calculateCob = { iobCobCalculator.getCobInfo("LiveActivity").displayText(rh, decimalFormatter) ?: unavailable },
+            calculateCob = { iobCobCalculator.getCobInfo("LiveActivity").displayText(rh) ?: unavailable },
             onDetailFailure = { name, error ->
                 val message = "Live Activity: $name unavailable; glucose is still shown"
                 if (error == null) aapsLogger.warn(LTag.CORE, "$message (calculation timed out)")

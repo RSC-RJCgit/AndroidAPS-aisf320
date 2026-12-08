@@ -229,12 +229,12 @@ val DarkGeneralColors = GeneralColors(
     graphBgInRange = Color(0xFF5CD66A),      // soft green: pure green looks neon on the dark surface
     graphBgHigh = Color(0xFFE3D45A),         // soft yellow
     graphBgLow = Color(0xFFEF6060),          // soft red
-    // Loop mode colors (same in both modes)
+    // Loop mode colors (same in both modes, except LGS)
     loopClosed = Color(0xFF00C03E),          // green for closed loop
     loopOpened = Color(0xFF4983D7),          // blue for open loop
     loopDisabled = Color(0xFFFF1313),        // red for disabled/paused loop
     loopDisconnected = Color(0xFF939393),    // gray for disconnected pump
-    loopLgs = Color(0xFF800080),             // purple for LGS mode
+    loopLgs = Color(0xFFE59AE8),             // light purple for LGS mode: the light theme's #800080 is about 1.7:1 on a dark surface, this about 5:1
     loopSuperBolus = Color(0xFFFB8C00),      // orange for super bolus
     flavorClient1Tint = Color(0x30E8C50C),   // yellow tint (AAPSClient)
     flavorClient2Tint = Color(0x300FBBE0),   // blue tint (AAPSClient2)

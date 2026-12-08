@@ -1,5 +1,6 @@
 package app.aaps.ui.compose.overview.chips
 
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,7 +19,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.style.TextOverflow
 import app.aaps.core.interfaces.navigation.ElementType
 import app.aaps.core.ui.compose.AapsSpacing
 import app.aaps.core.ui.compose.AapsTheme
@@ -77,16 +77,17 @@ fun ProfileChip(
                     modifier = Modifier.size(AapsSpacing.chipIconSize)
                 )
                 // One line: the chip has a fixed height, so a second line was cut in half. The weight
-                // keeps the scene badge on the chip when the name is long.
+                // keeps the scene badge on the chip when the name is long. A name that does not fit
+                // scrolls by itself (2026-12-08, per explicit request), as in the profile carousel.
                 Text(
                     text = profileName,
                     style = chipValueTextStyle, // same size as the numbers beside the BG circle (2026-12-05)
                     color = contentColor,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .weight(1f, fill = false)
                         .padding(start = AapsSpacing.medium)
+                        .basicMarquee()
                 )
                 if (sceneManaged) {
                     SceneBadge(modifier = Modifier.padding(start = AapsSpacing.small))

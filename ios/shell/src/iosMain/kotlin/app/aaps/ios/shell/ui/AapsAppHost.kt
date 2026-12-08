@@ -394,7 +394,7 @@ private fun startApp(nsSocketFactory: NsSocketFactory, liveActivity: LiveActivit
     // BG on the lock screen, the Dynamic Island, the watch Smart Stack and CarPlay (2026-10-24). ActivityKit is Swift only,
     // so the Swift app hands its side in here, the same way as the Nightscout socket.
     IosLiveActivityUpdater(
-        liveActivity, graph.persistenceLayer, graph.preferences, graph.glucoseStatusProvider, graph.iobCobCalculator, graph.profileUtil, graph.decimalFormatter,
+        liveActivity, graph.persistenceLayer, graph.preferences, graph.glucoseStatusProvider, graph.iobCobCalculator, graph.profileUtil,
         graph.textResolver, graph.dateUtil, logger
     ).start(graph.appScope)
 

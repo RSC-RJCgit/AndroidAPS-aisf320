@@ -77,4 +77,7 @@ object AapsSpacing {
 
     /** Largest CGM warm-up ring, so it does not swallow a tablet pane. */
     val warmupRingMax = 240.dp
+
+    // A small icon beside a label, as beside the IOB and COB names over their big numbers
+    val smallIconSize = 16.dp
 }
