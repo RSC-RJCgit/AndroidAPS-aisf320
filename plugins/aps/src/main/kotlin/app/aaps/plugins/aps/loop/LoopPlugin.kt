@@ -62,6 +62,7 @@ import app.aaps.core.interfaces.rx.AapsSchedulers
 import app.aaps.core.interfaces.rx.bus.RxBus
 import app.aaps.core.interfaces.rx.events.EventAcceptOpenLoopChange
 import app.aaps.core.interfaces.rx.events.EventDismissNotification
+import app.aaps.core.interfaces.rx.events.EventEffectiveProfileSwitchChanged
 import app.aaps.core.interfaces.rx.events.EventLoopUpdateGui
 import app.aaps.core.interfaces.rx.events.EventMobileToWear
 import app.aaps.core.interfaces.rx.events.EventNewNotification
@@ -179,6 +180,23 @@ class LoopPlugin @Inject constructor(
                                invoke("EventTempTargetChange", true)
                            } catch (e: Throwable) {
                                aapsLogger.error(LTag.APS, "EventTempTargetChange-triggered invoke() failed; subscription stays alive for the next TT change", e)
+                               fabricPrivacy.logException(e)
+                           }
+                       }, fabricPrivacy::logException)
+        // ProfileSwitchReloop (2026-12-08, per explicit request): on Omnipod Dash a new basal program cancels the
+        // running temp basal, and nothing re-set it until the next BG. 8 Dec Live: the 14:52:30 switch back to
+        // Profile110 100% cut a 4.4 U/h temp after 2 min, then no BG came 14:50-15:03, so only ~0.4 U/h ran while
+        // BG went 9.5 -> 11.4. Run the loop once the switch has settled; it uses the last BG as usual and still
+        // refuses to act on stale BG. Same catch-in-onNext pattern as the TT trigger above.
+        disposable += rxBus
+            .toObservable(EventEffectiveProfileSwitchChanged::class.java)
+            .observeOn(aapsSchedulers.io)
+            .debounce(15L, TimeUnit.SECONDS)
+            .subscribe({
+                           try {
+                               invoke("EventEffectiveProfileSwitchChanged", true)
+                           } catch (e: Throwable) {
+                               aapsLogger.error(LTag.APS, "EventEffectiveProfileSwitchChanged-triggered invoke() failed", e)
                                fabricPrivacy.logException(e)
                            }
                        }, fabricPrivacy::logException)
