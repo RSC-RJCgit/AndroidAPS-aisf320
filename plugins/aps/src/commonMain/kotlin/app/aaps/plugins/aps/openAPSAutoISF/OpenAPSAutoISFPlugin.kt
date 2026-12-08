@@ -590,14 +590,7 @@ open class OpenAPSAutoISFPlugin(
             else walkingRiseScale(glucoseStatus.glucose, glucoseStatus.delta, glucoseStatus.shortAvgDelta, liveHp2)
             variableSensitivity = autoISF(profile, autoIsfFactors, iobData.iob, liveHp2)
         }
-        // HpBudget and RuleARise (2026-12-08, per explicit request, same as 3426), see DetermineBasalAutoISF.hpBudgetActive
-        val budgetMinuteOfDay = Instant.fromEpochMilliseconds(now).toLocalDateTime(AppTimeZone.current()).let { it.hour * 60 + it.minute }
-        val dayWindow = budgetMinuteOfDay in 360 until 1320
-        val noLow60 = recentLowBgMgdl(now) >= 72.1 /* 4.0 mmol */
-        hpBudgetActiveNow = autoIsfMode && dayWindow && noLow60 && liveHp2 != null && liveHp2 >= 6.0 &&
-            glucoseStatus.delta >= 5.4 /* 0.3 mmol */ && glucoseStatus.shortAvgDelta >= 5.4
-        determineBasalAutoISF.hpBudgetActive = hpBudgetActiveNow
-        determineBasalAutoISF.ruleARiseAllowed = autoIsfMode && dayWindow && noLow60 && minutesSinceLastManualBolus(now) >= 60
+        updateHpBudgetFlags(now, autoIsfMode, liveHp2, glucoseStatus.delta, glucoseStatus.shortAvgDelta)
         val oapsProfile = OapsProfileAutoIsf(
             dia = 0.0, // not used
             min_5m_carbimpact = 0.0, // not used
@@ -7543,6 +7536,20 @@ open class OpenAPSAutoISFPlugin(
 
     // Lowest stored glucose in the last hour, mg/dL. 999 when the hour has no reading,
     // so the Tier 3 low brake stays closed.
+    /**
+     * HpBudget and RuleARise (2026-12-08, per explicit request, same as 3426), see DetermineBasalAutoISF.hpBudgetActive.
+     * Kept out of invoke(), which is near the 64 KB JVM method limit.
+     */
+    private suspend fun updateHpBudgetFlags(now: Long, autoIsfMode: Boolean, liveHp2: Double?, delta: Double, shortDelta: Double) {
+        val minuteOfDay = Instant.fromEpochMilliseconds(now).toLocalDateTime(AppTimeZone.current()).let { it.hour * 60 + it.minute }
+        val dayWindow = minuteOfDay in 360 until 1320
+        val noLow60 = recentLowBgMgdl(now) >= 72.1 /* 4.0 mmol */
+        hpBudgetActiveNow = autoIsfMode && dayWindow && noLow60 && liveHp2 != null && liveHp2 >= 6.0 &&
+            delta >= 5.4 /* 0.3 mmol */ && shortDelta >= 5.4
+        determineBasalAutoISF.hpBudgetActive = hpBudgetActiveNow
+        determineBasalAutoISF.ruleARiseAllowed = autoIsfMode && dayWindow && noLow60 && minutesSinceLastManualBolus(now) >= 60
+    }
+
     private suspend fun recentLowBgMgdl(now: Long): Double =
         persistenceLayer.getBgReadingsDataFromTimeToTime(now - 60 * 60_000L, now, ascending = false)
             .minOfOrNull { it.value } ?: 999.0
