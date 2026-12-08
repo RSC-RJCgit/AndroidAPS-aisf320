@@ -102,6 +102,21 @@ class DetermineBasalAutoISF @Inject constructor(
     var hp2NowMmol: Double? = null
     var hp2NoSmbBelowMmol: Double = 5.0
 
+    // HpBudget (2026-12-08, per explicit request): set by the plugin each cycle. True when HP2 >= 6.0 mmol, Delta and
+    // SDelta >= 0.3 mmol, 06:00-22:00 and no BG under 4.0 in the last 60 min. HP2 is roughly "BG after all insulin on
+    // board has worked", so at 6.0 or more more insulin is still safe. While true, the late-FastRise cut and the 30/10-min
+    // SMB caps are replaced by one budget: an SMB may take HP2 down to 5.5 and no further ((HP2 - 5.5) / ISF). Each SMB
+    // raises IOB, which lowers HP2 at once, so the budget cannot stack. 8 Dec Live 14:46-14:50: HP 6.0-6.8, BG 8.8-9.5
+    // rising 0.8/5 min, IOB 3.2, every SMB held at 0-0.05 by the caps. 26 Oct (Rule A's low): HP2 3.9-5.1, so not active.
+    var hpBudgetActive: Boolean = false
+
+    // RuleARise (2026-12-08, per explicit request): set by the plugin each cycle. True when there was no manual bolus and
+    // no BG under 4.0 in the last 60 min, 06:00-22:00. Rule A then does not block SMBs on a steady rise (Delta and SDelta
+    // >= 0.3, LDelta >= 0.2 mmol, BG >= 6.0, minGuardBG >= 5.0). Rule A was built for 26 Oct, where the SMBs followed a
+    // 2.2 U meal bolus; that case keeps the block. 8 Dec Live 14:28-14:34: no bolus, BG 6.0 -> 6.8 rising 0.4-0.6/5 min,
+    // Rule A held every SMB while HP2 sat at 4.3-5.0 just after a 1.1 U boost.
+    var ruleARiseAllowed: Boolean = false
+
     // Mcap (2026-10-26, per explicit request): set by the plugin each cycle. The normal (meal and correction) boluses of the
     // last 30 minutes, counted in the 30 min SMB cap below only -- smbSum30Min stays SMB only, because the late-FastRise trim
     // and other rules read it (including normal boluses in it was tried once and reverted for that reason). 0 when the
@@ -1464,7 +1479,13 @@ class DetermineBasalAutoISF @Inject constructor(
             enableSMB = false
         }
         val hp2 = hp2NowMmol
-        if (enableSMB && hp2 != null && hp2NoSmbBelowMmol > 0.0 && hp2 < hp2NoSmbBelowMmol) {
+        val ruleARiseExempt = ruleARiseAllowed && bg >= 108.1 /* 6.0 mmol */ &&
+            glucose_status.delta >= 5.4 /* 0.3 mmol */ && glucose_status.shortAvgDelta >= 5.4 &&
+            glucose_status.longAvgDelta >= 3.6 /* 0.2 mmol */ && minGuardBG >= 90.1 /* 5.0 mmol */
+        if (enableSMB && hp2 != null && hp2NoSmbBelowMmol > 0.0 && hp2 < hp2NoSmbBelowMmol && ruleARiseExempt) {
+            rT.reason.append("HP2 ${round(hp2, 1)} < ${round(hp2NoSmbBelowMmol, 1)} but steady rise, no bolus: SMB kept (RuleARise); ")
+        }
+        if (enableSMB && hp2 != null && hp2NoSmbBelowMmol > 0.0 && hp2 < hp2NoSmbBelowMmol && !ruleARiseExempt) {
             consoleError.add("Rule A: HP2 ${round(hp2, 1)} < ${round(hp2NoSmbBelowMmol, 1)} - disabling SMB")
             rT.reason.append("HP2 ${round(hp2, 1)} < ${round(hp2NoSmbBelowMmol, 1)}: SMB disabled; ")
             enableSMB = false
@@ -2639,7 +2660,10 @@ class DetermineBasalAutoISF @Inject constructor(
                 // this same block's 1.5/1.9 amount taper (the when-branch below is either/or).
                 val postUamBstLate = uamBoostRecent && !uamBoostEnhancedCandidateThisCycle
                 val laterRiseAfterBoost = !riseHold && (postUamBstLate || iobHighNoCob)
-                if ((fastRiseNow || postUamBstLate) && microBolus > 0.0) {
+                if (hpBudgetActive && (fastRiseNow || postUamBstLate) && microBolus > 0.0) {
+                    rT.reason.append(" late FastRise skipped (HpBudget, HP2 ${round(hp2NowMmol ?: 0.0, 1)}) ")
+                }
+                if ((fastRiseNow || postUamBstLate) && microBolus > 0.0 && !hpBudgetActive) {
                     val lateFastRiseFactor = when {
                         laterRiseAfterBoost -> if ((recentHp1Mmol(currentTime) ?: 0.0) >= 6.0) 0.70 else 0.50
                         smbSum30Min >= 1.9 -> 0.50
@@ -2671,7 +2695,7 @@ class DetermineBasalAutoISF @Inject constructor(
                 if (highRiseCapRelease) rT.reason.append(" HighRiseCapRelease (BG ${round(bg / 18.0182, 1)}, IOB ${round(IOB, 2)}) ")
                 val smbCap30Min = if (highRiseCapRelease) max(smbCap30ForCap, 3.2) else smbCap30ForCap
                 val smbAllowance30Min = (smbCap30Min - smbSum30Min - bolusSum30ForCap).coerceAtLeast(0.0)
-                if (microBolus > smbAllowance30Min) {
+                if (microBolus > smbAllowance30Min && !hpBudgetActive) {
                     val before30MinCap = microBolus
                     microBolus = smbAllowance30Min
                     if (smbCap30Walking && !highRiseCapRelease) {
@@ -2742,7 +2766,14 @@ class DetermineBasalAutoISF @Inject constructor(
                     else                                                -> 1.5
                 }
                 val smbAllowanceLeft = smbCap10Min - smbSum10Min
-                if (microBolus > smbAllowanceLeft) {
+                if (hpBudgetActive) {
+                    // HpBudget replaces the 30/10-min caps (see hpBudgetActive): stop at HP2 5.5 mmol
+                    val hpBudgetU = (((hp2NowMmol ?: 0.0) - 5.5) * 18.0182 / sens).coerceAtLeast(0.0)
+                    val beforeHpBudget = microBolus
+                    if (microBolus > hpBudgetU) microBolus = hpBudgetU
+                    rT.reason.append(" HpBudget: HP2 ${round(hp2NowMmol ?: 0.0, 1)} allows ${round(hpBudgetU, 2)}U, SMB ${round(beforeHpBudget, 2)} -> ${round(microBolus, 2)} (30/10min caps off) ")
+                }
+                if (microBolus > smbAllowanceLeft && !hpBudgetActive) {
                     val beforeCumCap = microBolus
                     microBolus = if (smbAllowanceLeft > 0.0) smbAllowanceLeft else 0.0
                     rT.reason.append(" 10min SMB cap: ${round(beforeCumCap, 2)} -> ${round(microBolus, 2)} (last10min ${round(smbSum10Min, 2)}U of ${round(smbCap10Min, 2)}U cap) ")

@@ -3470,6 +3470,9 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     // Set each cycle once HP2 is known (see walkingRiseScale() in Mcap.kt); callers earlier in a cycle see the last cycle's.
     private var walkingRiseScaleNow = 0.5
 
+    // HpBudget (2026-12-08): set each cycle next to hp2NowMmol, read by the GivBlk and HardStackDelOff checks
+    private var hpBudgetActiveNow = false
+
     // StepBrakesOff (2026-11-25, per explicit request): set each cycle in invoke(). While HP (HP1) is over 7.0 and BG over
     // 8.0 mmol, no step count brakes insulin: the walking activity ratio, the dura walking half, the activity factor, the
     // walking SMB cap, the Tier 3 walking cuts and the HIGH STEPS SMB cut all stand aside. Step rules that protect against a
@@ -5981,6 +5984,15 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         // Rule A (2026-10-26): no SMB while HP2 is below the setting, see DetermineBasalAutoISF.hp2NoSmbBelowMmol
         determineBasalAutoISF.hp2NowMmol = liveHp2
         determineBasalAutoISF.hp2NoSmbBelowMmol = preferences.get(DoubleKey.ApsAutoIsfHp2NoSmbBelow)
+        // HpBudget and RuleARise (2026-12-08): see DetermineBasalAutoISF.hpBudgetActive / ruleARiseAllowed
+        val dayWindow = isTimeBetween(6, 0, 22, 0)
+        val noLow60 = (recentLowBgMgdl(60) ?: 999.0) >= 72.1 /* 4.0 mmol */
+        val hp2ForBudget = liveHp2
+        hpBudgetActiveNow = autoIsfMode && dayWindow && noLow60 && hp2ForBudget != null && hp2ForBudget >= 6.0 &&
+            glucoseStatus.delta >= 5.4 /* 0.3 mmol */ && glucoseStatus.shortAvgDelta >= 5.4
+        determineBasalAutoISF.hpBudgetActive = hpBudgetActiveNow
+        determineBasalAutoISF.ruleARiseAllowed = autoIsfMode && dayWindow && noLow60 &&
+            (minutesSinceLastManualBolus() ?: Int.MAX_VALUE) >= 60
         // Mcap (2026-10-26): boluses count in the 30 min SMB cap, see DetermineBasalAutoISF.bolusSum30ForCap
         val mcapOn = preferences.get(BooleanKey.ApsAutoIsfMealBolusInSmbCap)
         determineBasalAutoISF.bolusSum30ForCap = if (mcapOn) normalBolusSum30Min() else 0.0
@@ -8626,7 +8638,9 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         val recentOwnBoostFire = (lastRunTimestamps["BolusGiven"] ?: 0L) > dateUtil.now() - T.mins(3).msecs() ||
             (lastRunTimestamps["BolusGivenMild"] ?: 0L) > dateUtil.now() - T.mins(3).msecs()
         val mealCobExempt = mealData.mealCOB >= 9.0
+        // HpBudget (2026-12-08): while HP2 >= 6.0 on a rise the SMBs are not stacking past need, so no ratio cut
         if (!atHardStackTarget
+            && !hpBudgetActiveNow
             && smbStacking
             && !recentOwnBoostFire
             && !mealCobExempt) {
@@ -8669,8 +8683,9 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             )
             val blockReason = when {
                 recentGiv -> "rearm60"
-                !riseHold && iobNow >= 2.0 -> "iob>=2"
-                !riseHold && recentBMild && iobNow >= 1.5 -> "bmild+iob"
+                // HpBudget (2026-12-08): HP2 >= 6.0 on a rise means the IOB is not enough, so IOB alone does not block
+                !riseHold && !hpBudgetActiveNow && iobNow >= 2.0 -> "iob>=2"
+                !riseHold && !hpBudgetActiveNow && recentBMild && iobNow >= 1.5 -> "bmild+iob"
                 else -> null
             }
             if (blockReason != null) {
