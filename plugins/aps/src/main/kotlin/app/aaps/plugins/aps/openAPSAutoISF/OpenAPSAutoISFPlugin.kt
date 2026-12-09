@@ -9394,14 +9394,13 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         }
 
         // Code port of "PreSoakSENSOR24hrs": reminds to pre-soak a new sensor ~14.0 or ~14.5 days into
-        // the current sensor's life. Two narrow ~0.1h match windows, each gated on cannula age <=80h
-        // (skip if the pod is also near end of life). Live-pump-only, matching the original's note.
+        // the current sensor's life. Two narrow ~0.1h match windows. Live-pump-only, matching the
+        // original's note. The pod age does not block a sensor reminder (2026-12-09, per explicit
+        // request): with a pod over 80 hours old, a sensor that ended gave no warning at all.
         if (readyToRun("PreSoakSensor24hrs", 15) && activePlugin.activePump !is VirtualPump) {
             val sensorH = hoursSinceLastSensorChange() ?: 0.0
-            val podH = hoursSinceCurrentPodChange()
-            val podNotNearEndOfLife = podH == null || podH <= 80.0
-            val soakB1 = sensorH >= 336.0 && sensorH <= 336.1 && podNotNearEndOfLife
-            val soakB2 = sensorH >= 348.0 && sensorH <= 348.1 && podNotNearEndOfLife
+            val soakB1 = sensorH >= 336.0 && sensorH <= 336.1
+            val soakB2 = sensorH >= 348.0 && sensorH <= 348.1
             if (soakB1 || soakB2) {
                 sendSms("_____SOAK")
                 uiInteraction.addNotification(id = 9003, text = "PreSoak24hrs", level = Notification.URGENT)
@@ -9410,12 +9409,11 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             }
         }
 
-        // Code port of "SENSOR at 14.9 days": narrow ~0.1h match window, gated on cannula age <=80h.
-        // Live-pump-only, matching the original's note.
+        // Code port of "SENSOR at 14.9 days": narrow ~0.1h match window. Live-pump-only, matching the
+        // original's note. Any pod age (see the pre-soak reminder above).
         if (readyToRun("SensorS1hr", 15) && activePlugin.activePump !is VirtualPump) {
             val sensorH = hoursSinceLastSensorChange() ?: 0.0
-            val podH = hoursSinceCurrentPodChange()
-            if (sensorH >= 359.0 && sensorH <= 359.1 && (podH == null || podH <= 80.0)) {
+            if (sensorH >= 359.0 && sensorH <= 359.1) {
                 uiInteraction.addNotification(id = 9004, text = "_____S1hr", level = Notification.URGENT)
                 addGraphAnnouncement("_____S1hr")
                 sendSms("SENSOR at 14.9 days ? overlap")
@@ -9423,12 +9421,11 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             }
         }
 
-        // Code port of "SENSOR at 14 days 22 hours due": narrow ~0.1h match window, gated on cannula
-        // age <=80h. Live-pump-only, matching the original's note.
+        // Code port of "SENSOR at 14 days 22 hours due": narrow ~0.1h match window. Live-pump-only,
+        // matching the original's note. Any pod age (see the pre-soak reminder above).
         if (readyToRun("SensorS2hr", 15) && activePlugin.activePump !is VirtualPump) {
             val sensorH = hoursSinceLastSensorChange() ?: 0.0
-            val podH = hoursSinceCurrentPodChange()
-            if (sensorH >= 357.9 && sensorH <= 358.0 && (podH == null || podH <= 80.0)) {
+            if (sensorH >= 357.9 && sensorH <= 358.0) {
                 uiInteraction.addNotification(id = 9005, text = "_____S2hr", level = Notification.URGENT)
                 addGraphAnnouncement("_____S2hr")
                 sendSms("SENSOR at 14 days 22 hours due")
