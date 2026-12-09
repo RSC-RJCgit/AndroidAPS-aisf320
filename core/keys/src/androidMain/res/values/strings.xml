@@ -227,6 +227,8 @@
     <string name="pref_title_sms_allow_remote_commands">Allow remote commands via SMS</string>
     <string name="pref_title_sms_report_pump_unreachable">Report pump unreachable via SMS</string>
     <string name="pref_summary_sms_report_pump_unreachable">Send SMS notification when pump becomes unreachable.</string>
+    <string name="pref_title_sms_report_stale_data">Report missed BG readings via SMS</string>
+    <string name="pref_summary_sms_report_stale_data">Send SMS notification when no BG reading came for the missed readings time. Sent again after the same time while readings are still missing.</string>
 
     <!-- Virtual pump preferences -->
     <string name="pref_title_virtual_pump_status_upload">Upload pump status to NS</string>

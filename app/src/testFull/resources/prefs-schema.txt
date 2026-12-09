@@ -535,6 +535,7 @@ medtronic_tbrs_set|MedtronicLongNonKey|true
 medtrum_session_token|MedtrumLongNonKey|true
 missed_bg_readings_threshold|IntKey|true
 nextPumpDisconnectedAlarm|LocalAlertLongKey|false
+nextStaleDataSms|LocalAlertLongKey|false
 notification_reader_dedup_state|StringNonKey|true
 ns_alarm_stale_data_value|IntKey|true
 ns_alarm_urgent_stale_data_value|IntKey|true
@@ -674,6 +675,7 @@ pref_riley_link_show_reported_battery_level|RileylinkBooleanPreferenceKey|true
 pref_rileylink_mac_address|RileyLinkStringKey|true
 pref_rileylink_name|RileyLinkStringKey|true
 pref_tandem_address|TandemStringPreferenceKey|true
+pref_tandem_alert_snooze|TandemIntNonPreferenceKey|true
 pref_tandem_api_version|TandemStringPreferenceKey|true
 pref_tandem_auto_confirm_low_basal_delivery|TandemBooleanPreferenceKey|true
 pref_tandem_device_selector|TandemIntentPreferenceKey|false
@@ -762,6 +764,7 @@ smscommunicator_pod2numbers|StringKey|true
 smscommunicator_remotebolusmindistance|IntKey|true
 smscommunicator_remotecommandsallowed|BooleanKey|true
 smscommunicator_report_pump_unreachable|BooleanKey|true
+smscommunicator_report_stale_data|BooleanKey|true
 sn_input|MedtrumStringNonKey|true
 snooze_dst_in24h|DstHelperLongKey|true
 snooze_loop_disabled|DstHelperLongKey|true

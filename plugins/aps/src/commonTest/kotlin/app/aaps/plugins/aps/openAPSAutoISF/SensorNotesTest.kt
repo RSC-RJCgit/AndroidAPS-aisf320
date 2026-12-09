@@ -18,15 +18,17 @@ class SensorNotesTest {
 
     @Test
     fun preSoakHitsTheTwoWindows() {
-        assertEquals("14.0", preSoakBlock(ready = true, livePump = true, sensorHours = 336.05, podHours = 10.0))
-        assertEquals("14.5", preSoakBlock(ready = true, livePump = true, sensorHours = 348.0, podHours = null))
-        assertNull(preSoakBlock(ready = true, livePump = true, sensorHours = 336.05, podHours = 81.0))
+        assertEquals("14.0", preSoakBlock(ready = true, livePump = true, sensorHours = 336.05))
+        assertEquals("14.5", preSoakBlock(ready = true, livePump = true, sensorHours = 348.0))
+        assertNull(preSoakBlock(ready = true, livePump = true, sensorHours = 340.0))
+        assertNull(preSoakBlock(ready = true, livePump = false, sensorHours = 336.05))
     }
 
     @Test
     fun sensorRemindersUseNarrowHours() {
-        assertTrue(sensorHourHit(ready = true, livePump = true, sensorHours = 359.05, podHours = 10.0, low = 359.0, high = 359.1))
-        assertFalse(sensorHourHit(ready = true, livePump = false, sensorHours = 359.05, podHours = 10.0, low = 359.0, high = 359.1))
+        assertTrue(sensorHourHit(ready = true, livePump = true, sensorHours = 359.05, low = 359.0, high = 359.1))
+        assertFalse(sensorHourHit(ready = true, livePump = false, sensorHours = 359.05, low = 359.0, high = 359.1))
+        assertFalse(sensorHourHit(ready = true, livePump = true, sensorHours = 359.2, low = 359.0, high = 359.1))
     }
 
     @Test

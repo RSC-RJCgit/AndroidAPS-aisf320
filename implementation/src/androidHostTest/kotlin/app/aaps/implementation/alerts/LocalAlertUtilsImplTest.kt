@@ -18,6 +18,7 @@ import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.IntKey
 import app.aaps.core.keys.interfaces.Preferences
+import app.aaps.core.ui.CoreUiStrings
 import app.aaps.implementation.alerts.keys.LocalAlertLongKey
 import app.aaps.shared.tests.TestBase
 import com.google.common.truth.Truth.assertThat
@@ -135,6 +136,66 @@ class LocalAlertUtilsImplTest : TestBase() {
         whenever(preferences.get(BooleanKey.AlertPumpUnreachable)).thenReturn(true)
         whenever(preferences.get(IntKey.AlertsPumpUnreachableThreshold)).thenReturn(30)
         whenever(preferences.get(LocalAlertLongKey.NextPumpDisconnectedAlarm)).thenReturn(now - 1000)
+    }
+
+    /** 31 minutes without a reading, threshold 30: one SMS, and the next one booked a threshold later. */
+    @Test
+    fun `missed readings send an SMS and book the next one`() {
+        givenStaleDataSmsOn(next = 0L)
+
+        localAlertUtils.checkStaleDataSms(lastBgTimestamp = now - T.mins(31).msecs())
+
+        verify(smsCommunicator).sendNotificationToAllNumbers("No BG reading since 06:00")
+        verify(preferences).put(LocalAlertLongKey.NextStaleDataSms, now + T.mins(30).msecs())
+    }
+
+    @Test
+    fun `no missed readings SMS while the setting is off`() {
+        givenStaleDataSmsOn(next = 0L)
+        whenever(preferences.get(BooleanKey.SmsReportStaleData)).thenReturn(false)
+
+        localAlertUtils.checkStaleDataSms(lastBgTimestamp = now - T.mins(31).msecs())
+
+        verify(smsCommunicator, never()).sendNotificationToAllNumbers(any())
+    }
+
+    @Test
+    fun `no second missed readings SMS before the booked time`() {
+        givenStaleDataSmsOn(next = now + 1000)
+
+        localAlertUtils.checkStaleDataSms(lastBgTimestamp = now - T.mins(45).msecs())
+
+        verify(smsCommunicator, never()).sendNotificationToAllNumbers(any())
+    }
+
+    /** A reading in time clears the booked time, so the next gap sends at once. */
+    @Test
+    fun `a reading in time clears the booked missed readings SMS`() {
+        givenStaleDataSmsOn(next = now + 1000)
+
+        localAlertUtils.checkStaleDataSms(lastBgTimestamp = now - T.mins(5).msecs())
+
+        verify(smsCommunicator, never()).sendNotificationToAllNumbers(any())
+        verify(preferences).put(LocalAlertLongKey.NextStaleDataSms, 0L)
+    }
+
+    @Test
+    fun `a client sends no missed readings SMS`() {
+        givenStaleDataSmsOn(next = 0L)
+        whenever(config.APS).thenReturn(false)
+
+        localAlertUtils.checkStaleDataSms(lastBgTimestamp = now - T.mins(31).msecs())
+
+        verify(smsCommunicator, never()).sendNotificationToAllNumbers(any())
+    }
+
+    private fun givenStaleDataSmsOn(next: Long) {
+        whenever(config.APS).thenReturn(true)
+        whenever(preferences.get(BooleanKey.SmsReportStaleData)).thenReturn(true)
+        whenever(preferences.get(IntKey.AlertsStaleDataThreshold)).thenReturn(30)
+        whenever(preferences.get(LocalAlertLongKey.NextStaleDataSms)).thenReturn(next)
+        whenever(dateUtil.timeString(any<Long>())).thenReturn("06:00")
+        whenever(rh.gs(eq(CoreUiStrings.sms_stale_data), eq("06:00"))).thenReturn("No BG reading since 06:00")
     }
 
     @Test

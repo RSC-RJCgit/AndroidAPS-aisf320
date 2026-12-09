@@ -106,6 +106,8 @@ class KeepAliveRunner(
             dstHelper.dstCheck()
             periodicMaintenance.runOnce()
             checkPump()
+            // Here and not on a BG event: with no readings there is no BG event
+            localAlertUtils.checkStaleDataSms(iobCobCalculator.ads.lastBg()?.timestamp)
             // Retries a missing zero TBR while the pump is disconnected - nothing else does, as the loop is paused
             loop.verifyZeroDelivery()
             checkAPS()

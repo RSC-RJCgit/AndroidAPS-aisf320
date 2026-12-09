@@ -12,11 +12,11 @@ internal fun stepsSteroidsOffShouldFire(
     cob: Double,
 ): Boolean = ready && steps60 >= 1000 && iob in 2.0..4.0 && bg <= 144.1 && delta >= 9.0 && cob == 0.0 // 2026-11-27, per explicit request: S60 only again; S180 >= 1000 alone (2026-11-22) dropped to Low and IobTH 50% for up to 3 h after a walk had ended
 
-// A missing sensor age is 0 hours, so the narrow windows stay closed. A missing pod does not block.
-internal fun preSoakBlock(ready: Boolean, livePump: Boolean, sensorHours: Double, podHours: Double?): String? {
+// A missing sensor age is 0 hours, so the narrow windows stay closed.
+// The pod age does not block a sensor reminder (2026-12-09, per explicit request): with a pod over 80 hours old,
+// a sensor that ended gave no warning at all.
+internal fun preSoakBlock(ready: Boolean, livePump: Boolean, sensorHours: Double): String? {
     if (!ready || !livePump) return null
-    val podOk = podHours == null || podHours <= 80.0
-    if (!podOk) return null
     return when {
         sensorHours in 336.0..336.1 -> "14.0"
         sensorHours in 348.0..348.1 -> "14.5"
@@ -24,10 +24,9 @@ internal fun preSoakBlock(ready: Boolean, livePump: Boolean, sensorHours: Double
     }
 }
 
-internal fun sensorHourHit(ready: Boolean, livePump: Boolean, sensorHours: Double, podHours: Double?, low: Double, high: Double): Boolean {
+internal fun sensorHourHit(ready: Boolean, livePump: Boolean, sensorHours: Double, low: Double, high: Double): Boolean {
     if (!ready || !livePump) return false
-    val podOk = podHours == null || podHours <= 80.0
-    return podOk && sensorHours >= low && sensorHours <= high
+    return sensorHours >= low && sensorHours <= high
 }
 
 // Turns the sensor-age code off. A missing pod or sensor age does not count as too old.

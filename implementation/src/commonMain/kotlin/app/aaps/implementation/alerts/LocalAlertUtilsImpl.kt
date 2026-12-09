@@ -85,12 +85,32 @@ class LocalAlertUtilsImpl(
         if (preferences.get(LocalAlertLongKey.NextPumpDisconnectedAlarm) < dateUtil.now()) {
             preferences.put(LocalAlertLongKey.NextPumpDisconnectedAlarm, dateUtil.now() + 5 * 60 * 1000)
         }
+        // After a start, give the first reading 5 minutes to come before the missed readings SMS
+        if (preferences.get(LocalAlertLongKey.NextStaleDataSms) < dateUtil.now()) {
+            preferences.put(LocalAlertLongKey.NextStaleDataSms, dateUtil.now() + 5 * 60 * 1000)
+        }
     }
 
     override fun shortenSnoozeInterval() { //shortens alarm times in case of setting changes or future data
         var nextPumpDisconnectedAlarm = preferences.get(LocalAlertLongKey.NextPumpDisconnectedAlarm)
         nextPumpDisconnectedAlarm = min(dateUtil.now() + pumpUnreachableThreshold(), nextPumpDisconnectedAlarm)
         preferences.put(LocalAlertLongKey.NextPumpDisconnectedAlarm, nextPumpDisconnectedAlarm)
+    }
+
+    override fun checkStaleDataSms(lastBgTimestamp: Long?) {
+        if (!config.APS || lastBgTimestamp == null) return
+        val now = dateUtil.now()
+        val threshold = T.mins(preferences.get(IntKey.AlertsStaleDataThreshold).toLong()).msecs()
+        if (lastBgTimestamp + threshold > now) {
+            // Readings in time: the next gap sends at once
+            if (preferences.get(LocalAlertLongKey.NextStaleDataSms) != 0L) preferences.put(LocalAlertLongKey.NextStaleDataSms, 0L)
+            return
+        }
+        if (!preferences.get(BooleanKey.SmsReportStaleData)) return
+        if (preferences.get(LocalAlertLongKey.NextStaleDataSms) > now) return
+        preferences.put(LocalAlertLongKey.NextStaleDataSms, now + threshold)
+        aapsLogger.debug(LTag.CORE, "Sending missed BG readings SMS. Last reading: " + dateUtil.dateAndTimeString(lastBgTimestamp))
+        smsCommunicator.sendNotificationToAllNumbers(rh.gs(CoreUiStrings.sms_stale_data, dateUtil.timeString(lastBgTimestamp)))
     }
 
     override suspend fun reportPumpStatusRead() {

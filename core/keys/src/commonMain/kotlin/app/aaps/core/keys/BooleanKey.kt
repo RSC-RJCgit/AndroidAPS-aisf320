@@ -498,6 +498,8 @@ enum class BooleanKey(
 
     SmsAllowRemoteCommands("smscommunicator_remotecommandsallowed", false, KeysStrings.pref_title_sms_allow_remote_commands),
     SmsReportPumpUnreachable("smscommunicator_report_pump_unreachable", true, KeysStrings.pref_title_sms_report_pump_unreachable, KeysStrings.pref_summary_sms_report_pump_unreachable),
+    // Off by default: a new setting must not start sending SMS on its own (2026-12-09, per explicit request)
+    SmsReportStaleData("smscommunicator_report_stale_data", false, KeysStrings.pref_title_sms_report_stale_data, KeysStrings.pref_summary_sms_report_stale_data),
 
     VirtualPumpStatusUpload("virtualpump_uploadstatus", false, KeysStrings.pref_title_virtual_pump_status_upload, showInNsClientMode = false),
     // Hardened mode forces the accept settings off and hides them. Since 2026-10-31 (per explicit request) it no longer forces

@@ -3815,7 +3815,6 @@ open class OpenAPSAutoISFPlugin(
             ready = runMarks.ready(RunMark.PRESOAK_SENSOR, 15, now),
             livePump = livePump,
             sensorHours = sensor,
-            podHours = pod,
         )
         if (soak != null) {
             runMarks.mark(RunMark.PRESOAK_SENSOR, now)
@@ -3826,7 +3825,6 @@ open class OpenAPSAutoISFPlugin(
                 ready = runMarks.ready(RunMark.SENSOR_S1, 15, now),
                 livePump = livePump,
                 sensorHours = sensor,
-                podHours = pod,
                 low = 359.0,
                 high = 359.1,
             )
@@ -3839,7 +3837,6 @@ open class OpenAPSAutoISFPlugin(
                 ready = runMarks.ready(RunMark.SENSOR_S2, 15, now),
                 livePump = livePump,
                 sensorHours = sensor,
-                podHours = pod,
                 low = 357.9,
                 high = 358.0,
             )

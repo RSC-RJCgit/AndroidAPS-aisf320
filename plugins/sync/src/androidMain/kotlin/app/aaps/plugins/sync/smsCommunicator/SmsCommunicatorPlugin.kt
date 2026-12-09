@@ -1163,8 +1163,8 @@ class SmsCommunicatorPlugin(
                     )
                 }
             ),
-            BooleanKey.SmsReportPumpUnreachable
-
+            BooleanKey.SmsReportPumpUnreachable,
+            BooleanKey.SmsReportStaleData
         ),
         icon = pluginDescription.icon
     )
