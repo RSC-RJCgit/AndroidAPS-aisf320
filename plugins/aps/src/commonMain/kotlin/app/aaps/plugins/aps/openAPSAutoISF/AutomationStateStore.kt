@@ -122,4 +122,6 @@ internal val requiredAutomationStates: Map<String, RequiredAutomationState> = ma
     "AlarmHypo" to RequiredAutomationState(listOf("AlarmRecent", "NoAlarmRecent"), "NoAlarmRecent"),
     "Profile" to RequiredAutomationState(listOf("PP130", "C100", "AllOK", "Bolus", "HnAM"), "AllOK"),
     "Sleeping" to RequiredAutomationState(listOf("True")),
+    // AlarmsOff / AlarmsOn buttons (2026-12-10, per explicit request), as the v3 automations
+    "Alarms" to RequiredAutomationState(listOf(ALARMS_STATE_ON, ALARMS_STATE_OFF), ALARMS_STATE_ON),
 )

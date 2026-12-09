@@ -77,7 +77,9 @@ import app.aaps.core.objects.extensions.round
 import app.aaps.core.objects.profile.ProfileSealed
 import app.aaps.core.ui.CoreUiStrings
 import app.aaps.ui.UiStrings
+import app.aaps.ui.compose.quickLaunch.ALARMS_STATE
 import app.aaps.ui.compose.quickLaunch.QuickLaunchAction
+import app.aaps.ui.compose.quickLaunch.alarmsCodedActions
 import app.aaps.core.ui.extensions.toStringShort
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
@@ -206,7 +208,8 @@ class ChipsViewModel(
         iobCobTicker.combine(cache.iobGraphFlow) { _, _ -> Unit },
         preferences.observe(StringNonKey.AutomationCurrentStates),
         preferences.observe(BooleanKey.AutomationStatesEnabled),
-    ) { _, _, _ ->
+        persistenceLayer.observeChanges<TT>().map { Unit }.onStart { emit(Unit) },
+    ) { _, _, _, _ ->
         buildCodedActions()
     }.stateIn(
         scope = viewModelScope,
@@ -634,6 +637,8 @@ class ChipsViewModel(
         val mj = states["MJ"].orEmpty()
         val steroids = states["Steroids"].orEmpty()
         val actions = mutableListOf<QuickLaunchAction.CodedAction>()
+        val ttMgdl = persistenceLayer.getTemporaryTargetActiveAt(dateUtil.now())?.lowTarget
+        actions += alarmsCodedActions(states[ALARMS_STATE].orEmpty(), ttMgdl)
         when (mj) {
             "NOMJremains" -> actions += QuickLaunchAction.MjStart
             "" -> Unit

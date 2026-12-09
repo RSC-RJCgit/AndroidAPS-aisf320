@@ -158,6 +158,8 @@ internal object RunMark {
     const val STEROID_250 = "SteroidIncrease250ActionTT"
     const val STEROID_300 = "SteroidIncrease300ActionTT"
     const val STEROID_OFF = "SteroidTurnOffActionTT"
+    const val ALARMS_OFF = "AlarmsOffActionTT"
+    const val ALARMS_ON = "AlarmsOnActionTT"
     const val MJ_BUTTONS = "MjKotlinButtonsToggleTT"
     const val STEROID_BUTTON = "SteroidKotlinButtonToggleTT"
     const val LOCATION_SMS = "LocationSmsToggleTT"

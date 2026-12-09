@@ -63,6 +63,8 @@ internal enum class RemoteToggleCode {
     STEROID_250,
     STEROID_300,
     STEROID_OFF,
+    ALARMS_OFF,
+    ALARMS_ON,
     MJ_BUTTONS,
     STEROID_BUTTON,
     ANYDESK,
@@ -167,6 +169,8 @@ internal fun remoteToggleCode(ttMgdl: Double): RemoteToggleCode? = when {
     ttNear(ttMgdl, 5.174, 0.0001) -> RemoteToggleCode.STEROID_250
     ttNear(ttMgdl, 5.268, 0.0001) -> RemoteToggleCode.STEROID_300
     ttNear(ttMgdl, 5.176, 0.0001) -> RemoteToggleCode.STEROID_OFF
+    ttNear(ttMgdl, 5.270, 0.0001) -> RemoteToggleCode.ALARMS_OFF
+    ttNear(ttMgdl, 5.272, 0.0001) -> RemoteToggleCode.ALARMS_ON
     ttNear(ttMgdl, 5.178, 0.0001) -> RemoteToggleCode.ANYDESK
     ttNear(ttMgdl, 5.194, 0.0001) -> RemoteToggleCode.TIER3_BOOST
     ttNear(ttMgdl, 5.210, 0.0001) -> RemoteToggleCode.PROFILE_BATCH_AUTO

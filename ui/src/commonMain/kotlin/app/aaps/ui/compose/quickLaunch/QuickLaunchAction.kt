@@ -122,6 +122,9 @@ sealed class QuickLaunchAction {
         val Steroid250 = CodedAction("steroid_250", UiStrings.overview_steroid_250, 5.174, "250")
         val Steroid300 = CodedAction("steroid_300", UiStrings.overview_steroid_300, 5.268, "300")
         val SteroidOff = CodedAction("steroid_off", UiStrings.overview_steroid_off, 5.176, "100")
+        // 2026-12-10, per explicit request: as the v3 AlarmsOff / AlarmsOn automations
+        val AlarmsOff = CodedAction("alarms_off", UiStrings.overview_alarms_off, 5.270, "AlarmsOff")
+        val AlarmsOn = CodedAction("alarms_on", UiStrings.overview_alarms_on, 5.272, "AlarmsOn")
 
         /**
          * All static actions available for the configuration screen (excluding QuickLaunchConfig).
@@ -140,7 +143,8 @@ sealed class QuickLaunchAction {
             AuthorizedClients,
             BgCheck, Note, Exercise, Question, Announcement,
             SensorInsert, BatteryChange, CannulaChange, Fill, SiteRotation,
-            MjStart, MjRestore, SteroidOn, Steroid130, Steroid150, Steroid190, Steroid250, Steroid300, SteroidOff
+            MjStart, MjRestore, SteroidOn, Steroid130, Steroid150, Steroid190, Steroid250, Steroid300, SteroidOff,
+            AlarmsOff, AlarmsOn
         )
 
         /**

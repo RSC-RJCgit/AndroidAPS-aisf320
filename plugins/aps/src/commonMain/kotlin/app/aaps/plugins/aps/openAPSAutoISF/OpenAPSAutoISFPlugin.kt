@@ -1,6 +1,7 @@
 package app.aaps.plugins.aps.openAPSAutoISF
 
 import app.aaps.core.interfaces.nsclient.ProcessedDeviceStatusData
+import app.aaps.core.interfaces.alerts.Alerts
 import app.aaps.core.data.time.AppTimeZone
 import app.aaps.core.data.aps.SMBDefaults
 import app.aaps.core.data.configuration.Constants
@@ -177,6 +178,7 @@ open class OpenAPSAutoISFPlugin(
     private val commandQueue: CommandQueue,
     private val bolusWizard: Provider<BolusWizard>,
     private val processedDeviceStatusData: ProcessedDeviceStatusData,
+    private val alerts: Alerts,
 ) : PluginBaseWithPreferences(
     PluginDescription()
         .mainType(PluginType.APS)
@@ -779,6 +781,7 @@ open class OpenAPSAutoISFPlugin(
             profileIsfMgdl = profile.getIsfMgdlTimeFromMidnight(MidnightTime.secondsFromMidnight(now, AppTimeZone.current())),
         )
         if (applyRemoteToggles(now)) isTempTarget = false
+        applyAlarmsOffReversal(now)
         maybeAutoInstallApk(now, isTempTarget)
         if (codedOn) applyVirtualPseudoWizard(
             now = now,
@@ -4053,6 +4056,8 @@ open class OpenAPSAutoISFPlugin(
             RemoteToggleCode.STEROID_250 -> RunMark.STEROID_250
             RemoteToggleCode.STEROID_300 -> RunMark.STEROID_300
             RemoteToggleCode.STEROID_OFF -> RunMark.STEROID_OFF
+            RemoteToggleCode.ALARMS_OFF -> RunMark.ALARMS_OFF
+            RemoteToggleCode.ALARMS_ON -> RunMark.ALARMS_ON
             RemoteToggleCode.ANYDESK -> RunMark.ANYDESK
             RemoteToggleCode.UKF1_DOSING -> RunMark.UKF1_DOSING
             RemoteToggleCode.TIER3_BOOST -> RunMark.TIER3_BOOST
@@ -4113,7 +4118,8 @@ open class OpenAPSAutoISFPlugin(
             return false
         }
         applyToggleAction(code)
-        persistenceLayer.cancelCurrentTemporaryTargetIfAny(
+        // AlarmsOff has already put its own TT 5.0 in place of the code TT, which must stay
+        if (code != RemoteToggleCode.ALARMS_OFF) persistenceLayer.cancelCurrentTemporaryTargetIfAny(
             timestamp = now,
             action = Action.CANCEL_TT,
             source = Sources.Automation,
@@ -4398,6 +4404,8 @@ open class OpenAPSAutoISFPlugin(
             RemoteToggleCode.STEROID_250 -> relaySteroid(StringKey.ApsAutoIsfSteroid250ProfileName, 88, "Steroids 190% are ON.. press to increase? to 250", "Steroids250", turnOn = null)
             RemoteToggleCode.STEROID_300 -> relaySteroid(StringKey.ApsAutoIsfSteroid300ProfileName, null, "Steroid tier G selected", "Steroids300", turnOn = true, weight = null)
             RemoteToggleCode.STEROID_OFF -> relaySteroid(StringKey.ApsAutoIsfSteroid100ProfileName, 71, "Steroids are ON.. press to turn OFF? 71_0.71", "SteroidsOff", turnOn = false, weight = 0.71)
+            RemoteToggleCode.ALARMS_OFF -> alarmsOff()
+            RemoteToggleCode.ALARMS_ON -> alarmsOn(cancelTt = true, note = "AlrmOn")
             RemoteToggleCode.ANYDESK -> restartAnyDesk()
             RemoteToggleCode.UKF1_DOSING -> toggleBool(
                 BooleanKey.ApsAutoIsfUseUkf1ForDosing,
@@ -4606,6 +4614,74 @@ open class OpenAPSAutoISFPlugin(
             switchToStandardAtSharedTier(now, evenOnSteroid = true, automation = "MJ button")
             setMjState("NOMJremains", "MJ dose 4+ days old", "NOMJremains")
         }
+    }
+
+    /**
+     * AlarmsOff button (2026-12-10, per explicit request, as the v3 automation): a TT of 5.0 for 3 hours and the state
+     * Alarms = AlarmsOFF. Until the TT ends the AutoISF phone alerts (H4, A4, sensor, pod, battery and the others) come as a
+     * note, and the app's pump unreachable and missed BG readings alerts are paused. A pause only makes a kind that rings
+     * silent until its end: a kind the user set to Off stays Off, and nothing has to be switched back on.
+     */
+    private suspend fun alarmsOff() {
+        if (config.AAPSCLIENT) return
+        val now = dateUtil.now()
+        val targetMgdl = ALARMS_OFF_TT_MMOL * Constants.MMOLL_TO_MGDL
+        persistenceLayer.insertAndCancelCurrentTemporaryTarget(
+            temporaryTarget = TT(
+                timestamp = now,
+                duration = ALARMS_OFF_MINUTES * 60_000L,
+                reason = TT.Reason.CUSTOM,
+                lowTarget = targetMgdl,
+                highTarget = targetMgdl
+            ),
+            action = Action.TT,
+            source = Sources.Automation,
+            note = "AutoISF: AlarmsOff",
+            listValues = listOf(
+                ValueWithUnit.TETTReason(TT.Reason.CUSTOM),
+                ValueWithUnit.Mgdl(targetMgdl),
+                ValueWithUnit.Minute(ALARMS_OFF_MINUTES)
+            )
+        )
+        setNamedState(ALARMS_STATE_NAME, ALARMS_STATE_OFF)
+        val until = now + ALARMS_OFF_MINUTES * 60_000L
+        val kinds = kindsToPause(alerts.pauses.value, until)
+        if (kinds.isNotEmpty()) alerts.pause(kinds, until)
+        preferences.put(LongNonKey.ApsAutoIsfAlarmsPauseUntil, until)
+        aapsLogger.info(LTag.APS, "AlarmsOff: TT 5.0 for $ALARMS_OFF_MINUTES min, paused ${kinds.joinToString { it.id }}")
+        carePortalNote("AlrmOff")
+    }
+
+    /**
+     * AlarmsOn button, and the reversal when the AlarmsOff TT is gone: the state back to AlarmsON, and only the pauses that
+     * AlarmsOff set are ended. [cancelTt] also ends the TT 5.0 (the button). Nothing else is switched on.
+     */
+    private suspend fun alarmsOn(cancelTt: Boolean, note: String) {
+        if (config.AAPSCLIENT) return
+        val now = dateUtil.now()
+        setNamedState(ALARMS_STATE_NAME, ALARMS_STATE_ON)
+        val kinds = kindsToResume(alerts.pauses.value, preferences.get(LongNonKey.ApsAutoIsfAlarmsPauseUntil))
+        if (kinds.isNotEmpty()) alerts.resume(kinds)
+        preferences.put(LongNonKey.ApsAutoIsfAlarmsPauseUntil, 0L)
+        if (cancelTt && isAlarmsOffTt(persistenceLayer.getTemporaryTargetActiveAt(now)?.lowTarget)) {
+            persistenceLayer.cancelCurrentTemporaryTargetIfAny(
+                timestamp = now,
+                action = Action.CANCEL_TT,
+                source = Sources.Automation,
+                note = "AutoISF: AlarmsOn",
+                listValues = emptyList(),
+            )
+        }
+        aapsLogger.info(LTag.APS, "AlarmsOn ($note): resumed ${kinds.joinToString { it.id }}")
+        carePortalNote(note)
+    }
+
+    /** Alarms back on when their TT 5.0 has ended, was cancelled or was replaced (2026-12-10, as the v3 reversal automation). */
+    private suspend fun applyAlarmsOffReversal(now: Long) {
+        if (config.AAPSCLIENT) return
+        val state = states().getState(ALARMS_STATE_NAME)
+        if (!alarmsOffShouldRevert(state, persistenceLayer.getTemporaryTargetActiveAt(now)?.lowTarget)) return
+        alarmsOn(cancelTt = false, note = "AlrmRev")
     }
 
     // Same steps as the steroid buttons. turnOn null leaves the Steroids state as it is.
@@ -5334,6 +5410,11 @@ open class OpenAPSAutoISFPlugin(
     }
 
     private fun phoneAlert(text: String) {
+        // While AlarmsOff is on (2026-12-10, per explicit request) the alert comes as a note: it is still shown, nothing rings
+        if (states().getState(ALARMS_STATE_NAME) == ALARMS_STATE_OFF) {
+            phoneNote(text)
+            return
+        }
         notificationManager.post(id = NotificationId.AUTOISF_ALERT, text = text)
         aapsLogger.debug(LTag.APS, text)
     }

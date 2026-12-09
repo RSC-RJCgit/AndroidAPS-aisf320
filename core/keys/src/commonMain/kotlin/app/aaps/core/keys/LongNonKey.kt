@@ -57,6 +57,9 @@ enum class LongNonKey(
     // Epoch millis of the last AlarmHypo1 or AlarmHypo2. 0 means none yet.
     ApsAutoIsfLastAlarmHypoAt("autoisf_last_alarm_hypo_at", 0L),
 
+    // Epoch millis when the alert pauses set by the AlarmsOff button end. 0 means none. Local only.
+    ApsAutoIsfAlarmsPauseUntil("autoisf_alarms_pause_until", 0L),
+
     // Epoch millis when the current rapid-SMB stack started. 0 means no stack. Local only.
     ApsAutoIsfSmbStackStart("autoisf_smb_stack_start", 0L, exportable = false),
 
