@@ -55,6 +55,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.concurrent.Volatile
 import kotlinx.datetime.TimeZone
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.round
 import kotlin.time.Clock
 import app.aaps.core.data.configuration.Constants
@@ -302,10 +303,41 @@ private const val MAIN_GRAPH_STEP_MMOL = 2.0
  * The main graph's fixed axis, 2.0 to 12.0 mmol/L, in the units the graph is drawn in. [fromZero] starts it at 0 instead
  * (2026-11-09, per explicit request): with basal on the BG graph the columns stand on 0, as on v3.
  */
-internal fun mainGraphScale(mgdl: Boolean, fromZero: Boolean = false): NiceScale {
+internal fun mainGraphScale(mgdl: Boolean, fromZero: Boolean = false, highTop: Double? = null): NiceScale {
     val factor = if (mgdl) Constants.MMOLL_TO_MGDL else 1.0
     val min = if (fromZero) 0.0 else MAIN_GRAPH_MIN_MMOL * factor
-    return NiceScale(min, MAIN_GRAPH_MAX_MMOL * factor, MAIN_GRAPH_STEP_MMOL * factor)
+    val max = maxOf(MAIN_GRAPH_MAX_MMOL * factor, highTop ?: 0.0)
+    return NiceScale(min, max, MAIN_GRAPH_STEP_MMOL * factor)
+}
+
+/** High BG scaling of the main graph (2026-12-10, per explicit request): on above this, in mmol/L */
+private const val HIGH_SCALE_ON_MMOL = 12.0
+
+/** ... and off again below this, in mmol/L */
+private const val HIGH_SCALE_OFF_MMOL = 10.0
+
+/** Space kept above the highest reading, in mmol/L, so the peak does not sit on the top line */
+private const val HIGH_SCALE_GAP_MMOL = 0.5
+
+private const val HIGH_SCALE_WINDOW_MS = 60 * 60_000L
+
+/**
+ * The top of the main graph while BG is high (2026-12-10, per explicit request), or null for the normal 2 to 12 axis.
+ *
+ * It turns on with a reading above 12.0 mmol/L and stays on until a reading is below 10.0. This is worked out from the
+ * readings themselves, so it gives the same answer after a restart. While on, the top is the highest reading in the
+ * last hour before [now], plus a small gap, rounded up to the next grid line. [readings] are in the graph's units.
+ */
+internal fun highBgGraphTop(readings: List<BgDataPoint>, now: Long, mgdl: Boolean): Double? {
+    val factor = if (mgdl) Constants.MMOLL_TO_MGDL else 1.0
+    val ordered = readings.filter { it.timestamp <= now && it.value.isFinite() && it.value > 0.0 }.sortedBy { it.timestamp }
+    val lastHigh = ordered.indexOfLast { it.value > HIGH_SCALE_ON_MMOL * factor }
+    if (lastHigh < 0) return null
+    if (ordered.drop(lastHigh + 1).any { it.value < HIGH_SCALE_OFF_MMOL * factor }) return null
+    val peak = ordered.filter { it.timestamp >= now - HIGH_SCALE_WINDOW_MS }.maxOfOrNull { it.value } ?: return null
+    val step = MAIN_GRAPH_STEP_MMOL * factor
+    val top = ceil((peak + HIGH_SCALE_GAP_MMOL * factor) / step) * step
+    return maxOf(top, MAIN_GRAPH_MAX_MMOL * factor)
 }
 
 private class MutableYRangeProvider(
@@ -905,9 +937,14 @@ fun BgGraphCompose(
         // Graph 5: raise the top so the four top band lanes sit above the green range and the curve, not on them.
         // Main graph (2026-10-16, per explicit request): always 2.0 to 12.0 mmol/L, readings outside are cut off.
         // Graph 5 keeps the range that follows the data.
+        // High BG (2026-12-10, per explicit request): above 12.0 the top follows the last hour's highest reading, until BG is below 10.0.
         // With basal on this graph the axis starts at 0 (2026-11-09, per explicit request), so the columns stand on 0 as on v3.
         val niceBgScale = if (topBandLines) axisWithTopBand(if (showBasalOnBgGraph) 0.0 else dataMin, axisDataMax, BG_TOP_BAND_FRACTION)
-        else mainGraphScale(chartConfig.lowMark > 30.0, fromZero = showBasalOnBgGraph)
+        else mainGraphScale(
+            chartConfig.lowMark > 30.0,
+            fromZero = showBasalOnBgGraph,
+            highTop = highBgGraphTop(bgReadings.ifEmpty { bucketedData }, nowTimestamp, chartConfig.lowMark > 30.0)
+        )
         startAxisRangeProvider.maxX = maxX
         startAxisRangeProvider.minY = niceBgScale.min
         startAxisRangeProvider.maxY = niceBgScale.max
