@@ -111,6 +111,7 @@ import app.aaps.ui.compose.overview.graphs.TopBarPillHost
 import app.aaps.ui.compose.overview.graphs.LocalTopBarPillHost
 import app.aaps.ui.compose.overview.statusLights.StatusViewModel
 import app.aaps.ui.compose.quickLaunch.QuickLaunchAction
+import app.aaps.ui.compose.overview.LocalOverviewWideLandscape
 import app.aaps.ui.compose.quickLaunch.QuickLaunchAnchor
 import app.aaps.ui.compose.quickLaunch.QuickLaunchButtonSize
 import app.aaps.ui.compose.quickLaunch.QuickLaunchLargeButtonSize
@@ -387,6 +388,8 @@ fun MainScreen(
             // (returning zero height) if those Scaffold slots were populated.
             // Where the graphs' press-and-hold pill is drawn: over the top bar (see TopBarPillHost)
             val topBarPillHost = remember { TopBarPillHost() }
+            // Set by the overview while its wide landscape layout is on: the top bar then shows the S/U/D chips (2026-12-09)
+            val overviewWideLandscape = remember { mutableStateOf(false) }
             val graphs = topBarPillHost.current
             val pillShown by remember(graphs) { derivedStateOf { graphs?.inspect?.pill != null } }
             val summary = topBarPillHost.summaryContent
@@ -426,7 +429,7 @@ fun MainScreen(
                     }
                 ) {
                     // Main content. The graphs hand their press-and-hold pill to the top bar below (2026-10-27).
-                    CompositionLocalProvider(LocalTopBarPillHost provides topBarPillHost) {
+                    CompositionLocalProvider(LocalTopBarPillHost provides topBarPillHost, LocalOverviewWideLandscape provides overviewWideLandscape) {
                     OverviewScreen(
                         profileName = uiState.profileName,
                         profilePsId = uiState.profilePsId,
@@ -599,6 +602,7 @@ fun MainScreen(
                                 onSearchActiveChange = onSearchActiveChange,
                                 isSimpleMode = uiState.isSimpleMode,
                                 compact = landscapeNavigation,
+                                graphModeChips = overviewWideLandscape.value,
                                 bgInfo = topBarBgInfo.bgInfo,
                                 largeBg = quickLaunchLarge,
                                 quickLaunchAnchor = if (landscapeNavigation) null else quickLaunchAnchor

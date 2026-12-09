@@ -15,9 +15,11 @@ import androidx.compose.material3.TooltipAnchorPosition
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
@@ -28,6 +30,7 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import app.aaps.core.keys.interfaces.Preferences
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -244,6 +247,8 @@ private fun GlucoseChipTooltip(description: String, modifier: Modifier, content:
 @Composable
 private fun SimpleGraphsSwitch(large: Boolean) {
     if (LocalInspectionMode.current) return
+    // 2026-12-09, per explicit request: in the wide landscape layout the S/U/D chips in the top bar replace this letter
+    if (LocalHideGraphModeLetter.current) return
     val preferences = LocalPreferences.current
     val simpleGraphs by preferences.observe(BooleanNonKey.ApsAutoIsfSimpleGraphs).collectAsStateWithLifecycle()
     val upstreamGraphs by preferences.observe(BooleanNonKey.ApsAutoIsfUpstreamGraphs).collectAsStateWithLifecycle()
@@ -263,17 +268,11 @@ private fun SimpleGraphsSwitch(large: Boolean) {
         fontWeight = FontWeight.Bold,
         modifier = Modifier
             .clickable(role = Role.Button) {
-                when {
-                    simpleGraphs -> {
-                        preferences.put(BooleanNonKey.ApsAutoIsfUpstreamGraphs, true)
-                        preferences.put(BooleanNonKey.ApsAutoIsfSimpleGraphs, false)
-                    }
-                    upstreamMode -> preferences.put(BooleanNonKey.ApsAutoIsfUpstreamGraphs, false)
-                    else         -> {
-                        preferences.put(BooleanNonKey.ApsAutoIsfUpstreamGraphs, false)
-                        preferences.put(BooleanNonKey.ApsAutoIsfSimpleGraphs, true)
-                    }
-                }
+                setGraphMode(preferences, when {
+                    simpleGraphs -> "U"
+                    upstreamMode -> "D"
+                    else         -> "S"
+                })
             }
             .padding(horizontal = if (large) 12.dp else 8.dp, vertical = if (large) 6.dp else 4.dp)
             .semantics { contentDescription = name }
@@ -348,6 +347,60 @@ fun OverviewProfileRow(
  * in the screen's top right corner and covered the tier chip there. 0 where that button is not shown.
  */
 internal val LocalTopEndButtonInset = compositionLocalOf<Dp> { 0.dp }
+
+/**
+ * Set by the overview while its wide landscape layout is on (2026-12-09, per explicit request), read by the top bar, which
+ * then shows the S/U/D chips beside the search field. Provided by the main screen; null where there is no top bar.
+ */
+internal val LocalOverviewWideLandscape = compositionLocalOf<MutableState<Boolean>?> { null }
+
+/** True inside the wide landscape overview, where the top bar's S/U/D chips replace the letter in the sensitivity row. */
+internal val LocalHideGraphModeLetter = compositionLocalOf { false }
+
+/** Puts the graphs in mode "S" (simple), "U" (upstream) or "D" (detailed). This device only. */
+private fun setGraphMode(preferences: Preferences, mode: String) {
+    when (mode) {
+        "S"  -> {
+            preferences.put(BooleanNonKey.ApsAutoIsfUpstreamGraphs, false)
+            preferences.put(BooleanNonKey.ApsAutoIsfSimpleGraphs, true)
+        }
+        "U"  -> {
+            preferences.put(BooleanNonKey.ApsAutoIsfUpstreamGraphs, true)
+            preferences.put(BooleanNonKey.ApsAutoIsfSimpleGraphs, false)
+        }
+        else -> {
+            preferences.put(BooleanNonKey.ApsAutoIsfUpstreamGraphs, false)
+            preferences.put(BooleanNonKey.ApsAutoIsfSimpleGraphs, false)
+        }
+    }
+}
+
+/**
+ * The S/U/D chips beside the search field in the wide landscape layout (2026-12-09, per explicit request): the current graph
+ * mode is selected and a tap goes straight to that mode. Same settings as the letter in the sensitivity row.
+ */
+@Composable
+internal fun GraphModeChips() {
+    if (LocalInspectionMode.current) return
+    val preferences = LocalPreferences.current
+    val simpleGraphs by preferences.observe(BooleanNonKey.ApsAutoIsfSimpleGraphs).collectAsStateWithLifecycle()
+    val upstreamGraphs by preferences.observe(BooleanNonKey.ApsAutoIsfUpstreamGraphs).collectAsStateWithLifecycle()
+    val current = when {
+        simpleGraphs   -> "S"
+        upstreamGraphs -> "U"
+        else           -> "D"
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        for ((mode, name) in listOf("S" to "Simple graphs", "U" to "Upstream graphs", "D" to "Detailed graphs")) {
+            FilterChip(
+                selected = mode == current,
+                onClick = { setGraphMode(preferences, mode) },
+                label = { Text(mode, fontWeight = FontWeight.Bold) },
+                modifier = Modifier.semantics { contentDescription = name }
+            )
+        }
+    }
+}
 
 @Composable
 private fun NarrowChips(

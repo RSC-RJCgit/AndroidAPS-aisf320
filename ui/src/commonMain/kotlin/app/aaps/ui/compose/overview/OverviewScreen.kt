@@ -20,6 +20,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -266,7 +267,12 @@ fun OverviewScreen(
 
         // 2026-11-26, per explicit request: keep the profile row's tier chip clear of the layout switch button below
         val topEndInset = if (landscape && splitFits && layout != OverviewLayout.SPLIT) 48.dp else 0.dp
-        CompositionLocalProvider(LocalTopEndButtonInset provides topEndInset) {
+        // 2026-12-09, per explicit request: the wide landscape layout moves the S/U/D switch to the top bar
+        val wideLandscape = landscape && layout == OverviewLayout.WIDE
+        val wideLandscapeFlag = LocalOverviewWideLandscape.current
+        SideEffect { wideLandscapeFlag?.value = wideLandscape }
+        DisposableEffect(wideLandscapeFlag) { onDispose { wideLandscapeFlag?.value = false } }
+        CompositionLocalProvider(LocalTopEndButtonInset provides topEndInset, LocalHideGraphModeLetter provides wideLandscape) {
         if (layout == OverviewLayout.TABLET) {
             OverviewScreenTablet(
                 profileName = profileName,

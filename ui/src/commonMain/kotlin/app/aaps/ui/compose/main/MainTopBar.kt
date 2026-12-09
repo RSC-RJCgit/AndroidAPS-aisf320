@@ -33,6 +33,7 @@ import app.aaps.core.ui.compose.AapsSpacing
 import app.aaps.core.ui.compose.AapsTheme
 import app.aaps.core.ui.compose.icons.IcSettingsOff
 import app.aaps.core.ui.compose.stringResource
+import app.aaps.ui.compose.overview.GraphModeChips
 import app.aaps.ui.compose.quickLaunch.QuickLaunchAnchor
 import app.aaps.ui.search.M3SearchBar
 import app.aaps.ui.search.SearchUiState
@@ -49,6 +50,7 @@ import app.aaps.ui.search.SearchUiState
  * @param onSearchActiveChange Called when search active state changes
  * @param isSimpleMode When true, shows the crossed Settings icon
  * @param compact Shorter bar for landscape so the graphs keep their height
+ * @param graphModeChips Shows the S/U/D graph mode chips beside the search field (wide landscape overview, 2026-12-09)
  * @param bgInfo The current BG, shown small beside the search field so it never scrolls away (null shows nothing)
  * @param modifier Modifier for the component
  */
@@ -63,6 +65,7 @@ fun MainTopBar(
     onSearchActiveChange: (Boolean) -> Unit,
     isSimpleMode: Boolean = false,
     compact: Boolean = false,
+    graphModeChips: Boolean = false,
     bgInfo: BgInfoData? = null,
     modifier: Modifier = Modifier,
     quickLaunchAnchor: QuickLaunchAnchor? = null,
@@ -108,6 +111,7 @@ fun MainTopBar(
                 compact = true,
                 modifier = Modifier.weight(1f).then(searchBarAnchor)
             )
+            if (graphModeChips) GraphModeChips()
             settings()
             if (bgInfo != null) TopBarBgValue(bgInfo, compact = true, large = largeBg)
         }
@@ -138,6 +142,7 @@ fun MainTopBar(
             }
         },
         actions = {
+            if (graphModeChips) GraphModeChips()
             settings()
             if (bgInfo != null) TopBarBgValue(bgInfo, compact = false, large = largeBg)
         },
