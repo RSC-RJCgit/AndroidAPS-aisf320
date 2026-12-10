@@ -605,6 +605,7 @@ fun MainScreen(
                                 graphModeChips = overviewWideLandscape.value,
                                 bgInfo = topBarBgInfo.bgInfo,
                                 largeBg = quickLaunchLarge,
+                                onBgClick = { mainViewModel.preferences.put(BooleanNonKey.QuickLaunchLargeButtons, !quickLaunchLarge) },
                                 quickLaunchAnchor = if (landscapeNavigation) null else quickLaunchAnchor
                             )
                             VersionOverlay()

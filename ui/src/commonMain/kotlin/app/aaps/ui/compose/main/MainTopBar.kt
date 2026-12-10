@@ -1,5 +1,6 @@
 package app.aaps.ui.compose.main
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
+import androidx.compose.ui.semantics.Role
 import app.aaps.core.interfaces.overview.graph.BgInfoData
 import app.aaps.core.interfaces.overview.graph.BgRange
 import app.aaps.core.ui.CoreUiStrings
@@ -69,7 +71,9 @@ fun MainTopBar(
     bgInfo: BgInfoData? = null,
     modifier: Modifier = Modifier,
     quickLaunchAnchor: QuickLaunchAnchor? = null,
-    largeBg: Boolean = false
+    largeBg: Boolean = false,
+    /** A tap on the BG value (2026-12-10, per explicit request: switches large and normal mode). */
+    onBgClick: (() -> Unit)? = null
 ) {
     val menuAnchor = if (quickLaunchAnchor == null) Modifier else Modifier.onGloballyPositioned { coordinates ->
         quickLaunchAnchor.menuBounds = Rect(coordinates.positionInRoot(), coordinates.size.toSize())
@@ -113,7 +117,7 @@ fun MainTopBar(
             )
             if (graphModeChips) GraphModeChips()
             settings()
-            if (bgInfo != null) TopBarBgValue(bgInfo, compact = true, large = largeBg)
+            if (bgInfo != null) TopBarBgValue(bgInfo, compact = true, large = largeBg, onClick = onBgClick)
         }
         return
     }
@@ -144,7 +148,7 @@ fun MainTopBar(
         actions = {
             if (graphModeChips) GraphModeChips()
             settings()
-            if (bgInfo != null) TopBarBgValue(bgInfo, compact = false, large = largeBg)
+            if (bgInfo != null) TopBarBgValue(bgInfo, compact = false, large = largeBg, onClick = onBgClick)
         },
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = Color.Transparent
@@ -156,11 +160,12 @@ fun MainTopBar(
 
 /**
  * The current BG beside the search field (2026-10-27, per explicit request): the top bar never scrolls, so the BG is
- * always in view. Same rules as the big BG: coloured by range, struck through when the reading is old. Display only,
- * so it cannot take a tap meant for search.
+ * always in view. Same rules as the big BG: coloured by range, struck through when the reading is old. It sits after
+ * the search field, so a tap on it is never meant for search: a single tap switches large and normal mode
+ * (2026-12-10, per explicit request), like a double tap on the BG circle.
  */
 @Composable
-private fun TopBarBgValue(info: BgInfoData, compact: Boolean, large: Boolean) {
+private fun TopBarBgValue(info: BgInfoData, compact: Boolean, large: Boolean, onClick: (() -> Unit)? = null) {
     val style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge
     val color = when (info.bgRange) {
         BgRange.HIGH     -> AapsTheme.generalColors.bgHigh
@@ -169,7 +174,9 @@ private fun TopBarBgValue(info: BgInfoData, compact: Boolean, large: Boolean) {
     }
     Text(
         text = info.bgText,
-        modifier = Modifier.padding(horizontal = 4.dp),
+        modifier = Modifier
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .padding(horizontal = 4.dp),
         color = color,
         style = if (large) style.copy(fontSize = style.fontSize * 1.25f) else style,
         fontWeight = FontWeight.Bold,
