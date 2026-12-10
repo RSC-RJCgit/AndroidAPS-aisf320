@@ -736,6 +736,10 @@ class BolusWizard(
     private suspend fun walkingFactorNow(): Double =
         if (highFastRiseNow()) 1.0 else walkingStepsNow()?.let { delayedDoseWalkingFactor(it[0], it[1], it[2], it[3], it[4]) } ?: 1.0
 
+    /** The factor for a carb split part: [splitPartWalkingFactor], which does not use S60 (2026-12-11). */
+    private suspend fun splitWalkingFactorNow(): Double =
+        if (highFastRiseNow()) 1.0 else walkingStepsNow()?.let { splitPartWalkingFactor(it[0], it[1], it[2], it[3]) } ?: 1.0
+
     /** Super heavy activity now (see [delayedDoseSuperHeavy]); false with no step row in the last 20 minutes. */
     private suspend fun superHeavyNow(): Boolean =
         !highFastRiseNow() && (walkingStepsNow()?.let { delayedDoseSuperHeavy(it[0], it[1], it[2], it[3], it[4]) } ?: false)
@@ -1462,7 +1466,7 @@ class BolusWizard(
                     val reducedRemaining = budget.remaining
                     // 2026-10-19, per explicit request: cut while walking. The cut part is dropped from the total. Not for a
                     // series that holds insulin walking soon kept back: walking soon already cut the first bolus.
-                    val walkFactor = if (walkingCutAllowed) walkingFactorNow() else 1.0
+                    val walkFactor = if (walkingCutAllowed) splitWalkingFactorNow() else 1.0
                     val partDose = if (walkFactor < 1.0) Round.roundTo(budget.dose * walkFactor, step) else budget.dose
                     val walkingCut = Round.roundTo(max(0.0, budget.dose - partDose), 0.001)
                     // 2026-11-26, per explicit request (same as 3426): no insulinReq cap at BG 7.5 or more with HP1 6.0 or more

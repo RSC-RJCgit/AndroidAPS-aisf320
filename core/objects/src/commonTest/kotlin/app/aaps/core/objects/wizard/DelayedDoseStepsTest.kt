@@ -64,4 +64,17 @@ class DelayedDoseStepsTest {
         assertTrue(SuperHeavyFpuCancel.isCancelled(42L))
         assertFalse(SuperHeavyFpuCancel.isCancelled(43L))
     }
+
+    // 2026-12-11: carb split parts do not use S60, and activity or little walking keeps 80 %
+    @Test
+    fun splitPartIgnoresS60AndKeeps80Percent() {
+        assertEquals(1.0, splitPartWalkingFactor(steps5 = 0, steps10Bin = 0, steps15Bin = 0, steps30 = 0))
+        assertEquals(0.8, splitPartWalkingFactor(steps5 = 11, steps10Bin = 0, steps15Bin = 0, steps30 = 0))
+        assertEquals(0.8, splitPartWalkingFactor(steps5 = 0, steps10Bin = 0, steps15Bin = 0, steps30 = 201))
+        assertEquals(0.8, splitPartWalkingFactor(steps5 = 51, steps10Bin = 0, steps15Bin = 0, steps30 = 0))
+        assertEquals(0.25, splitPartWalkingFactor(steps5 = 0, steps10Bin = 0, steps15Bin = 0, steps30 = 301))
+        assertEquals(0.25, splitPartWalkingFactor(steps5 = 199, steps10Bin = 0, steps15Bin = 0, steps30 = 495))
+        // S60 alone (a walk that has ended) still cuts an FPU part, but not a split part
+        assertEquals(0.25, delayedDoseWalkingFactor(steps5 = 0, steps10Bin = 0, steps15Bin = 0, steps30 = 0, steps60 = 900))
+    }
 }

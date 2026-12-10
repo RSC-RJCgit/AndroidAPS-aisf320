@@ -127,12 +127,12 @@ class WizardCalcTest {
     }
 
     @Test
-    fun walkingSoonCutsThePercentTo70AndStartsTickedOnlyWhenMovingAndLow() {
+    fun walkingSoonCutsThePercentTo80AndStartsTickedOnlyWhenMovingAndLow() {
         assertEquals(100.0, walkingSoonImmediatePercent(false, 100.0), 0.0001)
-        assertEquals(70.0, walkingSoonImmediatePercent(true, 100.0), 0.0001)
+        assertEquals(80.0, walkingSoonImmediatePercent(true, 100.0), 0.0001)
         assertEquals(50.0, walkingSoonImmediatePercent(true, 50.0), 0.0001)
-        assertEquals(3.0, walkingSoonHeldUnits(true, 100.0, 10.0), 0.0001)
-        assertEquals(1.0, walkingSoonHeldUnits(true, 80.0, 10.0), 0.0001)
+        assertEquals(2.0, walkingSoonHeldUnits(true, 100.0, 10.0), 0.0001)
+        assertEquals(1.0, walkingSoonHeldUnits(true, 90.0, 10.0), 0.0001)
         assertEquals(0.0, walkingSoonHeldUnits(true, 50.0, 10.0), 0.0001)
         assertEquals(0.0, walkingSoonHeldUnits(false, 100.0, 10.0), 0.0001)
         assertEquals(false, walkingSoonDefault(0, 0, 100.0, 0.0))

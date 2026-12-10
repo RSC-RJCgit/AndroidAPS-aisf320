@@ -94,7 +94,7 @@ internal fun wizardHpCut(
 
 internal fun walkingSoonImmediatePercent(walkingSoon: Boolean, standingPct: Double): Double {
     if (!walkingSoon) return standingPct
-    return minOf(standingPct, 70.0)
+    return minOf(standingPct, 80.0) // 80 since 2026-12-11, per explicit request (was 70)
 }
 
 /**

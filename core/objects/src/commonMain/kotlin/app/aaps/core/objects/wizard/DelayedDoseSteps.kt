@@ -23,6 +23,18 @@ fun delayedDoseWalkingFactor(steps5: Int, steps10Bin: Int, steps15Bin: Int, step
 }
 
 /**
+ * Carb split parts (2026-12-11, per explicit request): the levels of [delayedDoseWalkingFactor] without S60, so steps from
+ * a walk that has ended no longer hold a part back. Activity keeps x0.8 (was x0.5), and little walking x0.8 too (was x0.75),
+ * so it never cuts more than activity. Heavy activity stays x0.25. Protein/fat (FPU) parts keep [delayedDoseWalkingFactor].
+ */
+fun splitPartWalkingFactor(steps5: Int, steps10Bin: Int, steps15Bin: Int, steps30: Int): Double = when {
+    steps5 > 100 || steps10Bin > 100 || steps15Bin > 100 || steps30 > 300 -> 0.25
+    steps5 > 50 || steps10Bin > 50 || steps15Bin > 50 || steps30 > 200   -> 0.8
+    steps5 > 10 || steps15Bin > 30 || steps30 > 100                       -> 0.8
+    else                                                                  -> 1.0
+}
+
+/**
  * Super heavy activity (2026-11-20, per explicit request): the loop's own heavy-activity detection that the levels above first
  * used (S5/S10/S15 > 300, S30 > 1500, S60 > 2500), any one limit. Only the FPU part due then is cancelled.
  * Carb split parts and Tier 3 keep the x0.25 of heavy activity.
