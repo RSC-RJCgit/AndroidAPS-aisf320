@@ -133,6 +133,8 @@ enum class LongKey(
     // 2026-10-08: set once, the first time the loop is seen running at 1-minute intervals; the one-time revert of every
     // coded role and tier profile to Tier A is done at that moment (0 = not yet done).
     ApsAutoIsfOneMinuteTierAResetAt("autoisf_one_minute_tier_a_reset_at", 0, defaultedBySM = true),
+    // When the one-time SMB baseline reset to 0.14 ran (2026-12-10). 0 = not yet.
+    ApsAutoIsfSmbBaselineResetAt("autoisf_smb_baseline_reset_at", 0, defaultedBySM = true),
     ApsAutoIsfCompressionSuspectAt("autoisf_compression_suspect_at", 0, defaultedBySM = true),
     // 2026-11-27, per explicit request: when Set50 fired while a Standard-role profile ran (0 = not), so the daytime end of the
     // 50% returns to Standard instead of Low (see applyCurrentProfileAt100)

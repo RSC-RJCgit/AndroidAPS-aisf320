@@ -146,6 +146,7 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Provider
 import javax.inject.Singleton
+import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
@@ -8129,7 +8130,13 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             } else {
                 if (restoredLow.isNotBlank()) preferences.put(StringKey.ApsAutoIsfLowProfileName, restoredLow)
                 if (restoredStandard.isNotBlank()) preferences.put(StringKey.ApsAutoIsfStandardProfileName, restoredStandard)
-                applyRoleTierDeliveryNudge(1, roleTierBandForIndex(sharedRoleLadderIndex(restoredStandard.ifBlank { escalatedStandard }, restoredLow.ifBlank { escalatedLow })))
+                // 2026-12-10, per explicit request: the previous band comes from the roles as they are now, not a fixed B/C.
+                // When TierARst had already put the roles back on A, the old fixed value took a second -0.01 off the SMB
+                // baseline (and -0.25 off MildBst) for one tier change, so the baseline drained to its 0.10 floor.
+                applyRoleTierDeliveryNudge(
+                    roleTierBandForIndex(sharedRoleLadderIndex(escalatedStandard, escalatedLow)),
+                    roleTierBandForIndex(sharedRoleLadderIndex(restoredStandard.ifBlank { escalatedStandard }, restoredLow.ifBlank { escalatedLow }))
+                )
             }
             preferences.put(BooleanKey.ApsAutoIsfStuckHighTierCActive, false)
             preferences.put(StringKey.ApsAutoIsfStuckHighTierCPrevLowRole, "")
@@ -8560,7 +8567,8 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         // repeating for as long as stacking continued (alternating DelOff/HardStackDelOff CarePortal
         // notes every cycle instead of settling).
         val deliveryBaseline = preferences.get(DoubleKey.ApsAutoIsfSmbDeliveryBaseline)
-        val hardStackTarget = deliveryBaseline - 0.03
+        // 2026-12-10, per explicit request: not below 0.10, the lowest SMB delivery ratio the settings allow.
+        val hardStackTarget = (deliveryBaseline - 0.03).coerceAtLeast(0.1)
         val smbStacking = smbInterval5Sec() < 65.0 && smbCount5Min() >= 4
         val atHardStackTarget = fuzzyEquals(smb_delivery_ratio, hardStackTarget)
         // restingDeliveryBaseline is tier-aware (2026-08-31, items 9/10): +0.15 (matching
@@ -11857,6 +11865,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         compressionNotes(dateUtil.now(), iobExplainedFall5Mgdl)
         applyDeferredAlarmHypoState(dateUtil.now())
         oneMinuteLoopTierAReset(dateUtil.now())
+        oneTimeSmbBaselineReset(dateUtil.now())
     }
 
     // UkfRawAvg60Low (2026-10-08, per explicit request): ALERT ONLY. Between 00:00 and 07:00, when the 60-minute average
@@ -11907,6 +11916,20 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             throttleMinutes = 1
         )
         aapsLogger.info(LTag.APS, "One-time Tier A revert after the loop reached 1-minute intervals: roles changed=$changed")
+    }
+
+    // One-time reset (2026-12-10, per explicit request): the StuckHighTierC-off bug above drained the SMB delivery baseline
+    // to 0.10. Put it back to its 0.14 default once. A higher baseline is left alone. The live ratio follows when it sits at
+    // the old baseline, so the next DelOff does not wait for a boost. The latch is saved first, so this runs once only.
+    private fun oneTimeSmbBaselineReset(now: Long) {
+        if (preferences.get(LongKey.ApsAutoIsfSmbBaselineResetAt) > 0L) return
+        preferences.put(LongKey.ApsAutoIsfSmbBaselineResetAt, now)
+        val oldBaseline = preferences.get(DoubleKey.ApsAutoIsfSmbDeliveryBaseline)
+        if (oldBaseline >= 0.14) return
+        preferences.put(DoubleKey.ApsAutoIsfSmbDeliveryBaseline, 0.14)
+        if (abs(smb_delivery_ratio - oldBaseline) <= 0.001) preferences.put(DoubleKey.ApsAutoIsfSmbDeliveryRatio, 0.14)
+        aapsLogger.info(LTag.APS, "One-time SMB baseline reset ${round(oldBaseline, 2)} -> 0.14")
+        addCarePortalNote(compactSettingNote("SB", 0.14, 2, omitLeadingZero = true))
     }
 
     // Compression notes, rebuilt 2026-11-19, per explicit request (see CompressionDetector): on EVERY master (not a client), 22:30 to
