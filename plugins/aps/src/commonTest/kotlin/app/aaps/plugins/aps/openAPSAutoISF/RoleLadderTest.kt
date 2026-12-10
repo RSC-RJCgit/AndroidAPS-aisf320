@@ -112,6 +112,21 @@ class RoleLadderTest {
     }
 
     @Test
+    fun stepDownStopsAtTheDefaults() {
+        val down = roleTierDeliveryNudge(1, 0, 0.15, 0.45)
+        assertEquals(0.14, down?.smbBaseline ?: 0.0, 0.0001)
+        assertEquals(0.20, down?.mildRatio ?: 0.0, 0.0001)
+        // Already at the defaults: a second step down leaves them there (the old floor was 0.10).
+        val again = roleTierDeliveryNudge(1, 0, 0.14, 0.20)
+        assertEquals(0.14, again?.smbBaseline ?: 0.0, 0.0001)
+        assertEquals(0.20, again?.mildRatio ?: 0.0, 0.0001)
+        // A value set lower by hand is not raised.
+        val low = roleTierDeliveryNudge(1, 0, 0.12, 0.10)
+        assertEquals(0.12, low?.smbBaseline ?: 0.0, 0.0001)
+        assertEquals(0.10, low?.mildRatio ?: 0.0, 0.0001)
+    }
+
+    @Test
     fun aBlankRunningNameIsNotOnTheLowLadder() {
         assertFalse(runningOnLowLadder("", "Profile70", lowRungs))
     }

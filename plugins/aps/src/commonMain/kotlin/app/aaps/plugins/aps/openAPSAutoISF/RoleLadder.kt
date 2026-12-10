@@ -92,8 +92,14 @@ internal fun ladderStepIndex(currentIndex: Int, ladderSize: Int, stepUp: Boolean
     return (currentIndex + if (stepUp) 1 else -1).coerceIn(0, ladderSize - 1)
 }
 
+/** Defaults of the SMB delivery baseline and the mild boost ratio. The automatic step down does not go below them. */
+internal const val SMB_BASELINE_DEFAULT = 0.14
+internal const val MILD_BOOST_DEFAULT = 0.20
+
 // Moves the SMB baseline by 0.01 and the mild ratio by 0.25 when the band changes.
 // A to B/C goes up. B/C to A goes down. The same band, including B to C, returns null.
+// 2026-12-11, per explicit request: the step down stops at the defaults (0.14 / 0.20). A value already lower, set by hand,
+// is not raised and not lowered further.
 internal fun roleTierDeliveryNudge(previousBand: Int, newBand: Int, smbBaseline: Double, mildRatio: Double): RoleNudge? {
     if (previousBand == newBand) return null
     if (previousBand == 0 && newBand == 1) {
@@ -104,8 +110,8 @@ internal fun roleTierDeliveryNudge(previousBand: Int, newBand: Int, smbBaseline:
     }
     if (previousBand == 1 && newBand == 0) {
         return RoleNudge(
-            smbBaseline = (smbBaseline - 0.01).coerceAtLeast(0.1),
-            mildRatio = (mildRatio - 0.25).coerceAtLeast(0.1),
+            smbBaseline = (smbBaseline - 0.01).coerceAtLeast(minOf(smbBaseline, SMB_BASELINE_DEFAULT)),
+            mildRatio = (mildRatio - 0.25).coerceAtLeast(minOf(mildRatio, MILD_BOOST_DEFAULT)),
         )
     }
     return null

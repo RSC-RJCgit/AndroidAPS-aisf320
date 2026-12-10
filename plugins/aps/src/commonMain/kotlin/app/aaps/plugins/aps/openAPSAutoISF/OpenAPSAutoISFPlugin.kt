@@ -3101,7 +3101,7 @@ open class OpenAPSAutoISFPlugin(
         if (branch == StuckHighBranch.RATIO) {
             val boosted = stuckHighRatio(smb_delivery_ratio, smb_delivery_ratio_max)
             if (!deliveryNear(smb_delivery_ratio, boosted)) {
-                preferences.put(DoubleKey.ApsAutoIsfSmbDeliveryRatio, boosted)
+                putBoostSmbRatio(boosted)
                 smbBoostHoldUntil = now + 30 * 60_000L
                 startBrakeTarget(now, targetBg, "AutoISF: stuck high ratio", 30)
                 escalateToStuckHighTierC(now)
@@ -3139,7 +3139,7 @@ open class OpenAPSAutoISFPlugin(
             if (stage == 1) {
                 val boosted = poorResponseRatio(smb_delivery_ratio, smb_delivery_ratio_max)
                 if (!deliveryNear(smb_delivery_ratio, boosted)) {
-                    preferences.put(DoubleKey.ApsAutoIsfSmbDeliveryRatio, boosted)
+                    putBoostSmbRatio(boosted)
                     startBrakeTarget(now, targetBg, "AutoISF: poor response 1", 20)
                     runMarks.mark(RunMark.POOR_RESPONSE_1, now)
                     sendAutoSms("PoorResponseRescue [stage1]: SMBdel -> ${decimals(boosted, 2)}", noteTag = true)
@@ -3148,7 +3148,7 @@ open class OpenAPSAutoISFPlugin(
                 }
             } else if (stage == 2) {
                 val stage2Ratio = stuckHighRatio(smb_delivery_ratio, smb_delivery_ratio_max)
-                preferences.put(DoubleKey.ApsAutoIsfSmbDeliveryRatio, stage2Ratio)
+                putBoostSmbRatio(stage2Ratio)
                 startBrakeTarget(now, rescueTargetMgdl(targetBg), "AutoISF: poor response 2", 30)
                 escalateToStuckHighTierC(now)
                 runMarks.mark(RunMark.POOR_RESPONSE_2, now)
@@ -3289,6 +3289,37 @@ open class OpenAPSAutoISFPlugin(
         sendAutoSms("StuckHighTierC off: BGL ${decimals(bg / 18.0182, 1)}", noteTag = true)
         carePortalNote("STCOf", smsText = lastSmsText)
         aapsLogger.debug(LTag.APS, "Stuck high tier C off")
+    }
+
+    // 2026-12-11, per explicit request: a boost never sets the ratio below the SMB delivery baseline. With MildBst low, a
+    // boost built from MildBst could cut delivery below the baseline. The baseline restores and HardStackDelOff (baseline
+    // - 0.03, on purpose) write the key directly.
+    private fun putBoostSmbRatio(ratio: Double) {
+        val baseline = preferences.get(DoubleKey.ApsAutoIsfSmbDeliveryBaseline)
+        if (ratio < baseline) aapsLogger.debug(LTag.APS, "SMB ratio $ratio raised to baseline $baseline")
+        preferences.put(DoubleKey.ApsAutoIsfSmbDeliveryRatio, max(ratio, baseline))
+    }
+
+    // One-time resets (2026-12-11, per explicit request, the same as the 3426 app): put the SMB baseline back to 0.14 and
+    // MildBst back to 0.20 when an older bug left them lower. Each has its own latch, saved first, so each runs once only.
+    // A higher value is left alone. The live ratio follows the baseline when it sits at the old baseline.
+    private suspend fun oneTimeDeliveryDefaultsReset(now: Long) {
+        if (preferences.get(LongNonKey.ApsAutoIsfSmbBaselineResetAt) == 0L) {
+            preferences.put(LongNonKey.ApsAutoIsfSmbBaselineResetAt, now)
+            val old = preferences.get(DoubleKey.ApsAutoIsfSmbDeliveryBaseline)
+            if (old < SMB_BASELINE_DEFAULT) {
+                preferences.put(DoubleKey.ApsAutoIsfSmbDeliveryBaseline, SMB_BASELINE_DEFAULT)
+                if (deliveryNear(smb_delivery_ratio, old)) preferences.put(DoubleKey.ApsAutoIsfSmbDeliveryRatio, SMB_BASELINE_DEFAULT)
+                carePortalNote(compactSettingNote("SB", SMB_BASELINE_DEFAULT, 2, omitLeadingZero = true))
+            }
+        }
+        if (preferences.get(LongNonKey.ApsAutoIsfMildBoostResetAt) == 0L) {
+            preferences.put(LongNonKey.ApsAutoIsfMildBoostResetAt, now)
+            if (preferences.get(DoubleKey.ApsAutoIsfMildBoostRatio) < MILD_BOOST_DEFAULT) {
+                preferences.put(DoubleKey.ApsAutoIsfMildBoostRatio, MILD_BOOST_DEFAULT)
+                carePortalNote(compactSettingNote("SM", MILD_BOOST_DEFAULT, 2, omitLeadingZero = true))
+            }
+        }
     }
 
     // A boost earlier in this loop is left alone. NightAcce and SemiTwilight both restore the baseline.
@@ -5459,7 +5490,7 @@ open class OpenAPSAutoISFPlugin(
         }
         if (preferences.get(BooleanNonKey.ApsAutoIsfOldPodInsReqBoostActive) && !tempTargetSet) {
             val baseline = preferences.get(DoubleKey.ApsAutoIsfSmbDeliveryBaseline)
-            preferences.put(DoubleKey.ApsAutoIsfSmbDeliveryRatio, baseline * 1.3)
+            putBoostSmbRatio(baseline * 1.3)
             val standard110 = preferences.get(StringKey.ApsAutoIsfStandard110ProfileName).trim()
             // 2026-11-14, per explicit request (v3 Live 12 Nov: ~170 per-minute switches): switch only when Standard110 is not
             // already running, and not within 35 min of LowBgTierAReset acting (recent-low caution wins over this rescue).
@@ -5513,7 +5544,7 @@ open class OpenAPSAutoISFPlugin(
         val baseline = preferences.get(DoubleKey.ApsAutoIsfSmbDeliveryBaseline)
         if (detected) {
             val ratio = (preferences.get(DoubleKey.ApsAutoIsfMildBoostRatio) + 0.15).coerceAtMost(smb_delivery_ratio_max)
-            preferences.put(DoubleKey.ApsAutoIsfSmbDeliveryRatio, ratio)
+            putBoostSmbRatio(ratio)
             poorAbsActive = true
             poorAbsLastActiveTs = now
             if (runMarks.ready(RunMark.POOR_ABS, 20, now)) {
@@ -5797,7 +5828,7 @@ open class OpenAPSAutoISFPlugin(
                 val current = smb_delivery_ratio
                 val boosted = (current + 0.08).coerceAtMost(smb_delivery_ratio_max)
                 if (!deliveryNear(current, boosted)) {
-                    preferences.put(DoubleKey.ApsAutoIsfSmbDeliveryRatio, boosted)
+                    putBoostSmbRatio(boosted)
                     smbBoostHoldUntil = now + 6 * 60_000L
                 }
             }
@@ -7496,7 +7527,7 @@ open class OpenAPSAutoISFPlugin(
         if (raise.raisePpWeight) {
             preferences.put(DoubleKey.ApsAutoIsfPpWeight, preferences.get(DoubleKey.ApsAutoIsfPpWeightHigh))
         }
-        preferences.put(DoubleKey.ApsAutoIsfSmbDeliveryRatio, deliveryRatio)
+        putBoostSmbRatio(deliveryRatio)
         smbBoostedThisCycle = true
     }
 
@@ -7670,6 +7701,8 @@ open class OpenAPSAutoISFPlugin(
     private val recentLoopRunAts = ArrayDeque<Long>()
 
     private suspend fun oneMinuteLoopTierAReset(now: Long) {
+        // Called from here, not from invoke(): invoke() is at the JVM method size limit, and one more call there fails the build.
+        oneTimeDeliveryDefaultsReset(now)
         recentLoopRunAts.addLast(now)
         while (recentLoopRunAts.size > 4) recentLoopRunAts.removeFirst()
         if (preferences.get(LongNonKey.ApsAutoIsfOneMinuteTierAResetAt) > 0L) return

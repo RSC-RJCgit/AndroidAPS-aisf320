@@ -116,6 +116,10 @@ enum class LongNonKey(
     // 2026-10-08: set once, the first time the loop is seen running at 1-minute intervals; the one-time revert of the
     // Standard and Low roles to Tier A is done at that moment (0 = not yet done). Local only.
     ApsAutoIsfOneMinuteTierAResetAt("autoisf_one_minute_tier_a_reset_at", 0L, exportable = false),
+    // 2026-12-11: set once, when the one-time reset of the SMB delivery baseline (to 0.14) and of MildBst (to 0.20) ran
+    // (0 = not yet). Local only.
+    ApsAutoIsfSmbBaselineResetAt("autoisf_smb_baseline_reset_at", 0L, exportable = false),
+    ApsAutoIsfMildBoostResetAt("autoisf_mild_boost_reset_at", 0L, exportable = false),
     ApsAutoIsfCompressionSuspectAt("autoisf_compression_suspect_at", 0L, exportable = false),
     // 2026-11-27, per explicit request: when Set50 fired while a Standard-role profile ran (0 = not), so the daytime end of the
     // 50% returns to Standard instead of Low (see set50Restore). Local only.
