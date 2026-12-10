@@ -178,6 +178,10 @@ private const val LIVE_STEPS_REPLAY_FALLBACK_MS = 2 * 60_000L
  */
 private const val RAW_SPIKE_WINDOW_HOURS = 6L
 private const val RAW_SPIKE_JUMP_MGDL = 16.2 /* 0.9 mmol */
+
+/** Defaults of ApsAutoIsfSmbDeliveryBaseline and ApsAutoIsfMildBoostRatio. The automatic tier step does not go below them. */
+private const val SMB_BASELINE_DEFAULT = 0.14
+private const val MILD_BOOST_DEFAULT = 0.20
 private const val RAW_SPIKE_FALL_MGDL = 27.0 /* 1.5 mmol */
 
 /** A raw spike: when it peaked, how much it jumped in 5 min and how far it fell after (negative), in mg/dL */
@@ -1448,8 +1452,10 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             aapsLogger.info(LTag.APS, "RoleTierDelivery: elevate A→B/C smb ${round(smb, 2)}→${round(newSmb, 2)} mild ${round(mild, 2)}→${round(newMild, 2)}")
             addCarePortalNote(compactSettingNote("SM", newMild, 2, omitLeadingZero = true))
         } else if (previousBand == 1 && newBand == 0) {
-            val newSmb = (smb - 0.01).coerceAtLeast(0.1)
-            val newMild = (mild - 0.25).coerceAtLeast(0.1)
+            // 2026-12-11, per explicit request: this automatic step does not take either value below its default
+            // (0.14 / 0.20). A value already lower, set by hand, is not raised and not lowered further.
+            val newSmb = (smb - 0.01).coerceAtLeast(minOf(smb, SMB_BASELINE_DEFAULT))
+            val newMild = (mild - 0.25).coerceAtLeast(minOf(mild, MILD_BOOST_DEFAULT))
             preferences.put(DoubleKey.ApsAutoIsfSmbDeliveryBaseline, newSmb)
             preferences.put(DoubleKey.ApsAutoIsfMildBoostRatio, newMild)
             aapsLogger.info(LTag.APS, "RoleTierDelivery: restore B/C→A smb ${round(smb, 2)}→${round(newSmb, 2)} mild ${round(mild, 2)}→${round(newMild, 2)}")
@@ -3533,8 +3539,14 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     // above already reads. Called from several boost/recovery automations throughout this file (search
     // "setSmbDeliveryRatio(" for the full list) -- each boost relies on the shared "no active TT" reset
     // (search "DelOff") to revert back to baseline once its own TT ends.
-    private fun setSmbDeliveryRatio(ratio: Double) {
-        preferences.put(DoubleKey.ApsAutoIsfSmbDeliveryRatio, ratio)
+    // 2026-12-11, per explicit request: a boost never sets the ratio below the SMB delivery baseline. With MildBst low, a
+    // "boost" from MildBst (BolusGiven bg3 = MildBst + 0.03) used to cut delivery below the baseline. Only HardStackDelOff
+    // passes allowBelowBaseline, as its baseline - 0.03 cut is on purpose.
+    private fun setSmbDeliveryRatio(ratio: Double, allowBelowBaseline: Boolean = false) {
+        val baseline = preferences.get(DoubleKey.ApsAutoIsfSmbDeliveryBaseline)
+        val guarded = if (allowBelowBaseline) ratio else max(ratio, baseline)
+        if (guarded != ratio) aapsLogger.info(LTag.APS, "SMB ratio ${round(ratio, 3)} raised to baseline ${round(baseline, 3)}")
+        preferences.put(DoubleKey.ApsAutoIsfSmbDeliveryRatio, guarded)
     }
 
     private fun restoreSmbDeliveryBaselineUnlessBoostThisCycle() {
@@ -8662,7 +8674,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             && smbStacking
             && !recentOwnBoostFire
             && !mealCobExempt) {
-            setSmbDeliveryRatio(hardStackTarget)
+            setSmbDeliveryRatio(hardStackTarget, allowBelowBaseline = true)
             addCarePortalNote("HardStackDelOff")
         }
 
@@ -11866,6 +11878,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         applyDeferredAlarmHypoState(dateUtil.now())
         oneMinuteLoopTierAReset(dateUtil.now())
         oneTimeSmbBaselineReset(dateUtil.now())
+        oneTimeMildBoostReset(dateUtil.now())
     }
 
     // UkfRawAvg60Low (2026-10-08, per explicit request): ALERT ONLY. Between 00:00 and 07:00, when the 60-minute average
@@ -11925,11 +11938,23 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         if (preferences.get(LongKey.ApsAutoIsfSmbBaselineResetAt) > 0L) return
         preferences.put(LongKey.ApsAutoIsfSmbBaselineResetAt, now)
         val oldBaseline = preferences.get(DoubleKey.ApsAutoIsfSmbDeliveryBaseline)
-        if (oldBaseline >= 0.14) return
-        preferences.put(DoubleKey.ApsAutoIsfSmbDeliveryBaseline, 0.14)
-        if (abs(smb_delivery_ratio - oldBaseline) <= 0.001) preferences.put(DoubleKey.ApsAutoIsfSmbDeliveryRatio, 0.14)
-        aapsLogger.info(LTag.APS, "One-time SMB baseline reset ${round(oldBaseline, 2)} -> 0.14")
-        addCarePortalNote(compactSettingNote("SB", 0.14, 2, omitLeadingZero = true))
+        if (oldBaseline >= SMB_BASELINE_DEFAULT) return
+        preferences.put(DoubleKey.ApsAutoIsfSmbDeliveryBaseline, SMB_BASELINE_DEFAULT)
+        if (abs(smb_delivery_ratio - oldBaseline) <= 0.001) preferences.put(DoubleKey.ApsAutoIsfSmbDeliveryRatio, SMB_BASELINE_DEFAULT)
+        aapsLogger.info(LTag.APS, "One-time SMB baseline reset ${round(oldBaseline, 2)} -> $SMB_BASELINE_DEFAULT")
+        addCarePortalNote(compactSettingNote("SB", SMB_BASELINE_DEFAULT, 2, omitLeadingZero = true))
+    }
+
+    // One-time reset (2026-12-11, per explicit request): the same bug drained MildBst to 0.10. Put it back to its 0.20
+    // default once, with its own latch. A higher value is left alone.
+    private fun oneTimeMildBoostReset(now: Long) {
+        if (preferences.get(LongKey.ApsAutoIsfMildBoostResetAt) > 0L) return
+        preferences.put(LongKey.ApsAutoIsfMildBoostResetAt, now)
+        val oldMild = preferences.get(DoubleKey.ApsAutoIsfMildBoostRatio)
+        if (oldMild >= MILD_BOOST_DEFAULT) return
+        preferences.put(DoubleKey.ApsAutoIsfMildBoostRatio, MILD_BOOST_DEFAULT)
+        aapsLogger.info(LTag.APS, "One-time MildBst reset ${round(oldMild, 2)} -> $MILD_BOOST_DEFAULT")
+        addCarePortalNote(compactSettingNote("SM", MILD_BOOST_DEFAULT, 2, omitLeadingZero = true))
     }
 
     // Compression notes, rebuilt 2026-11-19, per explicit request (see CompressionDetector): on EVERY master (not a client), 22:30 to

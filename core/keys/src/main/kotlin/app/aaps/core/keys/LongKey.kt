@@ -135,6 +135,8 @@ enum class LongKey(
     ApsAutoIsfOneMinuteTierAResetAt("autoisf_one_minute_tier_a_reset_at", 0, defaultedBySM = true),
     // When the one-time SMB baseline reset to 0.14 ran (2026-12-10). 0 = not yet.
     ApsAutoIsfSmbBaselineResetAt("autoisf_smb_baseline_reset_at", 0, defaultedBySM = true),
+    // When the one-time MildBst reset to 0.20 ran (2026-12-11). 0 = not yet.
+    ApsAutoIsfMildBoostResetAt("autoisf_mild_boost_reset_at", 0, defaultedBySM = true),
     ApsAutoIsfCompressionSuspectAt("autoisf_compression_suspect_at", 0, defaultedBySM = true),
     // 2026-11-27, per explicit request: when Set50 fired while a Standard-role profile ran (0 = not), so the daytime end of the
     // 50% returns to Standard instead of Low (see applyCurrentProfileAt100)
