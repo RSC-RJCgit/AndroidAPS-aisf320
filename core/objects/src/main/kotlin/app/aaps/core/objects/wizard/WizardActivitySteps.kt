@@ -15,7 +15,7 @@ import app.aaps.core.utils.LiveStepsMirror
  * S30 is the phone-reliable term. S5 is OR-only so a watch can still trip it;
  * S15 is not used. Missing samples fail open to "not moving" (do not cut a meal).
  *
- * WalkingSoon percent is 70 when it actually applies (milder than the old hard 50).
+ * WalkingSoon percent is 80 when it actually applies (2026-12-11, per explicit request; was 70, before that a hard 50).
  * QuickWizard "always on" must call stillMovingNow before setting walkingSoon.
  */
 object WizardActivitySteps {
@@ -24,7 +24,7 @@ object WizardActivitySteps {
     // top-up's moving/seated switch (80% while moving) both trip on smaller step counts. The S30-lingers guard below is unchanged.
     const val STILL_NOW_S30 = 100
     const val STILL_NOW_S5 = 20
-    const val MOVING_PERCENT = 70.0
+    const val MOVING_PERCENT = 80.0
 
     // S30 alone lingers ~25 min after you stop (3 Oct 14:00: S30=315 while S5=S15=0 for 15 min ticked Walking soon).
     // So S30 only counts while S15 or S5 shows recent steps. Missing S15 (null) keeps the old S30-only behaviour.

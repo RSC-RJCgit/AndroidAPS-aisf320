@@ -325,11 +325,11 @@ class BolusWizard @Inject constructor(
     private var quickWizard: Boolean = true
     var usePercentage: Boolean = false
     var positiveIOBOnly: Boolean = false
-    // "Walking soon" checkbox: cuts the immediate dose to MOVING_PERCENT (70), independent of and
+    // "Walking soon" checkbox: cuts the immediate dose to MOVING_PERCENT (80 since 2026-12-11, was 70), independent of and
     // without touching usePercentage/totalPercentage/percentageCorrection, so delayed fullRequired
     // still aims at standing wiz%. QuickWizard "always on" is gated on live S30 (S5 OR watch only)
     // in QuickWizardEntry (seated = no cut). Dialog auto-tick is WizardActivitySteps.walkingSoonDefault (hard walking up to
-    // BG 10, light walking below BG 8), not leftover S60. Manual dialog tick still covers "about to walk" while quiet, at 70%.
+    // BG 10, light walking below BG 8), not leftover S60. Manual dialog tick still covers "about to walk" while quiet, at 80%.
     var walkingSoon: Boolean = false
     // True only when walkingSoon actually reduced the immediate % below standing wiz%.
     // Delayed follows this, not the checkbox: a seated QuickWizard "always on"
@@ -511,7 +511,7 @@ class BolusWizard @Inject constructor(
         // Total
         calculatedTotalInsulin = insulinFromBG + insulinFromTrend + insulinFromCarbs + calculatedTotalIOB + insulinFromCorrection + insulinFromSuperBolus + insulinFromCOB
 
-        // Walking soon: 70% now (or standing % if that is already lower). Does not touch
+        // Walking soon: 80% now (or standing % if that is already lower). Does not touch
         // usePercentage/totalPercentage/percentageCorrection — delayed fullRequired still uses those.
         val standingPct = if (usePercentage) totalPercentage else percentageCorrection.toDouble()
         val percentage = WizardActivitySteps.walkingSoonImmediatePercent(walkingSoon, standingPct)
@@ -1647,6 +1647,10 @@ class BolusWizard @Inject constructor(
     private fun walkingFactorNow(): Double =
         if (highFastRiseNow()) 1.0 else walkingStepsNow()?.let { delayedDoseWalkingFactor(it[0], it[1], it[2], it[3], it[4]) } ?: 1.0
 
+    /** The factor for a carb split part: [splitPartWalkingFactor], which does not use S60 (2026-12-11). */
+    private fun splitWalkingFactorNow(): Double =
+        if (highFastRiseNow()) 1.0 else walkingStepsNow()?.let { splitPartWalkingFactor(it[0], it[1], it[2], it[3]) } ?: 1.0
+
     /** Super heavy activity now (see delayedDoseSuperHeavy); false with no step data in the last 20 minutes. */
     private fun superHeavyNow(): Boolean =
         !highFastRiseNow() && (walkingStepsNow()?.let { delayedDoseSuperHeavy(it[0], it[1], it[2], it[3], it[4]) } ?: false)
@@ -2060,7 +2064,7 @@ class BolusWizard @Inject constructor(
             val (icFactor, icNote) = partIcResize(splitSizingProfile, splitSizingIc)
             val budget = splitBolusBudget(remainingResidual * icFactor, previousPartDose, pumpStepForResidual)
             val reducedResidual = budget.remaining
-            val walkFactor = walkingFactorNow()
+            val walkFactor = splitWalkingFactorNow()
             val partDose = if (walkFactor < 1.0) Round.roundTo(budget.dose * walkFactor, pumpStepForResidual) else budget.dose
             // 2026-11-28, per explicit request: held, not dropped - it stays in what is left for the next part (was dropped since 2026-10-18)
             val walkingCut = Round.roundTo(max(0.0, budget.dose - partDose), 0.001)
