@@ -862,6 +862,8 @@ internal data class AfterFastRiseInput(
     val sensMgdl: Double = 0.0,
     /** RiseRelief (2026-12-08, same as 3426): no late taper; the caps stay. */
     val riseReliefActive: Boolean = false,
+    /** A Tier 3 UAM boost won this cycle. HpBudget then never makes the SMB smaller than without HpBudget. */
+    val uamBoostThisCycle: Boolean = false,
 )
 
 /** HpBudget limit in U: what takes HP2 down to 5.5 mmol. 0 when HP2 or ISF is missing. */
@@ -880,6 +882,17 @@ internal fun highRiseCapRelease(bg: Double, delta: Double, shortDelta: Double, m
 // Order matches 3.2.1 after the size tiers: early morning, high steps, little walking,
 // boost restore, LoReb trim, late taper, the two caps, then the under-7.5 pause.
 internal fun afterFastRiseSmb(input: AfterFastRiseInput): SmbStepResult {
+    // 2026-12-11, per explicit request (same as 3426): HpBudget never cuts a Tier 3 UAM boost. It was added to lift the caps,
+    // but HP2 near 5.5 made it a much lower ceiling (10 Dec: 1.13 U boosts given as 0.25-0.5 U). The larger of the two wins.
+    if (input.hpBudgetActive && input.uamBoostThisCycle) {
+        val withBudget = afterFastRiseSmb(input.copy(uamBoostThisCycle = false))
+        val withoutBudget = afterFastRiseSmb(input.copy(hpBudgetActive = false, uamBoostThisCycle = false))
+        if (withoutBudget.microBolus <= withBudget.microBolus) return withBudget
+        return withoutBudget.copy(
+            reason = " HpBudget not used for UAM boost: ${twoDecimals(withBudget.microBolus)}U with it, " +
+                "${twoDecimals(withoutBudget.microBolus)}U with the usual caps. " + withoutBudget.reason
+        )
+    }
     val reason = StringBuilder()
     val console = StringBuilder()
     var smb = input.microBolus
@@ -2541,6 +2554,7 @@ class DetermineBasalAutoISF(
                             hpBudgetActive = hpBudgetActive,
                             sensMgdl = sens,
                             riseReliefActive = riseReliefActive,
+                            uamBoostThisCycle = tier3Enhanced,
                             smbBoostRecent = smbBoostRecent,
                             nightFrSkipActive = nightFrSkipActive,
                             uamBoostRecent = uamBoostRecent,

@@ -242,6 +242,22 @@ class AfterFastRiseSmbTest {
         microBolus = microBolus,
     )
 
+    @Test
+    fun hpBudgetDoesNotCutAUamBoost() {
+        // 10 Dec 15:46: HP2 6.0, ISF 32 mg/dL: the budget allows 0.28 U, the usual 10 min cap 1.5 U
+        val boost = quiet(microBolus = 1.1).copy(hypoPrediction2 = 6.0, hpBudgetActive = true, sensMgdl = 32.0, uamBoostThisCycle = true)
+        assertEquals(1.1, afterFastRiseSmb(boost).microBolus, 0.001)
+        // Not a boost: the budget still applies
+        assertEquals(0.25, afterFastRiseSmb(boost.copy(uamBoostThisCycle = false)).microBolus, 0.001)
+    }
+
+    @Test
+    fun hpBudgetStillLiftsTheCapsForAUamBoost() {
+        // The 10 min cap leaves 0.2 U, the budget allows more: the larger one wins
+        val boost = quiet(microBolus = 1.0).copy(smbSum10 = 1.3, hypoPrediction2 = 7.0, hpBudgetActive = true, sensMgdl = 36.0, uamBoostThisCycle = true)
+        assertEquals(0.75, afterFastRiseSmb(boost).microBolus, 0.001)
+    }
+
     private fun quiet(
         tier: FastRiseSizeTier = FastRiseSizeTier.None,
         microBolus: Double = 1.0,
