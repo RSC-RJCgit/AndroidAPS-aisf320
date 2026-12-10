@@ -2705,6 +2705,9 @@ class DetermineBasalAutoISF @Inject constructor(
                 if (highRiseCapRelease) rT.reason.append(" HighRiseCapRelease (BG ${round(bg / 18.0182, 1)}, IOB ${round(IOB, 2)}) ")
                 val smbCap30Min = if (highRiseCapRelease) max(smbCap30ForCap, 3.2) else smbCap30ForCap
                 val smbAllowance30Min = (smbCap30Min - smbSum30Min - bolusSum30ForCap).coerceAtLeast(0.0)
+                // 2026-12-11, per explicit request: HpBudget never cuts a Tier 3 UAM boost. On a boost cycle the usual 30/10-min
+                // caps apply instead of the HP2 budget, unless the budget allows more (10 Dec: 1.13 U boosts given as 0.25-0.5 U).
+                val smbBeforeCaps = microBolus
                 if (microBolus > smbAllowance30Min && !hpBudgetActive) {
                     val before30MinCap = microBolus
                     microBolus = smbAllowance30Min
@@ -2776,7 +2779,15 @@ class DetermineBasalAutoISF @Inject constructor(
                     else                                                -> 1.5
                 }
                 val smbAllowanceLeft = smbCap10Min - smbSum10Min
-                if (hpBudgetActive) {
+                if (hpBudgetActive && uamBoostEnhancedCandidateThisCycle) {
+                    val hpBudgetU = (((hp2NowMmol ?: 0.0) - 5.5) * 18.0182 / sens).coerceAtLeast(0.0)
+                    var capped = smbBeforeCaps
+                    if (capped > smbAllowance30Min) capped = smbAllowance30Min.coerceAtLeast(0.0)
+                    if (capped > smbAllowanceLeft) capped = smbAllowanceLeft.coerceAtLeast(0.0)
+                    val byBudget = min(smbBeforeCaps, hpBudgetU)
+                    microBolus = max(byBudget, capped)
+                    rT.reason.append(" HpBudget for UAM boost: ${round(byBudget, 2)}U with it, ${round(capped, 2)}U with the usual caps -> ${round(microBolus, 2)} ")
+                } else if (hpBudgetActive) {
                     // HpBudget replaces the 30/10-min caps (see hpBudgetActive): stop at HP2 5.5 mmol
                     val hpBudgetU = (((hp2NowMmol ?: 0.0) - 5.5) * 18.0182 / sens).coerceAtLeast(0.0)
                     val beforeHpBudget = microBolus
