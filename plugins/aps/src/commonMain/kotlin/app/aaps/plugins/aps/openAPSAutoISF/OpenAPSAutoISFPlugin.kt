@@ -24,6 +24,7 @@ import app.aaps.core.interfaces.InterfacesStrings
 import app.aaps.core.interfaces.aps.APS
 import app.aaps.core.interfaces.aps.ProfileRoleSynchronizer
 import app.aaps.core.interfaces.aps.configuredProfileRole
+import app.aaps.core.interfaces.aps.SmbSwitch
 import app.aaps.core.interfaces.aps.APSResult
 import app.aaps.core.interfaces.aps.AutosensResult
 import app.aaps.core.interfaces.aps.CodedProfileRoles
@@ -88,6 +89,7 @@ import app.aaps.core.keys.StringNonKey
 import app.aaps.core.keys.UnitDoubleKey
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.objects.autoisf.LOCAL_ANYDESK_THIS_PHONE
+import app.aaps.core.keys.interfaces.withNote
 import app.aaps.core.objects.constraints.ConstraintObject
 import app.aaps.core.objects.extensions.asAnnouncement
 import app.aaps.core.objects.extensions.asSettingsExport
@@ -104,6 +106,8 @@ import app.aaps.core.ui.CoreUiStrings
 import app.aaps.core.ui.compose.icons.IcPluginOpenAPS
 import app.aaps.core.ui.compose.preference.PreferenceSubScreenDef
 import app.aaps.plugins.aps.ApsStrings
+import app.aaps.plugins.aps.smbOffReason
+import app.aaps.plugins.aps.smbSceneNote
 import app.aaps.plugins.aps.events.EventOpenAPSUpdateGui
 import app.aaps.plugins.aps.events.EventResetOpenAPSGui
 import app.aaps.plugins.aps.keys.ApsIntentKey
@@ -179,6 +183,7 @@ open class OpenAPSAutoISFPlugin(
     private val bolusWizard: Provider<BolusWizard>,
     private val processedDeviceStatusData: ProcessedDeviceStatusData,
     private val alerts: Alerts,
+    private val smbSwitch: SmbSwitch
 ) : PluginBaseWithPreferences(
     PluginDescription()
         .mainType(PluginType.APS)
@@ -536,7 +541,8 @@ open class OpenAPSAutoISFPlugin(
         // End of check, start gathering data
 
         val autoIsfMode = usingDynamicIsf()  // preferences.get(BooleanKey.ApsUseAutoIsf)
-        val smbEnabled = preferences.get(BooleanKey.ApsUseSmb)
+        // The switch in force: a running scene can set it, the checkbox otherwise
+        val smbEnabled = smbSwitch.inForce().isOn
         val advancedFiltering = constraintsChecker.isAdvancedFilteringEnabled().also { inputConstraints.copyReasons(it) }.value()
 
         val now = dateUtil.now()
@@ -1336,8 +1342,8 @@ open class OpenAPSAutoISFPlugin(
     }
 
     override suspend fun isSMBModeEnabled(value: Constraint<Boolean>): Constraint<Boolean> {
-        val enabled = preferences.get(BooleanKey.ApsUseSmb)
-        if (!enabled) value.set(false, rh.gs(ApsStrings.smb_disabled_in_preferences), this)
+        val smb = smbSwitch.inForce()
+        if (!smb.isOn) value.set(false, smbOffReason(smb, rh), this)
         return value
     }
 
@@ -1920,7 +1926,8 @@ open class OpenAPSAutoISFPlugin(
             BooleanKey.ApsIgnoreInactivityOvernight,
             IntKey.ApsActivityIdleStart,
             IntKey.ApsActivityIdleEnd,
-            BooleanKey.ApsUseSmb,
+            // While a scene sets SMB, the setting says so: it applies again when the scene ends
+            BooleanKey.ApsUseSmb.withNote { smbSceneNote(smbSwitch.inForce(), rh) },
             BooleanKey.ApsAutoIsfFastRiseEnabled,
             BooleanKey.ApsAutoIsfMealBolusInSmbCap,
             BooleanKey.ApsAutoIsfLowReboundGuardEnabled,
@@ -6993,8 +7000,8 @@ open class OpenAPSAutoISFPlugin(
     /** True while a switch with a length runs, or a switch is still pending (see [steroidDropResumeName]). */
     private suspend fun timedSwitchRuns(): Boolean {
         if (profileFunction.isProfileChangePending()) return true
-        val running = (profileFunction.getProfile() as? ProfileSealed.EPS)?.value ?: return false
-        return running.originalDuration != 0L
+        // The length is the profile switch's: the running EPS has no duration since the 2026-12-11 merge (upstream 049adc86b5)
+        return (persistenceLayer.getProfileSwitchActiveAt(dateUtil.now())?.duration ?: 0L) > 0L
     }
 
     private suspend fun steroidDropResumeName(next: String?): String? {
@@ -7315,8 +7322,10 @@ open class OpenAPSAutoISFPlugin(
         if (profileFunction.isProfileChangePending()) return false
         val runningName = profileFunction.getOriginalProfileName()
         val target = name.trim().ifBlank { runningName }
+        // The length is the profile switch's: the running EPS has no duration since the 2026-12-11 merge
+        val timed = (persistenceLayer.getProfileSwitchActiveAt(dateUtil.now())?.duration ?: 0L) > 0L
         val same = runningName == target && running.originalPercentage == 100 &&
-            running.originalTimeshift == 0L && running.originalDuration == 0L
+            running.originalTimeshift == 0L && !timed
         if (same) aapsLogger.debug(LTag.APS, "$target already runs at 100% - no new switch")
         return same
     }

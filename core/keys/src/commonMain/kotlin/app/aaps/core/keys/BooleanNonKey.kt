@@ -125,4 +125,8 @@ enum class BooleanNonKey(
      * 2026-11-25: added for the Dexcom ONE+ plugin (as in OpenApsAIMIios). Nothing in this tree sets it yet, so it stays false.
      */
     AapsStoppedByUser("aaps_stopped_by_user", false, exportable = false),
+
+    // The user has read the notice about how AAPS now uses Nightscout (a master only uploads). Exported with the
+    // settings, so a new phone set up from them does not show it again.
+    NsClientSyncChangeNoticeShown("nsclient_sync_change_notice_shown", false),
 }

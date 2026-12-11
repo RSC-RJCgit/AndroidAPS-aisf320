@@ -102,14 +102,12 @@ internal fun overviewLayout(choice: String, landscape: Boolean, tabletScreen: Bo
 @Composable
 fun OverviewScreen(
     profileName: String,
-    profilePsId: Long = 0,
     isProfileModified: Boolean,
     profileProgress: Float,
     tempTargetText: String,
     tempTargetState: TempTargetChipState,
     tempTargetProgress: Float,
     tempTargetReason: TT.Reason?,
-    tempTargetRecordId: Long = 0,
     runningMode: RM.Mode?,
     runningModeText: String,
     runningModeRemaining: String,
@@ -244,10 +242,6 @@ fun OverviewScreen(
 
     val runningModeSceneManaged = activeSceneState?.scopedRecords?.rmId
         ?.let { it == runningModeRecordId && it > 0 } == true
-    val tempTargetSceneManaged = activeSceneState?.scopedRecords?.ttId
-        ?.let { it == tempTargetRecordId && it > 0 } == true
-    val profileSceneManaged = activeSceneState?.scopedRecords?.psId
-        ?.let { it == profilePsId && it > 0 } == true
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val landscape = isLandscape() || maxWidth > maxHeight
@@ -278,12 +272,10 @@ fun OverviewScreen(
                 profileName = profileName,
                 isProfileModified = isProfileModified,
                 profileProgress = profileProgress,
-                profileSceneManaged = profileSceneManaged,
                 tempTargetText = tempTargetText,
                 tempTargetState = tempTargetState,
                 tempTargetProgress = tempTargetProgress,
                 tempTargetReason = tempTargetReason,
-                tempTargetSceneManaged = tempTargetSceneManaged,
                 runningMode = runningMode,
                 runningModeText = runningModeText,
                 runningModeRemaining = runningModeRemaining,
@@ -321,12 +313,10 @@ fun OverviewScreen(
                 profileName = profileName,
                 isProfileModified = isProfileModified,
                 profileProgress = profileProgress,
-                profileSceneManaged = profileSceneManaged,
                 tempTargetText = tempTargetText,
                 tempTargetState = tempTargetState,
                 tempTargetProgress = tempTargetProgress,
                 tempTargetReason = tempTargetReason,
-                tempTargetSceneManaged = tempTargetSceneManaged,
                 runningMode = runningMode,
                 runningModeText = runningModeText,
                 runningModeRemaining = runningModeRemaining,
@@ -364,12 +354,10 @@ fun OverviewScreen(
                     profileName = profileName,
                     isProfileModified = isProfileModified,
                     profileProgress = profileProgress,
-                    profileSceneManaged = profileSceneManaged,
                     tempTargetText = tempTargetText,
                     tempTargetState = tempTargetState,
                     tempTargetProgress = tempTargetProgress,
                     tempTargetReason = tempTargetReason,
-                    tempTargetSceneManaged = tempTargetSceneManaged,
                     runningMode = runningMode,
                     runningModeText = runningModeText,
                     runningModeRemaining = runningModeRemaining,

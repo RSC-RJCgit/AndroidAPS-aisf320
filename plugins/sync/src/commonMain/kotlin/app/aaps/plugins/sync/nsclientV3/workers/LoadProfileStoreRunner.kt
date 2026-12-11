@@ -11,6 +11,7 @@ import app.aaps.core.nssdk.interfaces.NSAndroidClient
 import app.aaps.core.objects.workflow.WorkOutcome
 import app.aaps.core.utils.safeGetLongAllowNull
 import app.aaps.core.utils.safeGetStringAllowNull
+import app.aaps.plugins.sync.nsclientV3.FullSyncSources
 import app.aaps.plugins.sync.nsclientV3.NSClientV3Plugin
 import app.aaps.plugins.sync.nsclientV3.NsIncomingDataProcessor
 import dev.zacsweers.metro.Inject
@@ -26,7 +27,8 @@ class LoadProfileStoreRunner(
     private val nsClientV3Plugin: NSClientV3Plugin,
     private val dateUtil: DateUtil,
     private val nsIncomingDataProcessor: NsIncomingDataProcessor,
-    private val nsClientRepository: NSClientRepository
+    private val nsClientRepository: NSClientRepository,
+    private val fullSyncSources: FullSyncSources
 ) {
 
     suspend fun run(): WorkOutcome {
@@ -40,6 +42,8 @@ class LoadProfileStoreRunner(
         try {
             // On first load, read primary source units even when the secondary site supplies the imported profiles.
             // processProfile keeps the existing secondary-only import rule.
+            // A Full sync on a master takes only a profile a master wrote: find them first
+            if (nsClientV3Plugin.doingFullSync) fullSyncSources.load(nsAndroidClient)
             val lastLoaded = max(nsClientV3Plugin.lastLoadedSrvModified.collections.profile, dateUtil.now() - nsClientV3Plugin.maxAge)
             // A current profile can be older than the history download window and still be needed for source units.
             if (isFirstLoad || (nsClientV3Plugin.newestDataOnServer?.collections?.profile ?: Long.MAX_VALUE) > lastLoaded) {

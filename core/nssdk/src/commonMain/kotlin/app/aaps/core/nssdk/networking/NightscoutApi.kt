@@ -20,6 +20,7 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.URLBuilder
 import io.ktor.http.appendPathSegments
 import io.ktor.http.contentType
+import io.ktor.http.encodeURLParameter
 import io.ktor.http.takeFrom
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.builtins.ListSerializer
@@ -177,6 +178,21 @@ internal class NightscoutApi(
         nsUrl("v3", "treatments") {
             encodedParameters.append("eventType", "Profile Switch")
             encodedParameters.append("sort\$desc", "created_at")
+            encodedParameters.append("limit", "1")
+        }
+    }
+
+    /**
+     * One treatment with a pump serial, written through API v3 (srvCreated) by a subject not in [excluded]; only its
+     * subject is read. Nightscout keeps one filter per field, so "has a subject" is asked as "written through API v3":
+     * only those records have a subject. The list is quoted, so a name like "123" stays text.
+     */
+    suspend fun findPumpRecordSubject(excluded: List<String>) = call(HttpMethod.Get, jsonObjectListSerializer) {
+        nsUrl("v3", "treatments") {
+            encodedParameters.append("pumpSerial\$re", ".")
+            encodedParameters.append("srvCreated\$gt", "0")
+            if (excluded.isNotEmpty()) encodedParameters.append("subject\$nin", "'${excluded.joinToString("|")}'".encodeURLParameter())
+            encodedParameters.append("fields", "subject")
             encodedParameters.append("limit", "1")
         }
     }

@@ -51,6 +51,7 @@ import app.aaps.core.interfaces.queue.Command
 import app.aaps.core.interfaces.queue.CommandQueue
 import app.aaps.core.interfaces.queue.SmbPause
 import app.aaps.core.interfaces.resources.TextResolver
+import app.aaps.core.interfaces.scenes.ActiveSceneSync
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.interfaces.utils.DecimalFormatter
 import app.aaps.core.keys.DoubleKey
@@ -123,7 +124,8 @@ class MasterActionExecutorImpl(
     private val glucoseStatusProvider: GlucoseStatusProvider,
     private val masterRecordWriter: MasterRecordWriter,
     private val smbPause: SmbPause,
-    private val eatReminder: EatReminder
+    private val eatReminder: EatReminder,
+    private val activeSceneSync: ActiveSceneSync
 ) : MasterActionExecutor {
 
     /**
@@ -614,8 +616,17 @@ class MasterActionExecutorImpl(
         if (virtualOnly && activePlugin.activePumpInternal !is VirtualPump)
             return MasterActionExecutor.PrepareResult.Error("Trio simulator requires VirtualPump")
         val bolus = actions.filterIsInstance<BatchAction.Bolus>().firstOrNull()
-        val tt = actions.filterIsInstance<BatchAction.TempTarget>().firstOrNull() // ≤1 by construction
+        val requestedTt = actions.filterIsInstance<BatchAction.TempTarget>().firstOrNull() // ≤1 by construction
         val ps = actions.filterIsInstance<BatchAction.ProfileSwitch>().firstOrNull() // ≤1 by construction
+        // A running scene owns the temp target and the profile until it ends: they are changed in the scene. Only a
+        // Hypo temp target is allowed from everywhere, and so is ending one. A temp target that comes with other
+        // actions, the eating-soon target of a bolus for example, is left out with a line saying so: the bolus must
+        // not be refused for it. Alone, it is refused (at "nothing to do" below), and so is a profile switch.
+        val runningScene = activeSceneSync.getActiveState()?.takeIf { it.isRunning(dateUtil.now()) }
+        if (runningScene != null && ps != null)
+            return MasterActionExecutor.PrepareResult.Error(rh.gs(CoreUiStrings.scene_running_refuses_change, runningScene.scene.name))
+        val ttLeftOut = runningScene != null && requestedTt != null && !isHypoTempTarget(requestedTt)
+        val tt = requestedTt.takeUnless { ttLeftOut }
         val rm = actions.filterIsInstance<BatchAction.RunningMode>().firstOrNull() // ≤1 by construction
         val tb = actions.filterIsInstance<BatchAction.TempBasal>().firstOrNull() // ≤1 by construction
         val eb = actions.filterIsInstance<BatchAction.ExtendedBolus>().firstOrNull() // ≤1 by construction
@@ -762,7 +773,9 @@ class MasterActionExecutorImpl(
         )
         // Nothing to do after caps/clamps (e.g. negative carbs with no COB to remove): a no-op, NOT a delivery
         // error — the caller renders the neutral "no action selected" message, never the bolus-error title.
-            return MasterActionExecutor.PrepareResult.NoAction
+        // Unless the temp target the scene left out was all there was to do: then the user is told why.
+            return if (ttLeftOut) MasterActionExecutor.PrepareResult.Error(rh.gs(CoreUiStrings.scene_running_refuses_change, runningScene?.scene?.name.orEmpty()))
+            else MasterActionExecutor.PrepareResult.NoAction
         // Only a dose the pump gives waits for SMBs. The amounts are fixed, not calculated, so the pause can start
         // here, after every check: a temp target or a record-only entry is never held up by an SMB.
         val pause = if (!recordOnly && insulin > 0.0) pauseSmb() ?: return smbBeingDelivered() else null
@@ -788,6 +801,7 @@ class MasterActionExecutorImpl(
             removals.isEmpty() && rse == null && cal == null
         val lines = buildFixedLines(bolus, insulin, carbs, recordOnly) +
             (tt?.let { buildTtLine(it, isTtOnly) } ?: emptyList()) +
+            listOfNotNull(runningScene?.takeIf { ttLeftOut }?.let { ConfirmationLine(ConfirmationRole.WARNING, rh.gs(CoreUiStrings.scene_running_temp_target_not_set, it.scene.name)) }) +
             (ps?.let { buildPsLine(it) } ?: emptyList()) +
             (rm?.let { buildRmLine(it) } ?: emptyList()) +
             (cappedTb?.let { buildTempBasalLine(it, tb) } ?: emptyList()) +
@@ -1186,6 +1200,14 @@ class MasterActionExecutorImpl(
         }
         return out
     }
+
+    /**
+     * A Hypo temp target, or the end of the Hypo temp target in force: the one change of the temp target a running
+     * scene allows, from everywhere. A hypo is no time to end the scene first.
+     */
+    private suspend fun isHypoTempTarget(tt: BatchAction.TempTarget): Boolean =
+        if (tt.durationMinutes == 0) persistenceLayer.getTemporaryTargetActiveAt(dateUtil.now())?.reason == TT.Reason.HYPOGLYCEMIA
+        else TT.Reason.fromString(tt.reason) == TT.Reason.HYPOGLYCEMIA
 
     /**
      * The TT line(s) for any batch (wear / client / phone) — range + duration + a localized reason, or a cancel

@@ -432,14 +432,12 @@ fun MainScreen(
                     CompositionLocalProvider(LocalTopBarPillHost provides topBarPillHost, LocalOverviewWideLandscape provides overviewWideLandscape) {
                     OverviewScreen(
                         profileName = uiState.profileName,
-                        profilePsId = uiState.profilePsId,
                         isProfileModified = uiState.isProfileModified,
                         profileProgress = uiState.profileProgress,
                         tempTargetText = uiState.tempTargetText,
                         tempTargetState = uiState.tempTargetState,
                         tempTargetProgress = uiState.tempTargetProgress,
                         tempTargetReason = uiState.tempTargetReason,
-                        tempTargetRecordId = uiState.tempTargetRecordId,
                         runningMode = uiState.runningMode,
                         runningModeText = uiState.runningModeText,
                         runningModeRemaining = uiState.runningModeRemaining,
@@ -687,7 +685,7 @@ fun MainScreen(
                                 },
                                 // Total drives nav-button visibility (button stays visible whenever
                                 // scenes/automation exist, even if currently un-activatable).
-                                automationTotal = automationState.items.size + automationState.sceneItems.size,
+                                automationTotal = automationState.items.size + automationState.sceneItems.size + (if (automationState.sceneCard != null) 1 else 0),
                                 pumpSetupPlugin = pumpSetupPlugin,
                                 bgSetupPlugin = bgSetupPlugin,
                                 bgQualityBadgeIcon = bgQualityBadgeIcon,
@@ -909,7 +907,13 @@ fun MainScreen(
             onItemClick = { item -> mainViewModel.requestAutomationConfirmation(item.eventId) },
             sceneItems = automationState.sceneItems,
             onSceneClick = { sceneId -> mainViewModel.requestSceneConfirmation(sceneId) },
-            onEditScenesClick = { onNavigate(NavigationRequest.Element(ElementType.SCENE_MANAGEMENT)) }
+            onEditScenesClick = { onNavigate(NavigationRequest.Element(ElementType.SCENE_MANAGEMENT)) },
+            sceneCard = automationState.sceneCard,
+            formatTarget = scenesViewModel::formatTarget,
+            formatTime = scenesViewModel::formatTime,
+            now = scenesViewModel::now,
+            onApplySceneChange = mainViewModel::requestSceneChange,
+            onEndScene = mainViewModel::requestSceneDeactivation
         )
     }
 

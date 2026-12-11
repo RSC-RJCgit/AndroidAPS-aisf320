@@ -15,11 +15,17 @@ data class IobUiState(
     val iobTotal: Double = 0.0
 )
 
+/**
+ * @param slowAbsorption carbs absorbed slower than the minimum rate for a large part of the last hour, so COB
+ *   may be too high (`slowAbsorptionWarning`); only while there is COB. Shown in the Detailed graph mode only
+ *   (2026-12-11 merge, per explicit request).
+ */
 @Immutable
 data class CobUiState(
     val text: String = "",
     val carbsReq: Int = 0,
-    val cobValue: Double = 0.0
+    val cobValue: Double = 0.0,
+    val slowAbsorption: Boolean = false
 )
 
 @Immutable

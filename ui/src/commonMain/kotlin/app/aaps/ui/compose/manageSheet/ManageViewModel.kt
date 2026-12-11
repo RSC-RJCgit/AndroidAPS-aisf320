@@ -115,10 +115,8 @@ class ManageViewModel(
         // Re-evaluate showMutatingActions when the client pairs/unpairs (stable signal, flips rarely).
         nsClient.masterOrPairedClientFlow
             .onEach { refreshState() }.launchIn(viewModelScope)
-        // "Pair with master" follows "Use websockets", and the client-only items follow "Read-only client" (2026-10-19). The
-        // menu used to keep the old answer until something else refreshed it, so a changed setting showed no effect.
-        preferences.observe(BooleanKey.NsClient3UseWs).drop(1)
-            .onEach { refreshState() }.launchIn(viewModelScope)
+        // The client-only items follow "Read-only client" (2026-10-19). The menu used to keep the old answer until something
+        // else refreshed it, so a changed setting showed no effect. ("Use websockets" is gone upstream, 2026-12-11 merge.)
         preferences.observe(BooleanKey.NsClientReadOnlyClient).drop(1)
             .onEach { refreshState() }.launchIn(viewModelScope)
     }
@@ -199,8 +197,8 @@ class ManageViewModel(
                     showHistoryBrowser = profile != null,
                     showBatteryChange = pumpDescription.isBatteryReplaceable || pump.isBatteryChangeLoggingEnabled(),
                     showFill = pumpDescription.isRefillingCapable && isInitialized,
-                    showAuthorizedClients = preferences.get(BooleanKey.NsClient3UseWs) && !config.AAPSCLIENT,
-                    showPairWithMaster = config.AAPSCLIENT && preferences.get(BooleanKey.NsClient3UseWs),
+                    showAuthorizedClients = !config.AAPSCLIENT,
+                    showPairWithMaster = config.AAPSCLIENT,
                     showTrioRemote = preferences.get(BooleanKey.TrioRemoteEnabled),
                     // A read-only client shows them too (2026-10-19): practice mode. Every item opens and can be used, and the
                     // final save ends with the read-only message (a TT, a profile switch and notes are saved and uploaded).

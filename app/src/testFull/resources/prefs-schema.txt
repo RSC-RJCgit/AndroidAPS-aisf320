@@ -124,6 +124,7 @@ autoisf_adb_connect_port|IntKey|true
 autoisf_alarm_revert_handled_at|LongNonKey|false
 autoisf_alarm_state_pending_at|LongNonKey|false
 autoisf_alarm_state_steps_blocked|LongNonKey|false
+autoisf_alarms_pause_until|LongNonKey|true
 autoisf_apk_auto_last_at|LongNonKey|false
 autoisf_apk_newest_nnn|LongNonKey|false
 autoisf_auto_clean_graph|BooleanKey|true
@@ -168,6 +169,7 @@ autoisf_low_profile_name|StringKey|true
 autoisf_low_rebound_guard_enabled|BooleanKey|true
 autoisf_meal_bolus_in_smb_cap|BooleanKey|true
 autoisf_mild_boost_ratio|DoubleKey|true
+autoisf_mild_boost_reset_at|LongNonKey|false
 autoisf_mild_offset_zero_active|BooleanNonKey|false
 autoisf_mj_active_note_at|LongNonKey|false
 autoisf_mj_kotlin_buttons|BooleanKey|true
@@ -198,6 +200,7 @@ autoisf_set_role_duration_handled_at|LongNonKey|false
 autoisf_set_role_note_handled_at|LongNonKey|false
 autoisf_show_insulin_totals|BooleanKey|true
 autoisf_simple_graphs|BooleanNonKey|false
+autoisf_smb_baseline_reset_at|LongNonKey|false
 autoisf_smb_delivery_baseline|DoubleKey|true
 autoisf_smb_offset_override_enabled|BooleanKey|true
 autoisf_smb_offset_override|DoubleKey|true
@@ -567,15 +570,6 @@ ns_profile_store_last_synced_timestamp|NsclientLongKey|false
 ns_profile_switch_last_synced_id|NsclientLongKey|false
 ns_raw_from_secondary|BooleanKey|true
 ns_read_only_client|BooleanKey|true
-ns_receive_carbs|BooleanKey|true
-ns_receive_cgm|BooleanKey|true
-ns_receive_insulin|BooleanKey|true
-ns_receive_profile_store|BooleanKey|true
-ns_receive_profile_switch|BooleanKey|true
-ns_receive_running_mode|BooleanKey|true
-ns_receive_tbr_eb|BooleanKey|true
-ns_receive_temp_target|BooleanKey|true
-ns_receive_therapy_events|BooleanKey|true
 ns_running_mode_last_synced_id|NsclientLongKey|false
 ns_sync_full_careportal_note_text|BooleanKey|false
 ns_sync_slow|BooleanKey|true
@@ -583,7 +577,6 @@ ns_temporary_basal_last_synced_id|NsclientLongKey|false
 ns_temporary_target_last_sync|NsclientLongKey|false
 ns_therapy_event_last_sync|NsclientLongKey|false
 ns_upload|BooleanKey|true
-ns_use_ws|BooleanKey|true
 ns_watch_only_client|BooleanKey|true
 ns_wifi_ssids|StringKey|true
 ns_wifi|BooleanKey|true
@@ -617,6 +610,7 @@ nsclient_secondary_receive_therapy_events|BooleanKey|true
 nsclient_secondary_token|StringKey|true
 nsclient_secondary_url|StringKey|true
 nsclient_secondary_virtual_meal_recovery_version|LongNonKey|false
+nsclient_sync_change_notice_shown|BooleanNonKey|true
 nsclient_token|StringKey|true
 nsclient_trio_iob_history|StringNonKey|false
 nsclient_trio_profile_units|StringNonKey|false

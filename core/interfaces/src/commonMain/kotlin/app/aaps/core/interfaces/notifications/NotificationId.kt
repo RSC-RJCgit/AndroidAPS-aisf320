@@ -154,6 +154,8 @@ enum class NotificationId(
     NSCLIENT_UPLOAD_TO_BG_SITE(IMPORTANT, SYNC),
     // A profile store from another uploader than the one this phone takes profiles from was ignored (2026-11-08)
     NS_PROFILE_OWNER_IGNORED(IMPORTANT, SYNC),
+    // Once, after the update that made a master upload only: see SyncChangeNotice
+    NSCLIENT_SYNC_CHANGED(NORMAL, SYNC),
     OPEN_HUMANS_SIGNED_OUT(NORMAL, SYNC),
 
     // Sync — SMS

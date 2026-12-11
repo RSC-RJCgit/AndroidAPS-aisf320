@@ -13,15 +13,14 @@ import kotlin.test.assertTrue
 class SecondaryTreatmentFilterTest {
 
     @Test
-    fun `clients and Virtual Pump master accept meals without the hidden or separate switches`() {
-        assertTrue(secondaryMealTreatmentsAccepted(false, isClient = true, isVirtualMaster = false))
-        assertTrue(secondaryMealTreatmentsAccepted(false, isClient = false, isVirtualMaster = true))
+    fun `clients and Virtual Pump master accept meals`() {
+        assertTrue(secondaryMealTreatmentsAccepted(isClient = true, isVirtualMaster = false))
+        assertTrue(secondaryMealTreatmentsAccepted(isClient = false, isVirtualMaster = true))
     }
 
     @Test
-    fun `real pump still requires the explicit receive switch`() {
-        assertFalse(secondaryMealTreatmentsAccepted(false, isClient = false, isVirtualMaster = false))
-        assertTrue(secondaryMealTreatmentsAccepted(true, isClient = false, isVirtualMaster = false))
+    fun `a master with a real pump takes no meals from the secondary site`() {
+        assertFalse(secondaryMealTreatmentsAccepted(isClient = false, isVirtualMaster = false))
     }
 
     @Test

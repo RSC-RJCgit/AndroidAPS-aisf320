@@ -127,4 +127,15 @@ class ConfigImpl(
             // 2026-12-02 merge: upstream lists the names once; our check of the saved folder and the real file path
             // (extraFileExists) still finds a marker the listing missed, once per option as before.
             fallbackOptionsCache.getOrPut(option) { fileListProvider().extraFileExists(option.filename) }
+
+    override fun useOnce(option: ExternalOptions): Boolean {
+        if (option in externalOptionsOverride.enabled()) return true
+        val file = fileListProvider().ensureExtraDirExists()?.findFile(option.filename) ?: return false
+        // isEnabled reads the names kept since app start: it must not keep saying yes once the file is gone.
+        if (file.delete()) {
+            markerFiles = markerFiles?.minus(option.filename)
+            fallbackOptionsCache.remove(option)
+        }
+        return true
+    }
 }

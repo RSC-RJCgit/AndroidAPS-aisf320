@@ -18,7 +18,8 @@ fun IobCobChipsRow(
     onIobChipLongClick: () -> Unit = {},
     onIobChipDoubleClick: () -> Unit = {},
     modifier: Modifier = Modifier,
-    largeCarbSuggestion: Boolean = false
+    largeCarbSuggestion: Boolean = false,
+    showSlowAbsorption: Boolean = false
 ) {
     val spacingDp = AapsSpacing.small
     SubcomposeLayout(
@@ -31,7 +32,7 @@ fun IobCobChipsRow(
         // First pass: measure intrinsic widths with icons
         val withIcons = subcompose("withIcons") {
             IobChip(state = iobUiState, onClick = onIobChipClick, onLongClick = onIobChipLongClick, onDoubleClick = onIobChipDoubleClick, showIcon = true)
-            CobChip(state = cobUiState, showIcon = true, largeCarbSuggestion = largeCarbSuggestion)
+            CobChip(state = cobUiState, showIcon = true, largeCarbSuggestion = largeCarbSuggestion, showSlowAbsorption = showSlowAbsorption)
         }
         val intrinsicsWithIcons = withIcons.map { it.maxIntrinsicWidth(constraints.maxHeight) }
         val totalWithIcons = intrinsicsWithIcons.sum()
@@ -47,7 +48,7 @@ fun IobCobChipsRow(
         } else {
             subcompose("withoutIcons") {
                 IobChip(state = iobUiState, onClick = onIobChipClick, onLongClick = onIobChipLongClick, onDoubleClick = onIobChipDoubleClick, showIcon = false)
-                CobChip(state = cobUiState, showIcon = false, largeCarbSuggestion = largeCarbSuggestion)
+                CobChip(state = cobUiState, showIcon = false, largeCarbSuggestion = largeCarbSuggestion, showSlowAbsorption = showSlowAbsorption)
             }
         }
 

@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,12 +31,14 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.aaps.core.interfaces.notifications.AapsNotification
 import app.aaps.core.interfaces.notifications.NotificationCategory
 import app.aaps.core.interfaces.notifications.NotificationLevel
 import app.aaps.core.keys.interfaces.TextRef
 import app.aaps.core.ui.CoreUiStrings
+import app.aaps.core.ui.compose.AapsSpacing
 import app.aaps.core.ui.compose.AapsTheme
 import app.aaps.core.ui.compose.LocalDateUtil
 import app.aaps.core.ui.compose.icons.IcCgmInsert
@@ -168,13 +171,19 @@ private fun NotificationItem(
     }
 }
 
+/**
+ * One button of a notification. Up to three share the row, so each gets a third of it: the default 24 dp
+ * at each side left a long label ("Odložit o 15 min") about 50 dp and broke it into three lines. A label
+ * that still wraps has its lines centred, as a one-line label is.
+ */
 @Composable
 private fun RowScope.ActionButton(text: TextRef, onClick: () -> Unit) {
     FilledTonalButton(
         onClick = onClick,
+        contentPadding = PaddingValues(horizontal = AapsSpacing.medium, vertical = AapsSpacing.medium),
         modifier = Modifier.weight(1f)
     ) {
-        Text(text = stringResource(text))
+        Text(text = stringResource(text), textAlign = TextAlign.Center)
     }
 }
 

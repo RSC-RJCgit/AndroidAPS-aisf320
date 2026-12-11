@@ -54,6 +54,7 @@ class DataSyncSelectorV3Test : TestBaseWithProfile() {
         sut = DataSyncSelectorV3(preferences, aapsLogger, dateUtil, profileFunction, activePlugin, profileRepository, persistenceLayer, storeDataForDb, config, nsClientRepository) { nsClientV3Plugin }
     }
 
+    /** Every BG is uploaded, except when Nightscout is the BG source: then it came from there. */
     @Test
     fun bgUploadEnabledTest() {
 
@@ -251,8 +252,9 @@ class DataSyncSelectorV3Test : TestBaseWithProfile() {
 
     @Test
     fun doUploadWhenPausedTest() = runTest {
-        whenever(preferences.get(NsclientBooleanKey.NsPaused)).thenReturn(true)
         whenever(preferences.get(BooleanKey.NsClientUploadData)).thenReturn(true)
+        whenever(config.AAPSCLIENT).thenReturn(false)
+        whenever(preferences.get(NsclientBooleanKey.NsPaused)).thenReturn(true)
 
         sut.doUpload()
 
@@ -345,9 +347,9 @@ class DataSyncSelectorV3Test : TestBaseWithProfile() {
     // A client sends everything through the master; its own records, like the start note, stay on the phone.
     @Test
     fun doUploadSendsNothingFromAClientTest() = runTest {
+        whenever(preferences.get(BooleanKey.NsClientUploadData)).thenReturn(true)
         whenever(config.AAPSCLIENT).thenReturn(true)
         whenever(preferences.get(NsclientBooleanKey.NsPaused)).thenReturn(false)
-        whenever(preferences.get(BooleanKey.NsClientUploadData)).thenReturn(true)
         newLocalNoteToSync()
 
         sut.doUpload()
@@ -374,8 +376,9 @@ class DataSyncSelectorV3Test : TestBaseWithProfile() {
 
     @Test
     fun doUploadCalculatesQueueCountersTest() = runTest {
-        whenever(preferences.get(NsclientBooleanKey.NsPaused)).thenReturn(false)
         whenever(preferences.get(BooleanKey.NsClientUploadData)).thenReturn(true)
+        whenever(config.AAPSCLIENT).thenReturn(false)
+        whenever(preferences.get(NsclientBooleanKey.NsPaused)).thenReturn(false)
 
         // Mock all the getLastId methods
         whenever(persistenceLayer.getLastBolusId()).thenReturn(100L)
@@ -430,8 +433,8 @@ class DataSyncSelectorV3Test : TestBaseWithProfile() {
 
     @Test
     fun doUploadWithPartialSyncTest() = runTest {
-        whenever(preferences.get(NsclientBooleanKey.NsPaused)).thenReturn(false)
         whenever(preferences.get(BooleanKey.NsClientUploadData)).thenReturn(true)
+        whenever(preferences.get(NsclientBooleanKey.NsPaused)).thenReturn(false)
 
         whenever(persistenceLayer.getLastBolusId()).thenReturn(100L)
         whenever(preferences.get(NsclientLongKey.BolusLastSyncedId)).thenReturn(50L)
@@ -481,15 +484,6 @@ class DataSyncSelectorV3Test : TestBaseWithProfile() {
 
         // Only boluses should have remaining items (100 - 50 = 50)
         assertThat(sut.queueSize()).isEqualTo(50L)
-    }
-
-    @Test
-    fun bgUploadEnabledWhenBothConditionsFalseTest() {
-        whenever(preferences.get(BooleanKey.BgSourceUploadToNs)).thenReturn(false)
-        val nonNsClientSource = object : BgSource {}
-        whenever(activePlugin.activeBgSource).thenReturn(nonNsClientSource)
-
-        assertThat(sut.bgUploadEnabled).isFalse()
     }
 
     @Test

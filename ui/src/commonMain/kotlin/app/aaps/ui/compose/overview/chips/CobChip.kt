@@ -7,6 +7,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.MarqueeDefaults
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -41,7 +42,9 @@ internal fun CobChip(
     state: CobUiState,
     showIcon: Boolean = true,
     modifier: Modifier = Modifier,
-    largeCarbSuggestion: Boolean = false
+    largeCarbSuggestion: Boolean = false,
+    /** "slow absorption" under the value while [CobUiState.slowAbsorption]. Detailed graph mode only (2026-12-11 merge). */
+    showSlowAbsorption: Boolean = false
 ) {
     // When carbs are required, flash only the icon (attention cue) and let the text scroll
     // (basicMarquee) instead of wrapping — so the numbers stay crisp/readable while the icon blinks.
@@ -102,15 +105,23 @@ internal fun CobChip(
                         .then(iconAlphaModifier)
                 )
             }
-            Text(
-                text = state.text,
-                style = textStyle,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                modifier = Modifier
-                    .padding(start = if (showIcon) AapsSpacing.medium else 0.dp)
-                    .basicMarquee(iterations = marqueeIterations)
-            )
+            Column(modifier = Modifier.padding(start = if (showIcon) AapsSpacing.medium else 0.dp)) {
+                Text(
+                    text = state.text,
+                    style = textStyle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    modifier = Modifier.basicMarquee(iterations = marqueeIterations)
+                )
+                if (showSlowAbsorption && state.slowAbsorption) {
+                    Text(
+                        text = stringResource(CoreUiStrings.cob_slow_absorption),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
+            }
         }
     }
 }

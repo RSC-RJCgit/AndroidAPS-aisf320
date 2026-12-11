@@ -80,7 +80,6 @@ internal class ManageViewModelTest {
         whenever(rxBus.toFlow(EventInitializationChanged::class)).thenReturn(emptyFlow())
         whenever(rxBus.toFlow(EventCustomActionsChanged::class)).thenReturn(emptyFlow())
         whenever(nsClient.masterOrPairedClientFlow).thenReturn(MutableStateFlow(false))
-        whenever(preferences.observe(BooleanKey.NsClient3UseWs)).thenReturn(MutableStateFlow(true))
         whenever(preferences.observe(BooleanKey.NsClientReadOnlyClient)).thenReturn(MutableStateFlow(false))
         // Field init casts activePumpInternal (a Pump) to PluginBase — the fake satisfies both.
         pumpPlugin = mock()

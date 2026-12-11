@@ -21,6 +21,7 @@ import app.aaps.core.interfaces.InterfacesStrings
 import app.aaps.core.interfaces.alerts.EatReminder
 import app.aaps.core.interfaces.aps.GlucoseStatus
 import app.aaps.core.interfaces.aps.Loop
+import app.aaps.core.interfaces.aps.slowAbsorptionWarning
 import app.aaps.core.interfaces.automation.Automation
 import app.aaps.core.interfaces.bolus.MasterActionExecutor
 import app.aaps.core.interfaces.configuration.Config
@@ -1622,9 +1623,8 @@ class BolusWizard(
                         )
                     )
                 )
-                val absorptionRate = iobCobCalculator.ads.slowAbsorptionPercentage(60)
-                if (absorptionRate > .25) {
-                    line(ConfirmationRole.COB, rh.gs(InterfacesStrings.slowabsorptiondetected_plain, (absorptionRate * 100).toInt()))
+                iobCobCalculator.ads.slowAbsorptionWarning()?.let { share ->
+                    line(ConfirmationRole.COB, rh.gs(InterfacesStrings.slowabsorptiondetected_plain, (share * 100).toInt()))
                 }
             }
             if (abs(insulinAfterConstraints - calculatedTotalInsulin) > ch.bolusStep(insulinAfterConstraints)) {

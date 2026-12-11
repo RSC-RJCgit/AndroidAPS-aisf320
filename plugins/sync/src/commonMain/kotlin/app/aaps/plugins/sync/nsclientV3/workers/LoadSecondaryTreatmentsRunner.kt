@@ -178,10 +178,9 @@ class LoadSecondaryTreatmentsRunner(
                 if (treatment.date == null) continue
                 when (treatment) {
                     is NSBolus -> {
-                        // A client has no Receive insulin switch (the setting is hidden there and stays off), and it takes
-                        // every treatment on the main site anyway. Without this the meal boluses entered on the other
-                        // phone never reached the client's graph, while their calculator records did.
-                        if (!secondaryMealTreatmentsAccepted(preferences.get(BooleanKey.NsClientAcceptInsulin), config.AAPSCLIENT, isVirtualMaster)) continue
+                        // A client takes every treatment on the main site anyway. Without this the meal boluses entered on the
+                        // other phone never reached the client's graph, while their calculator records did.
+                        if (!secondaryMealTreatmentsAccepted(config.AAPSCLIENT, isVirtualMaster)) continue
                         val bolus = treatment.toBolus(insulin)
                         if (secondaryBolusAccepted(bolus.type)) {
                             storeDataForDb.addToBoluses(bolus)
@@ -190,8 +189,8 @@ class LoadSecondaryTreatmentsRunner(
                     }
 
                     is NSCarbs -> {
-                        // Same reason as for the boluses above: a client has no Receive carbs switch.
-                        if (!secondaryMealTreatmentsAccepted(preferences.get(BooleanKey.NsClientAcceptCarbs), config.AAPSCLIENT, isVirtualMaster)) continue
+                        // Same rule as for the boluses above.
+                        if (!secondaryMealTreatmentsAccepted(config.AAPSCLIENT, isVirtualMaster)) continue
                         storeDataForDb.addToCarbs(treatment.toCarbs())
                         pageCarbs++
                     }

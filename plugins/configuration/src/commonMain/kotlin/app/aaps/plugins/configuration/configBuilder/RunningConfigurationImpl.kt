@@ -20,6 +20,7 @@ import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.BooleanNonKey
 import app.aaps.core.keys.LongComposedKey
+import app.aaps.core.keys.StringKey
 import app.aaps.core.keys.StringNonKey
 import app.aaps.core.keys.interfaces.BooleanNonPreferenceKey
 import app.aaps.core.keys.interfaces.DoubleNonPreferenceKey
@@ -33,6 +34,8 @@ import app.aaps.core.nssdk.interfaces.RunningConfiguration
 import app.aaps.core.nssdk.localmodel.configuration.NSActiveScene
 import app.aaps.core.nssdk.localmodel.configuration.NSEatReminder
 import app.aaps.core.nssdk.localmodel.configuration.NSRunningConfiguration
+import app.aaps.core.objects.extensions.toJson
+import app.aaps.core.objects.extensions.toScene
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
@@ -115,7 +118,8 @@ class RunningConfigurationImpl(
                 psNsId = snapshot.psNsId,
                 rmNsId = snapshot.rmNsId,
                 teNsId = snapshot.teNsId,
-                chainSkipReason = snapshot.chainSkipReason
+                chainSkipReason = snapshot.chainSkipReason,
+                scene = snapshot.scene?.toJson()
             )
             // Straight to a JsonElement now - the old code went through text only because org.json
             // could not read a kotlinx tree.
@@ -148,10 +152,8 @@ class RunningConfigurationImpl(
     // COMPUTED default (calculatedDefaultValue) when unset, but WITHOUT simple-mode presentation forcing.
     // Rationale: simple-mode / defaultedBySM is a per-device presentation choice, so the underlying user setting
     // must travel and each device re-applies its own mode logic on read — hence NOT the full effective getter.
-    // But a plain raw read would publish the literal default for computed-default keys (HardenedMode,
-    // AutosensPeriod, …), mis-telling clients the master's operative value; forSync uses the computed default instead.
-    // The client-control switch (HardenedMode) follows the same rule: simple mode is synced too, so the client
-    // applies the same simple-mode forcing and gets the master's answer.
+    // But a plain raw read would publish the literal default for computed-default keys
+    // (AutosensPeriod, …), mis-telling clients the master's operative value; forSync uses the computed default instead.
     // Every value here is written as a JSON *string*, including numbers and booleans. That is the
     // existing wire format and the client parses it back that way, so it is kept as is.
     private fun buildSyncedPrefs(): JsonObject = buildJsonObject {
@@ -170,6 +172,12 @@ class RunningConfigurationImpl(
     // Runtime state — published to the separate "hot" doc, not the cold config doc.
     override fun hotKeys(): List<NonPreferenceKey> = listOf(StringNonKey.ActiveScene, StringNonKey.EatReminder, StringNonKey.AlertSharedSilences)
 
+    /**
+     * Warns when this client runs another AAPS version than the master. The master's settings doc comes with every
+     * push and every settings load, many times a day, so the warning is posted at most once a day: posted each
+     * time, it came back right after the user dismissed it. When the versions match again, a warning still shown
+     * goes away, and the next difference is told at once.
+     */
     // called in NSClient mode only — apply the cold config doc (everything except the hot state).
     override fun applyCold(configuration: NSRunningConfiguration) {
         if (!config.AAPSCLIENT) {
@@ -177,10 +185,10 @@ class RunningConfigurationImpl(
             return
         }
 
-        // A different master version is only logged, not notified: this client also follows a 3.4-based UKF
-        // master, whose version never matches, and the notification came back on every settings doc.
+        // A different master version is only logged, not notified (also not once a day, as upstream does since 2026-12):
+        // this client also follows a 3.4-based UKF master, whose version never matches. The flavour is ignored, as upstream.
         configuration.version?.let {
-            val matches = config.VERSION_NAME.startsWith(it)
+            val matches = sameAppVersion(config.VERSION_NAME, it)
             nsClientRepository.addLog("◄ VERSION", "Received AAPS version $it" + if (matches) "" else " (differs from this client)")
         }
         // Plugin choices belong to this phone; received configuration does not select plugins.
@@ -208,14 +216,14 @@ class RunningConfigurationImpl(
     /**
      * The two settings a client takes from the master (2026-12-03, per explicit request). Since 3 Nov a client keeps all
      * its own settings, but these two belong to the master, not to the phone:
-     * - "allow client control" ([BooleanKey.HardenedMode]): without it the client always read the switch as off, and
+     * - "allow client control" ([BooleanKey.AllowClientControl]): without it the client always read the switch as off, and
      *   said "master has disabled remote control" while it was on.
      * - the scene list ([StringNonKey.SceneDefinitions]): the master runs the scenes, so the client shows its list.
      *   A scene the client changed itself is kept for [LOCAL_EDIT_HOLD_MS], so a settings doc already on its way
      *   cannot undo it before the master has it.
      */
     private fun applyMasterOwnedPrefs(prefs: Map<String, String>) {
-        prefs[BooleanKey.HardenedMode.key]?.toBooleanStrictOrNull()?.let { preferences.putRemote(BooleanKey.HardenedMode, it, 0L) }
+        prefs[BooleanKey.AllowClientControl.key]?.toBooleanStrictOrNull()?.let { preferences.putRemote(BooleanKey.AllowClientControl, it, 0L) }
         prefs[StringNonKey.SceneDefinitions.key]?.let { scenes ->
             val localEdit = preferences.get(LongComposedKey.SyncedPrefModified, StringNonKey.SceneDefinitions.key)
             if (localEdit > 0L && dateUtil.now() - localEdit < LOCAL_EDIT_HOLD_MS) return@let
@@ -253,7 +261,25 @@ class RunningConfigurationImpl(
             psNsId = psNsId,
             rmNsId = rmNsId,
             teNsId = teNsId,
-            chainSkipReason = chainSkipReason
+            chainSkipReason = chainSkipReason,
+            scene = scene?.toScene()
         )
 
 }
+
+/** How often a client warns at most that its AAPS version differs from the master's. */
+
+/**
+ * The ending a build flavour adds to the version name (see app/build.gradle.kts): "-pumpcontrol", "-aapsclient",
+ * "-aapsclient2", "-aapsclient3". The full build has none.
+ */
+private val FLAVOUR_ENDING = Regex("""-(pumpcontrol|aapsclient\d*)$""")
+
+/**
+ * True when [client] and [master] are the same AAPS version. The flavour ending is not part of the version, so it is
+ * left out on both sides: "4.0.2-dev-a-aapsclient" and "4.0.2-dev-a-pumpcontrol" match. The rest must be equal.
+ * Before, the client checked only that its name starts with the master's: a pump control master never matched,
+ * and "4.0.10" passed for a master on "4.0.1".
+ */
+internal fun sameAppVersion(client: String, master: String): Boolean =
+    client.replace(FLAVOUR_ENDING, "") == master.replace(FLAVOUR_ENDING, "")

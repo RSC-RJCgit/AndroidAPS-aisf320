@@ -70,7 +70,6 @@ fun OverviewChipsColumn(
     tempTargetState: TempTargetChipState,
     tempTargetProgress: Float,
     tempTargetReason: TT.Reason?,
-    tempTargetSceneManaged: Boolean = false,
     tbrState: TbrState,
     tbrRate: Double? = null,
     tbrText: String = "",
@@ -94,6 +93,12 @@ fun OverviewChipsColumn(
         val large by LocalPreferences.current.observe(BooleanNonKey.QuickLaunchLargeButtons).collectAsStateWithLifecycle()
         large
     }
+    // Upstream's "slow absorption" under COB, in the Detailed graph mode only (2026-12-11 merge, per explicit request)
+    val detailedGraphs = if (LocalInspectionMode.current) false else {
+        val upstreamGraphs by LocalPreferences.current.observe(BooleanNonKey.ApsAutoIsfUpstreamGraphs).collectAsStateWithLifecycle()
+        val simpleGraphs by LocalPreferences.current.observe(BooleanNonKey.ApsAutoIsfSimpleGraphs).collectAsStateWithLifecycle()
+        upstreamGraphs && !simpleGraphs
+    }
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -105,7 +110,6 @@ fun OverviewChipsColumn(
             tempTargetState = tempTargetState,
             tempTargetProgress = tempTargetProgress,
             tempTargetReason = tempTargetReason,
-            tempTargetSceneManaged = tempTargetSceneManaged,
             tbrState = tbrState,
             tbrRate = tbrRate,
             tbrText = tbrText,
@@ -125,6 +129,7 @@ fun OverviewChipsColumn(
                 iobUiState = iobUiState,
                 cobUiState = cobUiState,
                 largeCarbSuggestion = largeQuickLaunch,
+                showSlowAbsorption = detailedGraphs,
                 onIobChipClick = onIobChipClick,
                 onIobChipLongClick = onIobChipLongClick,
                 onIobChipDoubleClick = onIobChipDoubleClick,
@@ -295,7 +300,6 @@ fun OverviewProfileRow(
     profileName: String,
     isProfileModified: Boolean,
     profileProgress: Float,
-    profileSceneManaged: Boolean = false,
     tierLabel: String = "",
     onTierChipClick: () -> Unit = {},
     onNavigate: (NavigationRequest) -> Unit,
@@ -316,7 +320,6 @@ fun OverviewProfileRow(
             isModified = isProfileModified,
             progress = profileProgress,
             onClick = { onNavigate(NavigationRequest.Element(ElementType.PROFILE_MANAGEMENT)) },
-            sceneManaged = profileSceneManaged,
             isNoProfile = profileName.isEmpty(),
             // Stays clickable even on an unpaired client: profile management opens read-only there,
             // so this is a view affordance, not a command one (unlike the running-mode / TT chips).
@@ -408,7 +411,6 @@ private fun NarrowChips(
     tempTargetState: TempTargetChipState,
     tempTargetProgress: Float,
     tempTargetReason: TT.Reason?,
-    tempTargetSceneManaged: Boolean,
     tbrState: TbrState,
     tbrRate: Double? = null,
     tbrText: String = "",
@@ -431,7 +433,6 @@ private fun NarrowChips(
                 reason = tempTargetReason,
                 modifier = Modifier.weight(1f),
                 onClick = { onNavigate(NavigationRequest.Element(ElementType.TEMP_TARGET_MANAGEMENT)) },
-                sceneManaged = tempTargetSceneManaged,
                 enabled = (commandsAllowed || LocalReadOnlyClient.current) &&
                     LocalClientRole.current.allows(ElementType.TEMP_TARGET_MANAGEMENT.role)
             )

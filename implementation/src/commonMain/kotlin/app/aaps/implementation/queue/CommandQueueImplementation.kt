@@ -276,8 +276,6 @@ class CommandQueueImplementation(
                     originalCustomizedName = it.getCustomizedName(decimalFormatter),
                     originalTimeshift = it.timeshift,
                     originalPercentage = it.percentage,
-                    originalDuration = it.duration,
-                    originalEnd = it.end,
                     originalPsId = it.id,
                     iCfg = it.iCfg
                 )

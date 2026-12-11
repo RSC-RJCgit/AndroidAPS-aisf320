@@ -9,11 +9,12 @@ import app.aaps.core.interfaces.source.NSClientSource
 import app.aaps.core.interfaces.source.SecondaryNsSource
 import app.aaps.core.interfaces.sync.NsClient
 import app.aaps.core.interfaces.utils.DateUtil
-import app.aaps.core.keys.BooleanKey
-import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.nssdk.interfaces.NSAndroidClient
 import app.aaps.core.nssdk.localmodel.entry.NSSgvV3
 import app.aaps.core.objects.workflow.WorkOutcome
+import app.aaps.core.keys.BooleanKey
+import app.aaps.core.keys.interfaces.Preferences
+import app.aaps.plugins.sync.nsclientV3.FullSyncSources
 import app.aaps.plugins.sync.nsclientV3.NSClientV3Plugin
 import app.aaps.plugins.sync.nsclientV3.NsIncomingDataProcessor
 import dev.zacsweers.metro.Inject
@@ -36,11 +37,12 @@ class LoadBgRunner(
     private val storeDataForDb: StoreDataForDb,
     private val nsClientRepository: NSClientRepository,
     private val loadSecondaryTreatmentsRunner: LoadSecondaryTreatmentsRunner,
-    private val activePlugin: ActivePlugin
+    private val activePlugin: ActivePlugin,
+    private val fullSyncSources: FullSyncSources
 ) {
 
     suspend fun run(): WorkOutcome {
-        if (!nsClientSource.isEnabled() && !preferences.get(BooleanKey.NsClientAcceptCgmData) && !nsClientV3Plugin.doingFullSync)
+        if (!nsClientSource.isEnabled() && !nsClientV3Plugin.doingFullSync)
             return WorkOutcome.Skipped("Load not enabled")
         // A Full synchronization is an explicit request for the history held on this connection, so it is never skipped
         // for the second site: with the switch on, a client was left with only the short windows the second site returns.
@@ -56,7 +58,8 @@ class LoadBgRunner(
             if (!nsClientV3Plugin.doingFullSync) return WorkOutcome.Skipped("secondary")
             // 2026-10-31, per explicit request: the Secondary NS BG source counts too. A master with its own CGM as the
             // BG source still never takes the second site's BG, but with this source that CGM is not in use.
-            if (nsClientSource.isEnabled() || preferences.get(BooleanKey.NsClientAcceptCgmData) || activePlugin.activeBgSource is SecondaryNsSource) {
+            // "Receive CGM data" is gone upstream (2026-12-11 merge): a master takes the second site's BG only with one of these sources.
+            if (nsClientSource.isEnabled() || activePlugin.activeBgSource is SecondaryNsSource) {
                 val received = loadSecondaryTreatmentsRunner.downloadGlucoseForFullSync(dateUtil.now() - nsClientV3Plugin.maxAge)
                 if (received != null && received > 0) nsClientRepository.addLog("◄ RCV BG END", "Full sync took BG from the secondary NS")
                 else nsClientRepository.addLog("◄ RCV BG END", "Secondary NS gave no BG, none taken from this site")
@@ -70,6 +73,8 @@ class LoadBgRunner(
         val nsAndroidClient = nsClientV3Plugin.nsAndroidClient ?: return WorkOutcome.Failure("AndroidClient is null")
         var continueLoading = true
         try {
+            // A Full sync on a master takes only the readings of a master: find them first
+            if (nsClientV3Plugin.doingFullSync) fullSyncSources.load(nsAndroidClient)
             while (continueLoading) {
                 val isFirstLoad = nsClientV3Plugin.isFirstLoad(NsClient.Collection.ENTRIES)
                 val lastLoaded =

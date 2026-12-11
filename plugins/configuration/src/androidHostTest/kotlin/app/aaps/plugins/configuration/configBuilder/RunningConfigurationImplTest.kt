@@ -1,5 +1,7 @@
 package app.aaps.plugins.configuration.configBuilder
 
+import app.aaps.core.data.model.Scene
+import app.aaps.core.data.model.SceneAction
 import app.aaps.core.data.pump.defs.PumpDescription
 import app.aaps.core.data.pump.defs.PumpType
 import app.aaps.core.interfaces.alerts.EatReminder
@@ -36,6 +38,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
@@ -83,6 +86,38 @@ internal class RunningConfigurationImplTest {
             activePlugin, activeSceneSync,
             preferences, aapsLogger, config, pumpSync, nsClientRepository, constraintsChecker, eatReminder, dateUtil
         )
+    }
+
+    // ---- Another AAPS version on the master is logged only (fork: a 3.4-based master never matches) ----
+
+    @Test
+    fun anotherMasterVersionIsLoggedNotNotified() {
+        whenever(config.VERSION_NAME).thenReturn("4.0.2-dev-a-aapsclient")
+        sut.applyCold(NSRunningConfiguration(version = "3426+ai321_1669"))
+        verify(nsClientRepository).addLog("◄ VERSION", "Received AAPS version 3426+ai321_1669 (differs from this client)")
+    }
+
+    @Test
+    fun theSameVersionIsLoggedWithoutANote() {
+        whenever(config.VERSION_NAME).thenReturn("4.0.2-dev-a-aapsclient")
+        sut.applyCold(NSRunningConfiguration(version = "4.0.2-dev-a-pumpcontrol"))
+        verify(nsClientRepository).addLog("◄ VERSION", "Received AAPS version 4.0.2-dev-a-pumpcontrol")
+    }
+
+    /** A pump control master never matched a client before: its name ends in "-pumpcontrol". */
+    @Test
+    fun theFlavourIsNotPartOfTheVersion() {
+        assertTrue(sameAppVersion("4.0.2-dev-a-aapsclient", "4.0.2-dev-a"))
+        assertTrue(sameAppVersion("4.0.2-dev-a-aapsclient2", "4.0.2-dev-a-pumpcontrol"))
+        assertTrue(sameAppVersion("4.0.1-aapsclient3", "4.0.1"))
+    }
+
+    /** "4.0.10" starts with "4.0.1", and passed before as the same version. */
+    @Test
+    fun anotherVersionDoesNotMatch() {
+        assertFalse(sameAppVersion("4.0.2-dev-a-aapsclient", "4.0.1"))
+        assertFalse(sameAppVersion("4.0.10-aapsclient", "4.0.1"))
+        assertFalse(sameAppVersion("4.0.2-dev-b-aapsclient", "4.0.2-dev-a"))
     }
 
     /** Empty cold doc — nothing to apply, and crucially the active scene and the eat timer are left alone. */
@@ -184,8 +219,8 @@ internal class RunningConfigurationImplTest {
     /** The master's "allow client control" switch is taken, so the client knows the master accepts commands (2026-12-03). */
     @Test
     fun applyColdTakesTheMasterClientControlSwitch() {
-        sut.applyCold(NSRunningConfiguration(syncedPrefs = mapOf(BooleanKey.HardenedMode.key to "true")))
-        verify(preferences).putRemote(eq(BooleanKey.HardenedMode), eq(true), eq(0L))
+        sut.applyCold(NSRunningConfiguration(syncedPrefs = mapOf(BooleanKey.AllowClientControl.key to "true")))
+        verify(preferences).putRemote(eq(BooleanKey.AllowClientControl), eq(true), eq(0L))
     }
 
     /** The hot doc owns scene state: a null activeScene clears it (master-side dismissal propagates). */
@@ -247,6 +282,22 @@ internal class RunningConfigurationImplTest {
         verify(activeSceneSync).applyActiveScene(
             eq(ActiveSceneSnapshot(sceneId = "scene-1", activatedAt = 1_000L, durationMs = 60_000L, chainSkipReason = "the next scene is disabled"))
         )
+    }
+
+    /**
+     * The scene itself travels with it, as it runs on the master: a client shows what it does now, also when its
+     * own copy of the definition is older, or when there is no definition at all.
+     */
+    @Test
+    fun theSceneAsItRunsTravelsToTheClient() {
+        val running = Scene(id = "scene-1", name = "Sport", actions = listOf(SceneAction.SmbToggle(enabled = false)))
+        whenever(activeSceneSync.activeSceneSnapshot()).thenReturn(ActiveSceneSnapshot(sceneId = "scene-1", activatedAt = 1_000L, durationMs = 60_000L, scene = running))
+
+        val wire = sut.hotConfiguration()["activeScene"]?.jsonObject
+        val sent = (wire?.get("scene") as JsonPrimitive).content
+        sut.applyHot(NSRunningConfiguration(activeScene = NSActiveScene(sceneId = "scene-1", activatedAt = 1_000L, durationMs = 60_000L, scene = sent)))
+
+        verify(activeSceneSync).applyActiveScene(eq(ActiveSceneSnapshot(sceneId = "scene-1", activatedAt = 1_000L, durationMs = 60_000L, scene = running)))
     }
 
     /** A settings broadcast does not overwrite local automation definitions. */

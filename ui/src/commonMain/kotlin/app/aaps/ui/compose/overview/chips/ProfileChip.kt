@@ -38,7 +38,6 @@ fun ProfileChip(
     progress: Float,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    sceneManaged: Boolean = false,
     isNoProfile: Boolean = false,
     enabled: Boolean = true
 ) {
@@ -89,9 +88,6 @@ fun ProfileChip(
                         .padding(start = AapsSpacing.medium)
                         .basicMarquee()
                 )
-                if (sceneManaged) {
-                    SceneBadge(modifier = Modifier.padding(start = AapsSpacing.small))
-                }
             }
         }
     }

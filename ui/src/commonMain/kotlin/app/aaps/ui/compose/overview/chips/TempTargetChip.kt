@@ -52,7 +52,6 @@ fun TempTargetChip(
     reason: TT.Reason?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    sceneManaged: Boolean = false,
     enabled: Boolean = true
 ) {
     // Active temp target (2026-11-17, per explicit request): yellow text and icon on a faint yellow, as the profile chip
@@ -119,9 +118,6 @@ fun TempTargetChip(
                         .weight(1f, fill = false)
                         .padding(start = AapsSpacing.medium)
                 )
-                if (sceneManaged) {
-                    SceneBadge(modifier = Modifier.padding(start = AapsSpacing.small))
-                }
             }
         }
     }
