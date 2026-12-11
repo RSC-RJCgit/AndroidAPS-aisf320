@@ -1,6 +1,6 @@
 package app.aaps.ui.compose.overview.graphs.upstream
 
-// Upstream's own SecondaryGraphAxes.kt (nightscout/AndroidAPS dev at 08ac1c2337, the commit this branch last merged), copied unchanged
+// Upstream's own SecondaryGraphAxes.kt (nightscout/AndroidAPS dev at c55936af0c, refreshed in the 2026-12-11 merge), copied unchanged
 // apart from this package line and the import below (2026-11-27, per explicit request: the "U" graph mode draws the main and IOB
 // graphs exactly as upstream does). Its own package keeps every name apart from the fork's graph files; anything it does not
 // define itself comes from the fork's graph package. To refresh after an upstream merge: copy the file again and redo these lines.

@@ -96,8 +96,8 @@ fun OverviewChipsColumn(
         val large by LocalPreferences.current.observe(BooleanNonKey.QuickLaunchLargeButtons).collectAsStateWithLifecycle()
         large
     }
-    // Upstream's "slow absorption" under COB, in the Detailed graph mode only (2026-12-11 merge, per explicit request)
-    val detailedGraphs = if (LocalInspectionMode.current) false else {
+    // Upstream's "slow absorption" under COB, in the Upstream (U) graph mode only (2026-12-11 merge, per explicit request)
+    val upstreamGraphMode = if (LocalInspectionMode.current) false else {
         val upstreamGraphs by LocalPreferences.current.observe(BooleanNonKey.ApsAutoIsfUpstreamGraphs).collectAsStateWithLifecycle()
         val simpleGraphs by LocalPreferences.current.observe(BooleanNonKey.ApsAutoIsfSimpleGraphs).collectAsStateWithLifecycle()
         upstreamGraphs && !simpleGraphs
@@ -134,7 +134,7 @@ fun OverviewChipsColumn(
                 iobUiState = iobUiState,
                 cobUiState = cobUiState,
                 largeCarbSuggestion = largeQuickLaunch,
-                showSlowAbsorption = detailedGraphs,
+                showSlowAbsorption = upstreamGraphMode,
                 onIobChipClick = onIobChipClick,
                 onIobChipLongClick = onIobChipLongClick,
                 onIobChipDoubleClick = onIobChipDoubleClick,

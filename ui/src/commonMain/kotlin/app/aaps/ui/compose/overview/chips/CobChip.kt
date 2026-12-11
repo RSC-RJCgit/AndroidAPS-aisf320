@@ -43,7 +43,7 @@ internal fun CobChip(
     showIcon: Boolean = true,
     modifier: Modifier = Modifier,
     largeCarbSuggestion: Boolean = false,
-    /** "slow absorption" under the value while [CobUiState.slowAbsorption]. Detailed graph mode only (2026-12-11 merge). */
+    /** "slow absorption" under the value while [CobUiState.slowAbsorption]. Upstream (U) graph mode only (2026-12-11 merge). */
     showSlowAbsorption: Boolean = false
 ) {
     // When carbs are required, flash only the icon (attention cue) and let the text scroll

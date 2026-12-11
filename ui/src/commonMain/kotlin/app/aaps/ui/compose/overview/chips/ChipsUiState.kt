@@ -17,7 +17,7 @@ data class IobUiState(
 
 /**
  * @param slowAbsorption carbs absorbed slower than the minimum rate for a large part of the last hour, so COB
- *   may be too high (`slowAbsorptionWarning`); only while there is COB. Shown in the Detailed graph mode only
+ *   may be too high (`slowAbsorptionWarning`); only while there is COB. Shown in the Upstream (U) graph mode only
  *   (2026-12-11 merge, per explicit request).
  */
 @Immutable
