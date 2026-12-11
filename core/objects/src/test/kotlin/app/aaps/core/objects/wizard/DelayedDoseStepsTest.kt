@@ -1,5 +1,6 @@
 package app.aaps.core.objects.wizard
 
+import app.aaps.core.data.configuration.Constants
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -63,5 +64,22 @@ class DelayedDoseStepsTest {
         SuperHeavyFpuCancel.cancel(42L)
         assertTrue(SuperHeavyFpuCancel.isCancelled(42L))
         assertFalse(SuperHeavyFpuCancel.isCancelled(43L))
+    }
+
+    // 2026-12-11: carb split parts do not use S60 at BG 7.0 or above. 2026-12-12: below BG 7.0 mmol/L they use it again
+    @Test
+    fun splitPartUsesS60OnlyBelowBg7() {
+        val low = 6.9 * Constants.MMOLL_TO_MGDL
+        val high = 7.0 * Constants.MMOLL_TO_MGDL
+        assertEquals(1.0, splitPartWalkingFactor(0, 0, 0, 0))
+        assertEquals(0.8, splitPartWalkingFactor(steps5 = 51, steps10Bin = 0, steps15Bin = 0, steps30 = 0))
+        assertEquals(0.25, splitPartWalkingFactor(0, 0, 0, 0, steps60 = 501, bgMgdl = low))
+        assertEquals(0.8, splitPartWalkingFactor(0, 0, 0, 0, steps60 = 401, bgMgdl = low))
+        assertEquals(0.8, splitPartWalkingFactor(0, 0, 0, 0, steps60 = 301, bgMgdl = low))
+        assertEquals(1.0, splitPartWalkingFactor(0, 0, 0, 0, steps60 = 300, bgMgdl = low))
+        assertEquals(1.0, splitPartWalkingFactor(0, 0, 0, 0, steps60 = 900, bgMgdl = high))
+        assertEquals(1.0, splitPartWalkingFactor(0, 0, 0, 0, steps60 = 900, bgMgdl = null))
+        // The other step limits do not depend on BG
+        assertEquals(0.25, splitPartWalkingFactor(0, 0, 0, steps30 = 301, steps60 = 0, bgMgdl = high))
     }
 }
