@@ -737,9 +737,11 @@ class BolusWizard(
     private suspend fun walkingFactorNow(): Double =
         if (highFastRiseNow()) 1.0 else walkingStepsNow()?.let { delayedDoseWalkingFactor(it[0], it[1], it[2], it[3], it[4]) } ?: 1.0
 
-    /** The factor for a carb split part: [splitPartWalkingFactor], which does not use S60 (2026-12-11). */
+    /** The factor for a carb split part: [splitPartWalkingFactor], which uses S60 only while BG is below 7.0 (2026-12-12). */
     private suspend fun splitWalkingFactorNow(): Double =
-        if (highFastRiseNow()) 1.0 else walkingStepsNow()?.let { splitPartWalkingFactor(it[0], it[1], it[2], it[3]) } ?: 1.0
+        if (highFastRiseNow()) 1.0 else walkingStepsNow()?.let {
+            splitPartWalkingFactor(it[0], it[1], it[2], it[3], it[4], glucoseStatusProvider.glucoseStatusData?.glucose)
+        } ?: 1.0
 
     /** Super heavy activity now (see [delayedDoseSuperHeavy]); false with no step row in the last 20 minutes. */
     private suspend fun superHeavyNow(): Boolean =

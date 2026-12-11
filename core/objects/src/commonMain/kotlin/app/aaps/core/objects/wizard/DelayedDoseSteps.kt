@@ -1,5 +1,6 @@
 package app.aaps.core.objects.wizard
 
+import app.aaps.core.data.configuration.Constants
 import kotlin.concurrent.Volatile
 
 /**
@@ -26,13 +27,22 @@ fun delayedDoseWalkingFactor(steps5: Int, steps10Bin: Int, steps15Bin: Int, step
  * Carb split parts (2026-12-11, per explicit request): the levels of [delayedDoseWalkingFactor] without S60, so steps from
  * a walk that has ended no longer hold a part back. Activity keeps x0.8 (was x0.5), and little walking x0.8 too (was x0.75),
  * so it never cuts more than activity. Heavy activity stays x0.25. Protein/fat (FPU) parts keep [delayedDoseWalkingFactor].
+ *
+ * 2026-12-12, per explicit request: while BG is below 7.0 mmol/L, S60 counts again, with its old limits (S60 > 500 heavy,
+ * > 400 activity, > 300 little walking) and the levels above. [bgMgdl] is the BG now; without it S60 is not used.
  */
-fun splitPartWalkingFactor(steps5: Int, steps10Bin: Int, steps15Bin: Int, steps30: Int): Double = when {
-    steps5 > 100 || steps10Bin > 100 || steps15Bin > 100 || steps30 > 300 -> 0.25
-    steps5 > 50 || steps10Bin > 50 || steps15Bin > 50 || steps30 > 200   -> 0.8
-    steps5 > 10 || steps15Bin > 30 || steps30 > 100                       -> 0.8
-    else                                                                  -> 1.0
+fun splitPartWalkingFactor(steps5: Int, steps10Bin: Int, steps15Bin: Int, steps30: Int, steps60: Int = 0, bgMgdl: Double? = null): Double {
+    val s60 = if (bgMgdl != null && bgMgdl < SPLIT_S60_BELOW_BG_MGDL) steps60 else 0
+    return when {
+        steps5 > 100 || steps10Bin > 100 || steps15Bin > 100 || steps30 > 300 || s60 > 500 -> 0.25
+        steps5 > 50 || steps10Bin > 50 || steps15Bin > 50 || steps30 > 200 || s60 > 400   -> 0.8
+        steps5 > 10 || steps15Bin > 30 || steps30 > 100 || s60 > 300                       -> 0.8
+        else                                                                                -> 1.0
+    }
 }
+
+/** Below this BG (7.0 mmol/L) a carb split part uses S60 again (2026-12-12). */
+const val SPLIT_S60_BELOW_BG_MGDL = 7.0 * Constants.MMOLL_TO_MGDL
 
 /**
  * Super heavy activity (2026-11-20, per explicit request): the loop's own heavy-activity detection that the levels above first

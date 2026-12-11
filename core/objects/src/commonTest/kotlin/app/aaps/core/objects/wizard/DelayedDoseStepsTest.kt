@@ -1,5 +1,6 @@
 package app.aaps.core.objects.wizard
 
+import app.aaps.core.data.configuration.Constants
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -76,5 +77,20 @@ class DelayedDoseStepsTest {
         assertEquals(0.25, splitPartWalkingFactor(steps5 = 199, steps10Bin = 0, steps15Bin = 0, steps30 = 495))
         // S60 alone (a walk that has ended) still cuts an FPU part, but not a split part
         assertEquals(0.25, delayedDoseWalkingFactor(steps5 = 0, steps10Bin = 0, steps15Bin = 0, steps30 = 0, steps60 = 900))
+    }
+
+    // 2026-12-12: below BG 7.0 mmol/L a split part uses S60 again; at 7.0 or above, or with no BG, it does not
+    @Test
+    fun splitPartUsesS60OnlyBelowBg7() {
+        val low = 6.9 * Constants.MMOLL_TO_MGDL
+        val high = 7.0 * Constants.MMOLL_TO_MGDL
+        assertEquals(0.25, splitPartWalkingFactor(0, 0, 0, 0, steps60 = 501, bgMgdl = low))
+        assertEquals(0.8, splitPartWalkingFactor(0, 0, 0, 0, steps60 = 401, bgMgdl = low))
+        assertEquals(0.8, splitPartWalkingFactor(0, 0, 0, 0, steps60 = 301, bgMgdl = low))
+        assertEquals(1.0, splitPartWalkingFactor(0, 0, 0, 0, steps60 = 300, bgMgdl = low))
+        assertEquals(1.0, splitPartWalkingFactor(0, 0, 0, 0, steps60 = 900, bgMgdl = high))
+        assertEquals(1.0, splitPartWalkingFactor(0, 0, 0, 0, steps60 = 900, bgMgdl = null))
+        // The other step limits do not depend on BG
+        assertEquals(0.25, splitPartWalkingFactor(0, 0, 0, steps30 = 301, steps60 = 0, bgMgdl = high))
     }
 }
