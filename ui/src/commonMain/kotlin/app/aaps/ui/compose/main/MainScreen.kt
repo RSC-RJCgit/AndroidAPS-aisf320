@@ -470,6 +470,10 @@ fun MainScreen(
                         sceneExpired = sceneExpired,
                         activeSceneChainTargetName = activeSceneChainTargetName,
                         onEndScene = { mainViewModel.requestSceneDeactivation() },
+                        onOpenScenes = {
+                            scenesViewModel.refreshState()
+                            showAutomationSheet = true
+                        },
                         onDismissScene = { mainViewModel.dismissExpiredScene() },
                         endSceneEnabled = masterReachable,
                         commandsAllowed = masterOrPairedClient,

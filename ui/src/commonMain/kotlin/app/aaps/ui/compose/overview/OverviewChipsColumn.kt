@@ -85,6 +85,9 @@ fun OverviewChipsColumn(
     onIobChipLongClick: () -> Unit = {},
     onIobChipDoubleClick: () -> Unit = {},
     onSensitivityChipDoubleClick: () -> Unit = {},
+    /** A scene runs: it owns the temp target, so its chip opens the scenes sheet ([onOpenScenes]) */
+    sceneRunning: Boolean = false,
+    onOpenScenes: () -> Unit = {},
     // Running mode needs a paired client. Profile and v3-only TT management can also open without pairing.
     commandsAllowed: Boolean = true,
     modifier: Modifier = Modifier
@@ -118,6 +121,8 @@ fun OverviewChipsColumn(
             onTbrChipClick = onTbrChipClick,
             onTbrChipLongClick = onTbrChipLongClick,
             onTbrChipDoubleClick = onTbrChipDoubleClick,
+            sceneRunning = sceneRunning,
+            onOpenScenes = onOpenScenes,
             commandsAllowed = commandsAllowed
         )
         Row(
@@ -302,6 +307,9 @@ fun OverviewProfileRow(
     profileProgress: Float,
     tierLabel: String = "",
     onTierChipClick: () -> Unit = {},
+    /** A scene runs: it owns the profile, so the profile chip opens the scenes sheet ([onOpenScenes]) */
+    sceneRunning: Boolean = false,
+    onOpenScenes: () -> Unit = {},
     onNavigate: (NavigationRequest) -> Unit,
     // Running mode needs a paired client. Profile management can also open without pairing.
     commandsAllowed: Boolean = true,
@@ -319,7 +327,7 @@ fun OverviewProfileRow(
             profileName = profileName.ifEmpty { stringResource(CoreUiStrings.no_profile_set) },
             isModified = isProfileModified,
             progress = profileProgress,
-            onClick = { onNavigate(NavigationRequest.Element(ElementType.PROFILE_MANAGEMENT)) },
+            onClick = { if (sceneRunning) onOpenScenes() else onNavigate(NavigationRequest.Element(ElementType.PROFILE_MANAGEMENT)) },
             isNoProfile = profileName.isEmpty(),
             // Stays clickable even on an unpaired client: profile management opens read-only there,
             // so this is a view affordance, not a command one (unlike the running-mode / TT chips).
@@ -419,6 +427,8 @@ private fun NarrowChips(
     onTbrChipClick: () -> Unit,
     onTbrChipLongClick: () -> Unit = {},
     onTbrChipDoubleClick: () -> Unit = {},
+    sceneRunning: Boolean = false,
+    onOpenScenes: () -> Unit = {},
     commandsAllowed: Boolean
 ) {
     Row(
@@ -432,7 +442,12 @@ private fun NarrowChips(
                 progress = tempTargetProgress,
                 reason = tempTargetReason,
                 modifier = Modifier.weight(1f),
-                onClick = { onNavigate(NavigationRequest.Element(ElementType.TEMP_TARGET_MANAGEMENT)) },
+                // While a scene runs it owns the temp target: the chip opens the scenes sheet (upstream, 2026-12-11 merge). A hypo
+                // temp target is the one change a scene does not lock: it opens the temp targets, where it is ended.
+                onClick = {
+                    if (sceneRunning && tempTargetReason != TT.Reason.HYPOGLYCEMIA) onOpenScenes()
+                    else onNavigate(NavigationRequest.Element(ElementType.TEMP_TARGET_MANAGEMENT))
+                },
                 enabled = (commandsAllowed || LocalReadOnlyClient.current) &&
                     LocalClientRole.current.allows(ElementType.TEMP_TARGET_MANAGEMENT.role)
             )

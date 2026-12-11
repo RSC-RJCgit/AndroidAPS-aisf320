@@ -142,6 +142,8 @@ fun OverviewScreen(
     activeSceneChainTargetName: String? = null,
     onEndScene: () -> Unit = {},
     onDismissScene: () -> Unit = {},
+    /** Opens the scenes sheet (upstream's scene card, 2026-12-11 merge): the scene banner, and the profile and temp target chips while a scene runs */
+    onOpenScenes: () -> Unit = {},
     endSceneEnabled: Boolean = true,
     // Disables the command chips' click (running mode / profile / temp target) on an unpaired client — same gate as nav/Manage.
     commandsAllowed: Boolean = true,
@@ -302,6 +304,7 @@ fun OverviewScreen(
                 activeSceneChainTargetName = activeSceneChainTargetName,
                 onEndScene = onEndScene,
                 onDismissScene = onDismissScene,
+                onOpenScenes = onOpenScenes,
                 endSceneEnabled = endSceneEnabled,
                 commandsAllowed = commandsAllowed,
                 formatDuration = formatDuration,
@@ -343,6 +346,7 @@ fun OverviewScreen(
                 activeSceneChainTargetName = activeSceneChainTargetName,
                 onEndScene = onEndScene,
                 onDismissScene = onDismissScene,
+                onOpenScenes = onOpenScenes,
                 endSceneEnabled = endSceneEnabled,
                 commandsAllowed = commandsAllowed,
                 formatDuration = formatDuration,
@@ -384,6 +388,7 @@ fun OverviewScreen(
                     activeSceneChainTargetName = activeSceneChainTargetName,
                     onEndScene = onEndScene,
                     onDismissScene = onDismissScene,
+                    onOpenScenes = onOpenScenes,
                     endSceneEnabled = endSceneEnabled,
                     commandsAllowed = commandsAllowed,
                     formatDuration = formatDuration,

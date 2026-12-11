@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.aaps.core.data.model.ActiveSceneState
 import app.aaps.core.data.model.RM
+import app.aaps.core.data.model.SceneLifecycle
 import app.aaps.core.data.model.TT
 import app.aaps.core.interfaces.overview.graph.TbrState
 import app.aaps.core.ui.compose.AapsSpacing
@@ -86,6 +87,8 @@ fun OverviewScreenTablet(
     activeSceneChainTargetName: String? = null,
     onEndScene: () -> Unit = {},
     onDismissScene: () -> Unit = {},
+    /** Opens the scenes sheet: a tap on the scene banner, or on the profile and temp target chips while a scene runs */
+    onOpenScenes: () -> Unit = {},
     endSceneEnabled: Boolean = true,
     commandsAllowed: Boolean = true,
     formatDuration: (Long) -> String = { ms -> "${(ms / 60000L).toInt()}m" },
@@ -116,6 +119,7 @@ fun OverviewScreenTablet(
             chainTargetName = activeSceneChainTargetName,
             onEndClick = onEndScene,
             onDismiss = onDismissScene,
+            onClick = onOpenScenes,
             endEnabled = endSceneEnabled,
             formatDuration = formatDuration
         )
@@ -147,6 +151,8 @@ fun OverviewScreenTablet(
                     profileProgress = profileProgress,
                     tierLabel = chipsViewModel.tierChipText,
                     onTierChipClick = chipsViewModel::openCodedRoles,
+                    sceneRunning = activeSceneState?.lifecycle == SceneLifecycle.ACTIVE,
+                    onOpenScenes = onOpenScenes,
                     onNavigate = onNavigate,
                     commandsAllowed = commandsAllowed,
                     modifier = Modifier
@@ -197,6 +203,8 @@ fun OverviewScreenTablet(
                             onIobChipLongClick = graphViewModel::onIobIconLongPress,
                             onIobChipDoubleClick = chipsViewModel::openList1,
                             onSensitivityChipDoubleClick = chipsViewModel::openList3,
+                            sceneRunning = activeSceneState?.lifecycle == SceneLifecycle.ACTIVE,
+                            onOpenScenes = onOpenScenes,
                             commandsAllowed = commandsAllowed
                         )
                     }
