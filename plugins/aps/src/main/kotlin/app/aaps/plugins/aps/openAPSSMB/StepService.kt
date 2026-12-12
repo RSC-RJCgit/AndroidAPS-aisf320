@@ -27,6 +27,7 @@ object StepService : SensorEventListener {
 
         val now = currentTimeIn5Min()
         val stepCount = sensorEvent.values[0].toInt()
+        synchronized(stepsMap) {
         if(previousStepCount >= 0) {
             var recentStepCount = stepCount - previousStepCount
             if(stepsMap.contains(now)) {
@@ -39,6 +40,18 @@ object StepService : SensorEventListener {
         if(stepsMap.size > numOf5MinBlocksToKeep) {
             val removeBefore = now - numOf5MinBlocksToKeep
             stepsMap.entries.removeIf { it.key < removeBefore}
+        }
+        }
+    }
+
+    /** The bins as "bin:count,...". Saved once a minute, so the step counts survive an app restart (2026-12-12). */
+    fun savedBins(): String = synchronized(stepsMap) { encodeStepBins(stepsMap) }
+
+    /** Puts back the bins saved before the restart. Old bins are dropped; a bin the sensor has already filled is kept. */
+    fun restoreBins(saved: String) {
+        val restored = decodeStepBins(saved, currentTimeIn5Min(), numOf5MinBlocksToKeep)
+        synchronized(stepsMap) {
+            for ((bin, count) in restored) if (!stepsMap.contains(bin)) stepsMap[bin] = count
         }
     }
 
@@ -72,12 +85,25 @@ object StepService : SensorEventListener {
     private fun getStepsInLastXMin(numberOf5MinIncrements: Int): Int {
         var stepCount = 0
         val thirtyMinAgo = currentTimeIn5Min() - numberOf5MinIncrements
-        for (entry in stepsMap.entries) {
-            if (entry.key > thirtyMinAgo) {
-                stepCount += entry.value
+        synchronized(stepsMap) {
+            for (entry in stepsMap.entries) {
+                if (entry.key > thirtyMinAgo) {
+                    stepCount += entry.value
+                }
             }
         }
         return stepCount
     }
 
 }
+
+/** Step bins as "bin:count,bin:count" (2026-12-12, see [StepService.savedBins]). */
+internal fun encodeStepBins(bins: Map<Long, Int>): String = bins.entries.joinToString(",") { "${it.key}:${it.value}" }
+
+/** Reads [encodeStepBins] text back. Bins older than [binsKept] bins before [nowBin], in the future, or broken are left out. */
+internal fun decodeStepBins(saved: String, nowBin: Long, binsKept: Int): Map<Long, Int> =
+    saved.split(",").mapNotNull { part ->
+        val bin = part.substringBefore(":").toLongOrNull()
+        val count = part.substringAfter(":", "").toIntOrNull()
+        if (bin == null || count == null || count < 0 || bin < nowBin - binsKept || bin > nowBin) null else bin to count
+    }.toMap()

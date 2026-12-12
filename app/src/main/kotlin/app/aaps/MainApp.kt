@@ -45,6 +45,7 @@ import app.aaps.core.keys.IntKey
 import app.aaps.core.keys.LongComposedKey
 import app.aaps.core.keys.LongKey
 import app.aaps.core.keys.StringKey
+import app.aaps.core.keys.StringNonKey
 import app.aaps.core.keys.UnitDoubleKey
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.ui.extensions.runOnUiThread
@@ -56,6 +57,7 @@ import app.aaps.di.DaggerAppComponent
 import app.aaps.implementation.lifecycle.ProcessLifecycleListener
 import app.aaps.implementation.plugin.PluginStore
 import app.aaps.implementation.receivers.NetworkChangeReceiver
+import app.aaps.plugins.aps.openAPSSMB.StepService
 import app.aaps.plugins.configuration.keys.ConfigurationBooleanComposedKey
 import app.aaps.plugins.constraints.objectives.keys.ObjectivesLongComposedKey
 import app.aaps.plugins.main.general.themes.ThemeSwitcherPlugin
@@ -222,12 +224,15 @@ class MainApp : DaggerApplication() {
         val sensorManager = getSystemService(Context.SENSOR_SERVICE) as SensorManager
         val stepSensor = sensorManager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
         val phoneMovementDetector = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
-        sensorManager.registerListener(app.aaps.plugins.aps.openAPSSMB.StepService, stepSensor, SensorManager.SENSOR_DELAY_NORMAL)
+        // 2026-12-12, per explicit request: the step bins from before the restart come back, so S30/S60/S180 do not start again from 0
+        StepService.restoreBins(preferences.get(StringNonKey.PhoneStepBins))
+        sensorManager.registerListener(StepService, stepSensor, SensorManager.SENSOR_DELAY_NORMAL)
         sensorManager.registerListener(app.aaps.plugins.aps.openAPSSMB.PhoneMovementDetector, phoneMovementDetector, SensorManager.SENSOR_DELAY_NORMAL)
         //  schedule widget update
         refreshWidget = Runnable {
                 handler.postDelayed(refreshWidget, 60000)
                 Widget.updateWidget(this@MainApp, "ScheduleEveryMin")
+                preferences.put(StringNonKey.PhoneStepBins, StepService.savedBins())
         }
         handler.postDelayed(refreshWidget, 60000)
         config.appInitialized = true

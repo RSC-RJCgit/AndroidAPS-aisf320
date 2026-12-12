@@ -45,5 +45,7 @@ enum class StringNonKey(
     // starts on it like the remembered ticks (2026-11-12, per explicit request). An unknown name reads as BREAD.
     WizardCarbsType("wizard_carbs_type", defaultValue = "BREAD"),
     /** Carb-split and protein/fat parts still waiting, as JSON, so they survive a restart (2026-11-22, see PendingFollowUps). */
-    ApsAutoIsfPendingFollowUpDoses("autoisf_pending_follow_up_doses", "", exportable = false)
+    ApsAutoIsfPendingFollowUpDoses("autoisf_pending_follow_up_doses", "", exportable = false),
+    /** The phone's 5-minute step bins as "bin:count,...", so S30/S60/S180 survive an app restart (2026-12-12). This phone only. */
+    PhoneStepBins("phone_step_bins", "", exportable = false),
 }
