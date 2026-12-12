@@ -10542,6 +10542,29 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             }
         }
 
+        // --- NightLowFloor90: 2026-12-13, per explicit request. 00:00-06:00, Dev positive: Low tier A or B is lifted to
+        // Low tier C (Profile90) by a 30-min timed switch, which ends by itself. See nightLowFloorMinutes for every gate.
+        // MJ (switchProfileIfNeeded), a Steroid profile and the hypo-alarm revert condition keep it off.
+        run {
+            val cal = AppTimeZone.calendar()
+            val minuteOfDay = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+            val running = profileFunction.getOriginalProfileName()
+            val minutes = nightLowFloorMinutes(
+                minuteOfDay, determineBasalAutoISF.lastDeviationMgdl, ladderIndexOf(running, lowRoleLadder),
+                plainPermanent100 = !reductionStillRuns(),
+                noRecentLow = allRecentBgInRange(1, minMgdl = 81.1 /* 4.5 mmol */, maxMgdl = null),
+            )
+            val target = preferences.get(lowRoleLadder[NIGHT_LOW_FLOOR_RUNG]).trim()
+            if (minutes != null && target.isNotBlank() && target != running && readyToRun("NightLowFloor90", 25) &&
+                !steroidManaged() && !hypoRoleRevertConditionActive() &&
+                switchProfileIfNeeded(target, minutes, automation = "AutoISF NightLowFloor90")
+            ) {
+                aapsLogger.info(LTag.APS, "NightLowFloor90: $running -> $target for $minutes min, Dev ${determineBasalAutoISF.lastDeviationMgdl}")
+                addCarePortalNote("NLo90")
+                markRun("NightLowFloor90")
+            }
+        }
+
         // --- ProfileBatchAuto: 2026-09-14. Toggle1 enables one-step Low/StandardTier A/B/C moves
         // while keeping Steroids Off. Toggle2 holds/reverts to StandardTierA+LowTierA and blocks
         // steps. Toggle3 holds/reverts to StandardTierC+LowTierC and blocks steps. Toggle2 and

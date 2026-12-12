@@ -2264,7 +2264,12 @@ class BolusWizard @Inject constructor(
                 fpuHighSlowFallAllows(gs?.glucose, gs?.delta, gs?.shortAvgDelta, hp1, hp1At, dateUtil.now())
             if (highSlowFall)
                 aapsLogger.info(LTag.CORE, "DelayedDose($label): BG high and only slowly falling, HP1 ${hp1 / 1000.0} — check passed (${gateGlucoseText(gs?.glucose, gs?.delta, gs?.shortAvgDelta, profileFunction.getUnits())})")
-            val bgOk = rising || highNotFalling || highSlowFall
+            // 2026-12-13, per explicit request: or BG 6.0 mmol or more, both deltas above -0.10 mmol and IOB under 1.0 U
+            val lowIobSlowFall = !rising && !highNotFalling && !highSlowFall &&
+                fpuLowIobSlowFallAllows(gs?.glucose, gs?.delta, gs?.shortAvgDelta, iobNowAnd15MinAgo()?.first)
+            if (lowIobSlowFall)
+                aapsLogger.info(LTag.CORE, "DelayedDose($label): BG 6.0 or more, only slowly falling, IOB under $FPU_LOW_IOB_U U — check passed (${gateGlucoseText(gs?.glucose, gs?.delta, gs?.shortAvgDelta, profileFunction.getUnits())})")
+            val bgOk = rising || highNotFalling || highSlowFall || lowIobSlowFall
             if (!bgOk) {
                 deferOrCancel("BG safety check failed (${gateGlucoseText(gs?.glucose, gs?.delta, gs?.shortAvgDelta, profileFunction.getUnits())})", "BG safety check failed")
                 return@postDelayed

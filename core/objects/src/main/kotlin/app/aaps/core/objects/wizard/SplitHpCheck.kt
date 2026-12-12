@@ -91,3 +91,17 @@ fun fpuHighSlowFallAllows(glucoseMgdl: Double?, deltaMgdl: Double?, shortDeltaMg
  */
 fun fpuCapWaiverAllowed(deltaMgdl: Double?, shortDeltaMgdl: Double?): Boolean =
     deltaMgdl != null && shortDeltaMgdl != null && deltaMgdl >= 0.0 && shortDeltaMgdl >= 0.0
+
+/**
+ * 2026-12-13, per explicit request: a protein/fat part may also go while BG is 6.0 mmol or more, Delta and SDelta are both
+ * above -0.10 mmol per 5 min and IOB is under 1.0 U. 13 Dec Live 01:52-02:12: fpu6 (0.30 U) was cancelled at BG 6.4-6.7,
+ * Delta -0.02 to -0.13 and IOB 0.2-0.4 U; BG then rose from 6.4 to 8.4 by 04:00. The insulinReq cap still decides how much.
+ */
+fun fpuLowIobSlowFallAllows(glucoseMgdl: Double?, deltaMgdl: Double?, shortDeltaMgdl: Double?, iob: Double?): Boolean {
+    if (glucoseMgdl == null || deltaMgdl == null || shortDeltaMgdl == null || iob == null) return false
+    return glucoseMgdl >= 108.0 /* 6.0 mmol */ && deltaMgdl > -1.8 /* -0.10 mmol */ && shortDeltaMgdl > -1.8 /* -0.10 mmol */ &&
+        iob < FPU_LOW_IOB_U
+}
+
+/** Below this IOB, in U, a slowly falling BG of 6.0 mmol or more lets a protein/fat part go (see fpuLowIobSlowFallAllows). */
+const val FPU_LOW_IOB_U = 1.0

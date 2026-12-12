@@ -95,6 +95,9 @@ class DetermineBasalAutoISF @Inject constructor(
     // flat 6.4 built IOB to 1.46 U, and BG fell to 3.5 by 09:46. See duraFlatCapApplies in the plugin.
     var duraFlatCapActive: Boolean = false
 
+    /** The deviation (Dev) of the last cycle, in mg/dL per 30 min. Read by the night floor (see nightLowFloorMinutes). */
+    var lastDeviationMgdl: Double? = null
+
     // Rule A (2026-10-26, per explicit request): set by the plugin each cycle. No SMB while the live hypoprediction HP2
     // ([hp2NowMmol], (BG - IOB) + 0.25 SDelta + 0.25 UKF delta5 + COB/12) is below [hp2NoSmbBelowMmol]; temp basal still
     // works. A limit of 0 turns it off, and an HP2 that cannot be worked out (no UKF delta) never blocks. 26 Oct: HP2 was
@@ -866,6 +869,7 @@ class DetermineBasalAutoISF @Inject constructor(
                 deviation = round((30 / 5) * (glucose_status.longAvgDelta - bgi))
             }
         }
+        lastDeviationMgdl = deviation.toDouble()
 
         val naive_eventualBG =
             if (autoIsfMode)
@@ -1703,7 +1707,12 @@ class DetermineBasalAutoISF @Inject constructor(
                         consoleError.add("Overnight SMB delivery ratio: ${round(smb_ratio, 2)} -> ${round(effectiveSmbRatio, 2)} (00:00-08:00)")
                         rT.reason.append("overnight SMB ratio ${round(smb_ratio, 2)} -> ${round(effectiveSmbRatio, 2)}; ")
                     }
-                    microBolus = Math.min(insulinReq * effectiveSmbRatio, maxBolus)
+                    val nightSmbRatio = nightSmbRatioFloor(effectiveSmbRatio, nowHour, glucose_status.glucose, glucose_status.delta, glucose_status.shortAvgDelta, iob_data.iob)
+                    if (nightSmbRatio != effectiveSmbRatio) {
+                        consoleError.add("Night SMB ratio floor: ${round(effectiveSmbRatio, 2)} -> ${round(nightSmbRatio, 2)} (23:00-07:00, BG 6.5-7.5, IOB under $NIGHT_SMB_LOW_IOB_U U)")
+                        rT.reason.append("night SMB ratio ${round(effectiveSmbRatio, 2)} -> ${round(nightSmbRatio, 2)}; ")
+                    }
+                    microBolus = Math.min(insulinReq * nightSmbRatio, maxBolus)
                     if (microBolus > iobTHvirtual - iob_data.iob && (loop_wanted_smb == "fullLoop" || loop_wanted_smb == "enforced")) {
                         microBolus = iobTHvirtual - iob_data.iob
                         consoleError.add("Full loop capped SMB at ${round(microBolus, 2)} to not exceed $iobTHtolerance% of effective iobTH ${round(iobTHvirtual / iobTHtolerance * 100, 2)}U")
@@ -2955,3 +2964,19 @@ private const val HP1_OVERRIDE_2H_U = 0.3
 /** HP1 override BG 10+ tier (2026-11-16): per SMB and per 2 h. See hp1OverrideDose. */
 private const val HP1_OVERRIDE_HI_DOSE_U = 0.2
 private const val HP1_OVERRIDE_HI_2H_U = 0.6
+
+/**
+ * 2026-12-13, per explicit request: from 23:00 up to 07:00, while BG is 6.5-7.5 mmol, neither delta is -0.05 mmol or lower
+ * and IOB is under 1.0 U, the SMB delivery ratio is at least NIGHT_SMB_RATIO_FLOOR. 13 Dec Live 01:00-03:20 and 05:00-07:40:
+ * BG sat at 6.4-7.1, the loop asked for 0.1-0.5 U, but a ratio of 0.14-0.23 made almost every SMB smaller than one pump step.
+ * Every cap after this (iobTH, stacking, steps, 30-min cap) still applies.
+ */
+internal fun nightSmbRatioFloor(ratio: Double, hour: Int, bgMgdl: Double, deltaMgdl: Double, shortDeltaMgdl: Double, iob: Double): Double {
+    val night = hour >= 23 || hour < 7
+    val inBand = bgMgdl >= 117.0 /* 6.5 mmol */ && bgMgdl <= 135.0 /* 7.5 mmol */
+    val notFalling = deltaMgdl > -0.9 /* -0.05 mmol */ && shortDeltaMgdl > -0.9 /* -0.05 mmol */
+    return if (night && inBand && notFalling && iob < NIGHT_SMB_LOW_IOB_U) ratio.coerceAtLeast(NIGHT_SMB_RATIO_FLOOR) else ratio
+}
+
+internal const val NIGHT_SMB_RATIO_FLOOR = 0.3
+internal const val NIGHT_SMB_LOW_IOB_U = 1.0
