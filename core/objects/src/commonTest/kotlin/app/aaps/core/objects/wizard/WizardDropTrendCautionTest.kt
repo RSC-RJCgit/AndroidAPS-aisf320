@@ -168,11 +168,12 @@ class WizardDropTrendCautionTest {
 
     @Test
     fun laterUnitsStartAThreeHourPlanAndAddOntoAnExistingOne() {
+        // A part every 30 minutes since 2026-11-02, so a 3 hour plan has 6 parts
         val started = warsawPlanPlusUnits(null, 1.5)
-        assertEquals(3, started?.numDoses)
-        assertEquals(0.5, started?.perDoseInsulin ?: 0.0, 0.0001)
+        assertEquals(6, started?.numDoses)
+        assertEquals(0.25, started?.perDoseInsulin ?: 0.0, 0.0001)
         val added = warsawPlanPlusUnits(started, 1.5)
         assertEquals(3.0, added?.totalInsulin ?: 0.0, 0.0001)
-        assertEquals(1.0, added?.perDoseInsulin ?: 0.0, 0.0001)
+        assertEquals(0.5, added?.perDoseInsulin ?: 0.0, 0.0001)
     }
 }
