@@ -655,6 +655,7 @@ patch_primed_flag|MedtrumBooleanNonKey|true
 patch_start_time|MedtrumLongNonKey|true
 patient_name|StringKey|true
 permissions_declined|StringNonKey|false
+phone_step_bins|StringNonKey|false
 pp_ISF_weight|DoubleKey|true
 pref_medtronic_battery_type|MedtronicStringPreferenceKey|true
 pref_medtronic_bolus_delay|MedtronicIntPreferenceKey|true

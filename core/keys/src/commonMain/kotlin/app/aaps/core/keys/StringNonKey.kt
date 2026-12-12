@@ -262,5 +262,7 @@ enum class StringNonKey(
     ApsAutoIsfSteroidTierCSaved("autoisf_steroid_tier_c_saved", "", exportable = false),
     /** This phone's battery discharge start as "time:percent" (UploaderBatteryEstimate.unpluggedSnapshot), kept over restarts (2026-11-25). */
     UploaderBatteryUnplugged("uploader_battery_unplugged", "", exportable = false),
+    /** The phone's 5-minute step bins as "bin:count,...", so S30/S60/S180 survive an app restart (2026-12-12). This phone only. */
+    PhoneStepBins("phone_step_bins", "", exportable = false),
 
 }

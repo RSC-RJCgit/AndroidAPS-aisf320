@@ -60,6 +60,24 @@ internal object PhoneSteps {
         )
     }
 
+    /** The bins as "bin:count,...". Saved once a minute, so the step counts survive an app restart (2026-12-12). */
+    fun savedBins(): String = state.load().bins.entries.joinToString(",") { "${it.key}:${it.value}" }
+
+    /** Puts back the bins saved before the restart. Old bins are dropped; a bin the sensor has already filled is kept. */
+    fun restoreBins(saved: String, nowMs: Long) {
+        val bin = nowMs / BIN_MS
+        val restored = saved.split(",").mapNotNull { part ->
+            val key = part.substringBefore(":").toLongOrNull()
+            val count = part.substringAfter(":", "").toIntOrNull()
+            if (key == null || count == null || count < 0 || key <= bin - BINS_KEPT || key > bin) null else key to count
+        }.toMap()
+        if (restored.isEmpty()) return
+        while (true) {
+            val old = state.load()
+            if (state.compareAndSet(old, State(old.previousTotal, restored + old.bins))) return
+        }
+    }
+
     /** For tests. */
     fun reset() {
         state.store(State(-1, emptyMap()))

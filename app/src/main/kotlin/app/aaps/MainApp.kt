@@ -28,6 +28,7 @@ import app.aaps.core.interfaces.notifications.NotificationLevel
 import app.aaps.core.interfaces.pump.emulator.PumpEmulators
 import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.StringKey
+import app.aaps.core.keys.StringNonKey
 import app.aaps.core.keys.interfaces.TextRef
 import app.aaps.core.ui.compose.MetroViewModelFactoryOwner
 import app.aaps.core.utils.gitRemoteShort
@@ -154,6 +155,8 @@ class MainApp : Application(), MetroMemberInjector, MetroViewModelFactoryOwner, 
         // The phone's own steps (2026-10-30, as v3's StepService). Without "Physical activity" no counts arrive; granted
         // later, they start with the next app start.
         sensorManager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)?.let {
+            // 2026-12-12, per explicit request: the step bins from before the restart come back, so S30/S60/S180 do not start again from 0
+            phoneStepListener.restoreBins(preferences.get(StringNonKey.PhoneStepBins))
             sensorManager.registerListener(phoneStepListener, it, SensorManager.SENSOR_DELAY_NORMAL)
         }
     }
@@ -256,6 +259,7 @@ class MainApp : Application(), MetroMemberInjector, MetroViewModelFactoryOwner, 
             refreshWidget = Runnable {
                 handler.postDelayed(refreshWidget, 60000)
                 widgetUpdater.update("ScheduleEveryMin")
+                preferences.put(StringNonKey.PhoneStepBins, phoneStepListener.savedBins())
             }
             handler.postDelayed(refreshWidget, 5000)
             setUserStats()

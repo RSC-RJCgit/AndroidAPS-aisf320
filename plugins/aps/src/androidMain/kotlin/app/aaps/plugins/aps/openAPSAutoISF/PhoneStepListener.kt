@@ -13,4 +13,10 @@ class PhoneStepListener : SensorEventListener {
         val total = event?.values?.firstOrNull() ?: return
         PhoneSteps.onTotal(total.toInt(), System.currentTimeMillis())
     }
+
+    /** The step bins to save, so they survive an app restart (2026-12-12). */
+    fun savedBins(): String = PhoneSteps.savedBins()
+
+    /** Puts back the step bins saved before the restart. */
+    fun restoreBins(saved: String) = PhoneSteps.restoreBins(saved, System.currentTimeMillis())
 }
