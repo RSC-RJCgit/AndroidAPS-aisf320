@@ -77,4 +77,17 @@ class TopBandScaleTest {
             assertTrue(scale.min <= low)
         }
     }
+
+    // 2026-12-12: the insReq lane keeps 0..2 U, whatever the day's values; outside values clip to the lane edges.
+    @Test
+    fun insReqLaneUsesTheFixedRange() {
+        val line = fixedTopBandLine(listOf(2 * hour to 3.5, 1 * hour to 0.5, 3 * hour to -0.4), INS_REQ_LANE_MIN, INS_REQ_LANE_MAX)
+        val range = assertNotNull(line.range)
+        assertEquals("0-2", range.label())
+        assertEquals(listOf(1 * hour, 2 * hour, 3 * hour), line.points.map { it.first })
+        assertEquals(0.25, range.fraction(0.5), 1e-9)
+        assertEquals(1.0, range.fraction(3.5), 1e-9)
+        assertEquals(0.0, range.fraction(-0.4), 1e-9)
+        assertNull(fixedTopBandLine(emptyList(), INS_REQ_LANE_MIN, INS_REQ_LANE_MAX).range)
+    }
 }

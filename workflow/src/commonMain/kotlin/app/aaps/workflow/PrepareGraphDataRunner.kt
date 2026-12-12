@@ -72,6 +72,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.datetime.toLocalDateTime
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.jsonPrimitive
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -963,6 +965,12 @@ class PrepareGraphDataRunner(
         // The text lines describe the loop now, so an old row is not shown. The graph lines above keep every row.
         val statusTime = min(endTime, dateUtil.now())
         val currentAutoIsf = currentStatusRow(autoIsfRows, statusTime)
+        // 2026-12-12, per explicit request: the loop's insulinReq for graph 5, from the loop results (the AIV rows do not keep it;
+        // the AutoISF history's "Req" column reads the same field). A client has the loop phone's results from Nightscout.
+        val insulinReqPoints = persistenceLayer.getApsResults(fromTime, endTime).mapNotNull { result ->
+            runCatching { result.json()?.get("insulinReq")?.jsonPrimitive?.doubleOrNull }.getOrNull()
+                ?.takeIf { it.isFinite() }?.let { GraphDataPoint(result.date, it) }
+        }.sortedBy { it.timestamp }
         data.cache.updateAutoIsfGraph(
             AutoIsfGraphData(
                 acce = autoIsfRows.map { GraphDataPoint(it.timestamp, it.acceIsf) },
@@ -974,6 +982,7 @@ class PrepareGraphDataRunner(
                 smbDelivery = autoIsfRows.map { GraphDataPoint(it.timestamp, it.smbDeliveryRatio) },
                 acceWeight = autoIsfRows.map { GraphDataPoint(it.timestamp, it.acceIsfWeight) },
                 ppWeight = autoIsfRows.map { GraphDataPoint(it.timestamp, it.ppIsfWeight) },
+                insulinReq = insulinReqPoints,
                 loopIob = autoIsfRows.map { GraphDataPoint(it.timestamp, it.iob) },
                 profileTiers = autoIsfRows.filter { it.profileTier.isNotBlank() }.map { it.timestamp to it.profileTier },
                 hypoPrediction = hypoPrediction,

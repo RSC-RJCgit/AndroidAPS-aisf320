@@ -234,10 +234,14 @@ private val FPU_BOLUS_COLOR = Color(0xFFFFFF00)
 private val BG_VISIBLE_RANGE_KEY = ExtraStore.Key<Pair<Long?, Long?>>()
 
 /**
- * Share of the BG axis height, from the top, used by the Graph 5 top band lines. The band is split into four equal lanes,
- * one per line (bottom to top: SMBdel, aISFwt, ppISFwt, profBasal), so usual values can never sit on top of each other.
+ * Share of the BG axis height, from the top, used by the Graph 5 top band lines. The band is split into equal lanes,
+ * one per line (bottom to top: SMBdel, aISFwt, ppISFwt, profBasal, insReq), so usual values can never sit on top of each other.
+ * 0.28 with four lanes; 0.35 since the fifth (insReq) lane, 2026-12-12, so each lane keeps its height.
  */
-private const val BG_TOP_BAND_FRACTION = 0.28
+private const val BG_TOP_BAND_FRACTION = 0.35
+
+/** Number of lanes in the Graph 5 top band, one per line. */
+private const val TOP_BAND_LANES = 5
 
 /**
  * Colours of the Graph 5 top band lines. SMB delivery and profile basal use the same colours as the 3426 graph (pink and
@@ -491,8 +495,9 @@ fun BgGraphCompose(
     val savedAutoIsfGraph = viewModel.autoIsfGraphFlow.collectAsStateWithLifecycle().value
     val autoIsfGraph = if (viewModel.showStepText(graphDisplay)) savedAutoIsfGraph else savedAutoIsfGraph.copy(statusSteps = null)
 
-    // Graph 5 top band lines (lowest to highest lane: SMBdel, aISFwt, ppISFwt, profBasal). Each is scaled to its own lowest
+    // Graph 5 top band lines (lowest to highest lane: SMBdel, aISFwt, ppISFwt, profBasal, insReq). Each is scaled to its own lowest
     // and highest value over the last 24 hours, so the lines always use the full lane. Profile basal is read at each loop's time.
+    // insReq (2026-12-12, per explicit request) is the loop's insulinReq on a fixed 0..2 U lane.
     val topBandLines5 = remember(autoIsfGraph, rawBasalData.profileBasal, nowTimestamp / 60_000L) {
         val now = nowTimestamp
         val basalSteps = rawBasalData.profileBasal.sortedBy { it.timestamp }.map { it.timestamp.toDouble() to it.value }
@@ -505,7 +510,8 @@ fun BgGraphCompose(
                     stepValueAt(basalSteps, loop.timestamp.toDouble())?.let { loop.timestamp to it }
                 },
                 now
-            )
+            ),
+            fixedTopBandLine(autoIsfGraph.insulinReq.map { it.timestamp to it.value }, INS_REQ_LANE_MIN, INS_REQ_LANE_MAX)
         )
     }
 
@@ -792,11 +798,11 @@ fun BgGraphCompose(
 
             // Block 6 → Top band layer (layer 5, start axis): SMB delivery, acce weight, pp weight and profile basal, per
             // loop, each as a 0..1 fraction of its own scale drawn in the top BG_TOP_BAND_FRACTION of the BG axis (the axis is raised so that band sits above the green range).
-            // Always four series (dummy at y=0 when off or empty) so the series count matches the layer's four lines.
+            // Always five series (dummy at y=0 when off or empty) so the series count matches the layer's five lines.
             lineModel {
                 val bandHeight = BG_TOP_BAND_FRACTION * (axisMax - axisMin).coerceAtLeast(1.0)
                 val bandBottom = axisMax - bandHeight
-                val laneHeight = bandHeight / 4.0
+                val laneHeight = bandHeight / TOP_BAND_LANES
                 // Each line gets its own lane (0 = bottom). Its 24-hour lowest..highest range fills 90% of the lane, so lines stay apart.
                 fun addBand(lane: Int, line: TopBandLine) {
                     val range = line.range
@@ -1537,14 +1543,14 @@ private fun rememberBgGraphLines(
         listOf(activityHistLine, activityPredLine, carbModelLine)
     }
 
-    // Top band lines (layer 5): SMB delivery, acce weight, pp weight, profile basal. Graph 5 only.
-    val topBandLineList = remember(acceColor, ppColor) {
+    // Top band lines (layer 5): SMB delivery, acce weight, pp weight, profile basal, insulinReq. Graph 5 only.
+    val topBandLineList = remember(acceColor, ppColor, insulinColor) {
         fun line(color: Color) = LineCartesianLayer.Line(
             fill = LineCartesianLayer.LineFill.single(Fill(color)),
             stroke = LineCartesianLayer.LineStroke.Continuous(thickness = 1.5.dp),
             areaFill = null
         )
-        listOf(line(SMB_BAND_COLOR), line(acceColor), line(ppColor), line(PROFILE_BASAL_BAND_COLOR))
+        listOf(line(SMB_BAND_COLOR), line(acceColor), line(ppColor), line(PROFILE_BASAL_BAND_COLOR), line(insulinColor))
     }
 
     // =========================================================================
@@ -1961,6 +1967,7 @@ private fun BoxScope.BgGraphOverlays(
     val acceColor = AapsTheme.generalColors.acceIsf
     val bgIsfColor = AapsTheme.generalColors.bgIsf
     val ppColor = AapsTheme.generalColors.ppIsf
+    val insulinColor = AapsTheme.elementColors.insulin
     val duraColor = AapsTheme.generalColors.duraIsf
     selectedBg?.let { reading ->
         val mgdl = if (profileUtil.units == GlucoseUnit.MGDL) reading.value else reading.value * Constants.MMOLL_TO_MGDL
@@ -1997,11 +2004,11 @@ private fun BoxScope.BgGraphOverlays(
         }
     }
     if (topBandLines) {
-        // Legend for the four top band lines, each name in its own line colour, followed by that line's last-24-hour range
+        // Legend for the five top band lines, each name in its own line colour, followed by that line's last-24-hour range
         // (lowest on the lane bottom, highest on its top). A name is shown only when that line really has data to draw,
         // so the legend also says what is missing.
         val legend = buildList {
-            val names = listOf("SMBdel" to SMB_BAND_COLOR, "aISFwt" to acceColor, "ppISFwt" to ppColor, "profBasal" to PROFILE_BASAL_BAND_COLOR)
+            val names = listOf("SMBdel" to SMB_BAND_COLOR, "aISFwt" to acceColor, "ppISFwt" to ppColor, "profBasal" to PROFILE_BASAL_BAND_COLOR, "insReq" to insulinColor)
             names.forEachIndexed { lane, (name, color) ->
                 val line = topBandLines5[lane]
                 val range = line.range
@@ -2011,7 +2018,7 @@ private fun BoxScope.BgGraphOverlays(
         // Tap on the top band (2026-10-29, per explicit request): each line's value and time at the loop nearest the tap,
         // in the line's colour. The real value, not the lane position. A line with no loop within 5 minutes is left out.
         selectedBandTime?.let { time ->
-            val bandNames = listOf("SMBdel" to SMB_BAND_COLOR, "aISFwt" to acceColor, "ppISFwt" to ppColor, "profBasal" to PROFILE_BASAL_BAND_COLOR)
+            val bandNames = listOf("SMBdel" to SMB_BAND_COLOR, "aISFwt" to acceColor, "ppISFwt" to ppColor, "profBasal" to PROFILE_BASAL_BAND_COLOR, "insReq" to insulinColor)
             val rows = bandNames.mapIndexedNotNull { lane, (name, color) ->
                 topBandLines5[lane].points.minByOrNull { abs(it.first - time) }?.takeIf { abs(it.first - time) <= TOP_BAND_TAP_MAX_MS }?.let { (at, value) ->
                     val shown = if (lane == 3) stringResource(CoreUiStrings.pump_base_basal_rate, value) else decimalFormatter.to2Decimal(value)
