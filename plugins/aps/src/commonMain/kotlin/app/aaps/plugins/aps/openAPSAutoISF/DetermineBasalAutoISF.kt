@@ -1502,7 +1502,7 @@ class DetermineBasalAutoISF(
         // PRED_SENS_CAP x the profile ISF. On 15 Nov evening (v3 Live) a curving-down BG fit pushed the AutoISF ISF to 21.7 mmol/U
         // (profile 4.0), the forecast crashed (minPredBG -16) and minGuardBG < threshold blocked SMBs while BG sat at 9-10.
         // Dosing (insulinReq and the worst-case checks) still uses sens.
-        val predSens = if (autoIsfMode) min(sens, PRED_SENS_CAP * profile.sens) else sens
+        val predSens = if (autoIsfMode) cappedPredSens(sens, profile.sens) else sens
         val predSensCapped = predSens < sens
         if (predSensCapped) consoleError.add("predSens $predSens (AutoISF ISF $sens capped at ${PRED_SENS_CAP}x profile)")
         consoleError.add("CR: ${profile.carb_ratio}")
@@ -2721,7 +2721,13 @@ class DetermineBasalAutoISF(
 }
 
 /** The forecast and the hypo guard use at most this many times the profile ISF (2026-11-15, see predSens). */
-private const val PRED_SENS_CAP = 2.0
+// 2026-12-12, per explicit request: lowered from 2.0 to 1.0. 12 Dec 09:26 Live: AutoISF ISF 15.7, capped to 9.4 (2x), still
+// crashed the forecast to 2.2 with 1.6 U on board while BG stayed at 7.7-8.0. The forecast now never uses a weaker ISF than
+// the profile. Dosing still uses the full AutoISF ISF, so the brake still makes SMBs smaller.
+internal const val PRED_SENS_CAP = 1.0
+
+/** The ISF the forecast and the hypo guard use: the AutoISF ISF, at most [PRED_SENS_CAP] times the profile ISF. */
+internal fun cappedPredSens(sens: Double, profileSens: Double): Double = min(sens, PRED_SENS_CAP * profileSens)
 
 /** HP1 override: at most this much per SMB, and at most HP1_OVERRIDE_2H_U in 2 h (2026-11-15, see hp1OverrideDose). */
 internal const val HP1_OVERRIDE_DOSE_U = 0.1

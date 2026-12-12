@@ -1533,6 +1533,13 @@ open class OpenAPSAutoISFPlugin(
                 }
             }
             acce_ISF = 1.0 + bg_acce * cap_weight * acce_weight * fit_share
+            // 2026-12-12, per explicit request: acce_ISF never goes below ACCE_ISF_MIN. 12 Dec 09:25-09:30 Live: BG dipped
+            // from 8.15 to 7.67, the 1-min fit gave bg_acce -6.4 to -8.3 and acce_ISF went to -0.47 / -0.72. Only autoISF_min
+            // (0.3) stopped it, the ISF went to 15.7 mmol/U and the forecast crashed to zero temps while BG stayed at 7.7-8.0.
+            if (acce_ISF < ACCE_ISF_MIN) {
+                consoleError.add("acce_ISF ${round(acce_ISF, 2)} raised to floor $ACCE_ISF_MIN")
+                acce_ISF = flooredAcceIsf(acce_ISF)
+            }
             consoleError.add("acce_ISF adaptation is ${round(acce_ISF, 2)}")
             if (acce_ISF != 1.0) {
                 sens_modified = true
@@ -8103,3 +8110,9 @@ class AutoIsfFactors {
 
 /** How long after its SMS a CarePortal note may still take that SMS text (see carePortalNote) */
 private const val NOTE_SMS_PAIR_MS = 10_000L
+
+/** acce_ISF never goes below this (2026-12-12, see [flooredAcceIsf]). */
+internal const val ACCE_ISF_MIN = 0.6
+
+/** The brake from a short BG dip may raise the ISF at most 1 / [ACCE_ISF_MIN] times; it can no longer go negative. */
+internal fun flooredAcceIsf(acceIsf: Double): Double = max(acceIsf, ACCE_ISF_MIN)
