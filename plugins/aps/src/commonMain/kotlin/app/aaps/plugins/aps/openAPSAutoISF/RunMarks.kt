@@ -50,6 +50,7 @@ internal object RunMark {
     const val PP50_OFF = "PP50Off"
     const val MORE_MJ = "MoreMJ"
     const val MORNING_ROLE_SWAP = "MorningRoleSwap"
+    const val NIGHT_LOW_FLOOR = "NightLowFloor90"
     const val MJ_RECENT = "MJrecentCurrProfAcce"
     const val MJ2_OLD = "MJ2old"
     const val MJ3_OLD = "MJ3old"

@@ -774,7 +774,12 @@ class BolusWizard(
         val percent = profileSwitchPercent(profile)
         if (!warsawPercentOk(percent, allowProfile50)) return if (allowProfile50) "profile at $percent%" else "profile under 100%"
         val status = glucoseStatusProvider.glucoseStatusData
-        if (!warsawDoseBgAllows(status?.glucose, status?.delta, status?.shortAvgDelta)) {
+        // 2026-12-13, per explicit request (same as 3426): or BG 6.0 mmol or more, both deltas above -0.10 mmol and IOB under
+        // 1.0 U (see fpuLowIobSlowFallAllows)
+        val lowIobSlowFall = !warsawDoseBgAllows(status?.glucose, status?.delta, status?.shortAvgDelta) &&
+            fpuLowIobSlowFallAllows(status?.glucose, status?.delta, status?.shortAvgDelta, iobCobCalculator.calculateFromTreatmentsAndTemps(dateUtil.now(), profile).iob)
+        if (lowIobSlowFall) aapsLogger.info(LTag.CORE, "Warsaw dose: BG 6.0 or more, only slowly falling, IOB under $FPU_LOW_IOB_U U, check passed")
+        if (!lowIobSlowFall && !warsawDoseBgAllows(status?.glucose, status?.delta, status?.shortAvgDelta)) {
             // 2026-11-29, per explicit request (same as 3426): or BG over 8.0 mmol, both deltas above -0.2 mmol and a fresh HP1
             // of 6.0 or more (see fpuHighSlowFallAllows)
             val (hpAt, hp) = followUpHp() ?: return "glucose check failed"

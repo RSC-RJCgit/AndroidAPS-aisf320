@@ -6140,6 +6140,29 @@ open class OpenAPSAutoISFPlugin(
             runMarks.mark(RunMark.MORNING_ROLE_SWAP, now)
             aapsLogger.debug(LTag.APS, "Morning role step to letter $nextIndex")
         }
+        // NightLowFloor90: 2026-12-13, per explicit request (same as 3426). 00:00-06:00, Dev positive: Low tier A or B is
+        // lifted to Low tier C (Profile90) by a 30-min timed switch, which ends by itself. See nightLowFloorMinutes.
+        // MJ (switchToStandardFor), a Steroid profile and the hypo-alarm revert condition keep it off.
+        val lowDev = determineBasalAutoISF.lastDeviationMgdl
+        if (minuteOfDay < 6 * 60 && lowDev != null && lowDev > 0.0) {
+            val lowRung = if (running.isBlank()) -1 else lowRungs.indexOf(running)
+            val lowTarget = lowRungs[NIGHT_LOW_FLOOR_RUNG]
+            val lowMinutes = nightLowFloorMinutes(
+                minuteOfDay, lowDev, lowRung,
+                plainPermanent100 = lowRung in 0 until NIGHT_LOW_FLOOR_RUNG && runsPermanentlyAt100(running),
+                noRecentLow = recentBgStaysInRange(now, 1, samples, 81.1 /* 4.5 mmol */, null),
+            )
+            val lowHypoRevert = statesOn && store.inState("AlarmHypo", "AlarmRecent") &&
+                store.hasStateValues("MJ") && !store.inState("MJ", "NOMJremains")
+            if (lowMinutes != null && lowTarget.isNotBlank() && lowTarget != running &&
+                runMarks.ready(RunMark.NIGHT_LOW_FLOOR, 25, now) && !steroidManaged() && !lowHypoRevert &&
+                switchToStandardFor(lowTarget, lowMinutes, now, note = "AutoISF: NightLowFloor90")
+            ) {
+                aapsLogger.info(LTag.APS, "NightLowFloor90: $running -> $lowTarget for $lowMinutes min, Dev $lowDev")
+                carePortalNote("NLo90")
+                runMarks.mark(RunMark.NIGHT_LOW_FLOOR, now)
+            }
+        }
     }
 
     private var lastMorningGateLogMs = 0L

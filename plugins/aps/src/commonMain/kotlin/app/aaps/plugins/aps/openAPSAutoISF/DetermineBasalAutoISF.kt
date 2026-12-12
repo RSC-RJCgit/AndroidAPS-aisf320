@@ -785,6 +785,22 @@ internal fun smbCap30Min(microBolus: Double, smbSum30: Double, bolusSum30: Doubl
 internal fun overnightSmbDeliveryRatio(smbRatio: Double, hour: Int): Double =
     if (hour in 0 until 8) (smbRatio - 0.03).coerceAtLeast(0.0) else smbRatio
 
+/**
+ * 2026-12-13, per explicit request: from 23:00 up to 07:00, while BG is 6.5-7.5 mmol, neither delta is -0.05 mmol or lower
+ * and IOB is under 1.0 U, the SMB delivery ratio is at least NIGHT_SMB_RATIO_FLOOR. 13 Dec Live 01:00-03:20 and 05:00-07:40:
+ * BG sat at 6.4-7.1, the loop asked for 0.1-0.5 U, but a ratio of 0.14-0.23 made almost every SMB smaller than one pump step.
+ * Every cap after this (iobTH, stacking, steps, 30-min cap) still applies.
+ */
+internal fun nightSmbRatioFloor(ratio: Double, hour: Int, bgMgdl: Double, deltaMgdl: Double, shortDeltaMgdl: Double, iob: Double): Double {
+    val night = hour >= 23 || hour < 7
+    val inBand = bgMgdl >= 117.0 /* 6.5 mmol */ && bgMgdl <= 135.0 /* 7.5 mmol */
+    val notFalling = deltaMgdl > -0.9 /* -0.05 mmol */ && shortDeltaMgdl > -0.9 /* -0.05 mmol */
+    return if (night && inBand && notFalling && iob < NIGHT_SMB_LOW_IOB_U) ratio.coerceAtLeast(NIGHT_SMB_RATIO_FLOOR) else ratio
+}
+
+internal const val NIGHT_SMB_RATIO_FLOOR = 0.3
+internal const val NIGHT_SMB_LOW_IOB_U = 1.0
+
 // Overnight cadence floor, as in the 3426 master (added there after the 8 to 9 Sep 2026 hypo): from 22:00 to 04:00, while BG is
 // under 8.0 mmol/L, at least 3 minutes between SMBs. It never shortens an interval that is already longer.
 internal fun overnightSmbIntervalSec(intervalSec: Double, minuteOfDay: Int, bgMgdl: Double): Double =
@@ -1047,6 +1063,9 @@ class DetermineBasalAutoISF(
     // True while dura is the main factor, BG is flat and under 6.8 mmol, there are no carbs and IOB is already 1 U or
     // more. Then no SMB is given and a temp basal is never above the profile basal. See `duraFlatCapRule` in the plugin.
     var duraFlatCapActive: Boolean = false
+
+    /** The deviation (Dev) of the last cycle, in mg/dL per 30 min. Read by the night floor (see nightLowFloorMinutes). */
+    var lastDeviationMgdl: Double? = null
 
     // Shower cap (2026-11-19, per explicit request): minutes since the Shower12 automation fired, set by the plugin each
     // cycle; null when it has not fired since the app started. See showerTwilightSmb.
@@ -1543,6 +1562,7 @@ class DetermineBasalAutoISF(
                 deviation = round((30 / 5) * (glucose_status.longAvgDelta - bgi), "deviationLongAvg")
             }
         }
+        lastDeviationMgdl = deviation.toDouble()
 
         // calculate the naive (bolus calculator math) eventual BG based on net IOB and sensitivity
         val naive_eventualBG =
@@ -2325,7 +2345,12 @@ class DetermineBasalAutoISF(
                         consoleError.add("Overnight SMB delivery ratio: ${round(smb_ratio, 2)} -> ${round(effectiveSmbRatio, 2)} (00:00-08:00)")
                         rT.reason.append("overnight SMB ratio ${round(smb_ratio, 2)} -> ${round(effectiveSmbRatio, 2)}; ")
                     }
-                    microBolus = kotlin.math.min(insulinReq * effectiveSmbRatio, maxBolus)
+                    val nightSmbRatio = nightSmbRatioFloor(effectiveSmbRatio, ratioHour, glucose_status.glucose, glucose_status.delta, glucose_status.shortAvgDelta, iob_data.iob)
+                    if (nightSmbRatio != effectiveSmbRatio) {
+                        consoleError.add("Night SMB ratio floor: ${round(effectiveSmbRatio, 2)} -> ${round(nightSmbRatio, 2)} (23:00-07:00, BG 6.5-7.5, IOB under $NIGHT_SMB_LOW_IOB_U U)")
+                        rT.reason.append("night SMB ratio ${round(effectiveSmbRatio, 2)} -> ${round(nightSmbRatio, 2)}; ")
+                    }
+                    microBolus = kotlin.math.min(insulinReq * nightSmbRatio, maxBolus)
                     if (microBolus > iobTHvirtual - iob_data.iob && (loop_wanted_smb == "fullLoop" || loop_wanted_smb == "enforced")) {
                         microBolus = iobTHvirtual - iob_data.iob
                         consoleError.add("Full loop capped SMB at ${round(microBolus, 2)} to not exceed $iobTHtolerance% of effective iobTH ${round(iobTHvirtual / iobTHtolerance * 100, 2)}U")
