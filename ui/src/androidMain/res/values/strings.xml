@@ -279,6 +279,9 @@
     <string name="autoisf_history_smb_only" comment="Button. Shows only rows where an SMB was given.">SMB only</string>
     <string name="autoisf_history_all" comment="Button. Shows every AutoISF row, not only SMB rows.">All</string>
     <string name="autoisf_history_time">Time</string>
+    <string name="inspect_steps_line" comment="Graph hold-to-inspect pill: the step counts of the last 5, 15, 30 and 60 minutes, then the time. %1$s to %4$s=step counts (or --), %5$s=date and time. Example: Steps 12 / 40 / 80 / 200 (5/15/30/60 min)  01:23">Steps %1$s / %2$s / %3$s / %4$s (5/15/30/60 min)  %5$s</string>
+    <string name="inspect_ins_req" comment="Graph hold-to-inspect pill: the insulin the loop asked for. %1$s=amount with unit. Example: InsReq 0.15 U">InsReq %1$s</string>
+    <string name="graph5_range_units" comment="Graph 5 legend: the range of the insulin required lane with its unit. %1$s=range. Example: 0-1 U">%1$s U</string>
     <string name="inspect_ukf_raw" comment="Graph hold-to-inspect pill. %1$s=UKF-smoothed raw glucose, %2$s=its short average change per 5 minutes, both in the user glucose units. Example: ukf 7.4 Δ-0.12">ukf %1$s Δ%2$s</string>
     <string name="quick_tt_more" comment="Button in the quick temp target popup that opens the full temp target screen with all presets">More presets</string>
     <string name="autoisf_history_bgl">BGL</string>

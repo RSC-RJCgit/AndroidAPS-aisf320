@@ -470,6 +470,8 @@
     <string name="client_roles_info">Each paired phone has a role. The main phone checks it for every command, and the phone shows only what its role allows. A new role takes effect at once, without pairing again.\n\nRead-only: the phone stays paired, but only shows data.\n\nMeals: bolus, bolus wizard, QuickWizard and carbs. It can also stop a running bolus. Carbs entered here can make the loop give more insulin.\n\nCaregiver: everything a user does in AAPS, like temp targets, profile and insulin switches, loop mode, temp basal, extended bolus, scenes, careportal events, calibrations and removing records. It cannot change settings or presets.\n\nAdmin: everything, settings and presets included (QuickWizard, temp target presets, scenes, profiles, automation, insulin).</string>
     <string name="client_read_only_banner">This phone is in read-only mode on the main phone.</string>
     <string name="scene_lock_reason_master_offline">Master disconnected</string>
+    <string name="scene_read_only_needs_master">In v3-only mode a scene can only set a temp target and a profile switch.</string>
+    <string name="scene_read_only_needs_duration">In v3-only mode a scene needs a duration.</string>
     <string name="scene_lock_reason_control_disabled">Remote control disabled</string>
     <string name="scene_lock_reason_scene_active">Stop the running scene first</string>
 

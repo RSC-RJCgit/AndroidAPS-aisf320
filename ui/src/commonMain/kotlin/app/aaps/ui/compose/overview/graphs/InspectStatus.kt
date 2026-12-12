@@ -10,6 +10,10 @@ internal fun inspectStatusLines(data: AutoIsfGraphData, showSteps: Boolean = tru
     listOfNotNull(data.statusIsf, data.statusSteps.takeIf { showSteps }, data.statusRatio, data.statusTarget)
         .filter { it.isNotBlank() }
 
+/** The loop's insulinReq nearest [timestamp], within 5 minutes, or null. */
+internal fun inspectInsulinReq(data: AutoIsfGraphData, timestamp: Long): Double? =
+    data.insulinReq.minByOrNull { abs(it.timestamp - timestamp) }?.takeIf { abs(it.timestamp - timestamp) <= 5 * 60_000L }?.value
+
 /** Keep each sample's own time: step counts need not have the same time as glucose. */
 internal fun inspectStepSamples(data: StepsGraphData, timestamp: Long): List<Pair<Int, GraphDataPoint>> =
     listOf(data.steps, data.steps15, data.steps30, data.steps60).mapIndexedNotNull { index, points ->

@@ -599,6 +599,7 @@ fun GraphInspectPillOf(inspect: GraphInspectState, graphViewModel: GraphViewMode
         modifier = modifier,
         statusLines = inspectStatusLines(autoIsfGraph, showSteps) + heartbeatLines,
         stepSamples = if (showSteps) inspectStepSamples(stepsGraph, data.timestamp) else emptyList(),
+        insulinReq = inspectInsulinReq(autoIsfGraph, data.timestamp),
         masterZone = rememberMasterGraphTimeZone()
     )
 }
@@ -761,6 +762,7 @@ fun GraphInspectPill(
     modifier: Modifier = Modifier,
     statusLines: List<String> = emptyList(),
     stepSamples: List<Pair<Int, GraphDataPoint>> = emptyList(),
+    insulinReq: Double? = null,
     masterZone: TimeZone? = null
 ) {
     val dateUtil = LocalDateUtil.current
@@ -824,10 +826,18 @@ fun GraphInspectPill(
                     )
                 }
             }
-            val stepLabels = listOf(CoreUiStrings.graph_steps_s5, CoreUiStrings.graph_steps_s15, CoreUiStrings.graph_steps_s30, CoreUiStrings.graph_steps_s60)
-            stepSamples.forEach { (index, sample) ->
+            // The four step counts on one line (2026-12-13, per explicit request), at the newest sample's time
+            stepSamples.maxOfOrNull { it.second.timestamp }?.let { newest ->
+                val counts = (0..3).map { index -> stepSamples.firstOrNull { it.first == index }?.second?.value?.roundToInt()?.toString() ?: "--" }
                 PillText(
-                    stringResource(CoreUiStrings.graph_steps_sample, stringResource(stepLabels[index]), sample.value.roundToInt(), graphTimestamp(dateUtil, sample.timestamp, masterZone, showDate = true)),
+                    stringResource(UiStrings.inspect_steps_line, counts[0], counts[1], counts[2], counts[3], graphTimestamp(dateUtil, newest, masterZone, showDate = true)),
+                    MaterialTheme.colorScheme.onSurface
+                )
+            }
+            // The loop's insulinReq at that time (2026-12-13, per explicit request)
+            insulinReq?.let {
+                PillText(
+                    stringResource(UiStrings.inspect_ins_req, stringResource(InterfacesStrings.format_insulin_units, it)),
                     MaterialTheme.colorScheme.onSurface
                 )
             }

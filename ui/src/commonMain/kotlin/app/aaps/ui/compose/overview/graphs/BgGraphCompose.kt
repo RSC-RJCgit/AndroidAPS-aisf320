@@ -497,7 +497,7 @@ fun BgGraphCompose(
 
     // Graph 5 top band lines (lowest to highest lane: SMBdel, aISFwt, ppISFwt, profBasal, insReq). Each is scaled to its own lowest
     // and highest value over the last 24 hours, so the lines always use the full lane. Profile basal is read at each loop's time.
-    // insReq (2026-12-12, per explicit request) is the loop's insulinReq on a fixed 0..2 U lane.
+    // insReq (2026-12-12, per explicit request) is the loop's insulinReq on a fixed 0..1 U lane (INS_REQ_LANE_MAX).
     val topBandLines5 = remember(autoIsfGraph, rawBasalData.profileBasal, nowTimestamp / 60_000L) {
         val now = nowTimestamp
         val basalSteps = rawBasalData.profileBasal.sortedBy { it.timestamp }.map { it.timestamp.toDouble() to it.value }
@@ -2012,7 +2012,9 @@ private fun BoxScope.BgGraphOverlays(
             names.forEachIndexed { lane, (name, color) ->
                 val line = topBandLines5[lane]
                 val range = line.range
-                if (line.points.size >= 2 && range != null) add("$name ${range.label()}" to color)
+                // The insReq range carries its unit (2026-12-13, per explicit request)
+                val rangeText = if (lane == 4) range?.let { stringResource(UiStrings.graph5_range_units, it.label()) } else range?.label()
+                if (line.points.size >= 2 && rangeText != null) add("$name $rangeText" to color)
             }
         }
         // Tap on the top band (2026-10-29, per explicit request): each line's value and time at the loop nearest the tap,

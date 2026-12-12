@@ -20,9 +20,11 @@ import app.aaps.core.interfaces.rx.events.EventLoopUpdateGui
 import app.aaps.core.interfaces.rx.events.EventPumpStatusChanged
 import app.aaps.core.interfaces.rx.events.EventRefreshOverview
 import app.aaps.core.interfaces.scenes.ActiveSceneSync
+import app.aaps.core.interfaces.scenes.ReadOnlySceneBlock
 import app.aaps.core.interfaces.scenes.SceneActions
 import app.aaps.core.interfaces.scenes.SceneChainResolver
 import app.aaps.core.interfaces.scenes.SceneStore
+import app.aaps.core.interfaces.scenes.readOnlySceneBlock
 import app.aaps.core.interfaces.sync.NsClient
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.objects.extensions.profileNames
@@ -85,6 +87,14 @@ class SceneListViewModel(
     // Bumped on each runtime-state event so [activationReasons] recomputes.
     private val activationTick = MutableStateFlow(0)
 
+    private val readOnlyClient: Boolean
+        get() = config.AAPSCLIENT && preferences.get(BooleanKey.NsClientReadOnlyClient)
+
+    private fun readOnlyBlockText(block: ReadOnlySceneBlock) = when (block) {
+        ReadOnlySceneBlock.NEEDS_MASTER   -> CoreUiStrings.scene_read_only_needs_master
+        ReadOnlySceneBlock.NEEDS_DURATION -> CoreUiStrings.scene_read_only_needs_duration
+    }
+
     /** "Master is reachable for scene operations" signal — see [NsClient.masterReachable]. */
     private val masterReachable: StateFlow<Boolean> = nsClient.masterReachable
 
@@ -126,8 +136,11 @@ class SceneListViewModel(
         combine(scenes, activationTick, masterReachable) { sceneList, _, reachable ->
             sceneList.associate { scene ->
                 scene.id to when {
-                    !reachable -> rh.gs(if (!nsClient.masterControlAllowed.value) CoreUiStrings.scene_lock_reason_control_disabled else CoreUiStrings.scene_lock_reason_master_offline)
-                    else       -> sceneActions.validateActivation(scene)
+                    // 2026-12-13, per explicit request: a read-only (v3-only) client runs a temp target / profile switch scene
+                    // itself, as those Nightscout records (see readOnlySceneBlock)
+                    readOnlyClient -> readOnlySceneBlock(scene, null)?.let { rh.gs(readOnlyBlockText(it)) } ?: sceneActions.validateActivation(scene)
+                    !reachable     -> rh.gs(if (!nsClient.masterControlAllowed.value) CoreUiStrings.scene_lock_reason_control_disabled else CoreUiStrings.scene_lock_reason_master_offline)
+                    else           -> sceneActions.validateActivation(scene)
                 }
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())

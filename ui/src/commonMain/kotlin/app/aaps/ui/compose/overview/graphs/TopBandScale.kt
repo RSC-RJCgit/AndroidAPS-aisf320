@@ -39,9 +39,12 @@ internal fun topBandLine(points: List<Pair<Long, Double>>, now: Long): TopBandLi
 internal fun fixedTopBandLine(points: List<Pair<Long, Double>>, min: Double, max: Double): TopBandLine =
     TopBandLine(points.sortedBy { it.first }, if (points.isEmpty()) null else BandRange(min, max))
 
-/** Fixed range of graph 5's insReq lane, in U (2026-12-12): a 24-hour range would flatten the day after one big value. */
+/**
+ * Fixed range of graph 5's insReq lane, in U (2026-12-12): a 24-hour range would flatten the day after one big value.
+ * 0 to 1 U since 2026-12-13, per explicit request: night values of 0 to 0.5 U used only a quarter of the 0 to 2 U lane.
+ */
 internal const val INS_REQ_LANE_MIN = 0.0
-internal const val INS_REQ_LANE_MAX = 2.0
+internal const val INS_REQ_LANE_MAX = 1.0
 
 /**
  * Panel top the 3426 graph uses (PrepareBgDataWorker.addUpperChartMargin): the highest glucose over the loaded range, or the
