@@ -48,8 +48,11 @@ import javax.inject.Inject
 import kotlin.math.abs
 import kotlin.math.max
 
-// Share of graph5's height, from the top, used by the SMB / acce weight / pp weight / profile basal lines. See addTopBandLines().
-private const val TOP_BAND_FRACTION = 0.28
+// Share of graph5's height, from the top, used by the SMB / acce weight / pp weight / profile basal / insulinReq lines. See
+// addTopBandLines(). 0.28 with four lanes; 0.35 since the fifth (insReq) lane, 2026-12-12, so each lane keeps its height.
+private const val TOP_BAND_FRACTION = 0.35
+// Number of lanes in graph5's top band, one per line.
+private const val TOP_BAND_LANES = 5
 
 /** The highest basal hangs this share of the IOB graph's height down from its top edge (2026-11-20). */
 private const val HANGING_BASAL_SHARE = 0.25
@@ -495,12 +498,13 @@ class GraphData @Inject constructor(
         maxY = max(maxY, preferences.get(UnitDoubleKey.OverviewHighMark)) / (1.0 - TOP_BAND_FRACTION)
         val bandHeight = TOP_BAND_FRACTION * maxY
         overviewData.bottomHalfScale.shift = maxY - bandHeight
-        // The series hold lane + 0..0.9 (lane 0..3: SMBdel, aISFwt, ppISFwt, profBasal), so one lane = a quarter of the band.
-        overviewData.bottomHalfScale.multiplier = bandHeight / 4.0
+        // The series hold lane + 0..0.9 (lane 0..4: SMBdel, aISFwt, ppISFwt, profBasal, insReq), so one lane = a fifth of the band.
+        overviewData.bottomHalfScale.multiplier = bandHeight / TOP_BAND_LANES
         addSeries(overviewData.bottomSmbSeries as LineGraphSeries<ScaledDataPoint>)
         addSeries(overviewData.bottomAcceWtSeries as LineGraphSeries<ScaledDataPoint>)
         addSeries(overviewData.bottomPpWtSeries as LineGraphSeries<ScaledDataPoint>)
         addSeries(overviewData.bottomProfileBasalSeries as LineGraphSeries<ScaledDataPoint>)
+        addSeries(overviewData.bottomInsReqSeries as LineGraphSeries<ScaledDataPoint>)
         // 2026-10-30, per explicit request (same popup as v4): a tap on any of the four lines shows each line's real value
         // at the loop nearest the tap, in its colour. Switch: BooleanKey.ApsAutoIsfGraph5BandTap, on by default.
         if (preferences.get(BooleanKey.ApsAutoIsfGraph5BandTap))
@@ -513,7 +517,8 @@ class GraphData @Inject constructor(
         Triple("SMBdel", overviewData.bottomSmbSeries as Series<*>, app.aaps.core.ui.R.attr.smbDelColor),
         Triple("aISFwt", overviewData.bottomAcceWtSeries as Series<*>, app.aaps.core.ui.R.attr.acceIsfColor),
         Triple("ppISFwt", overviewData.bottomPpWtSeries as Series<*>, app.aaps.core.ui.R.attr.ppIsfColor),
-        Triple("profBasal", overviewData.bottomProfileBasalSeries as Series<*>, app.aaps.core.ui.R.attr.profileBasalColor)
+        Triple("profBasal", overviewData.bottomProfileBasalSeries as Series<*>, app.aaps.core.ui.R.attr.profileBasalColor),
+        Triple("insReq", overviewData.bottomInsReqSeries as Series<*>, app.aaps.core.ui.R.attr.iobColor)
     )
 
     // "SMBdel 0.45  09:46" per line; a line with no loop within 5 minutes of the tap is left out.

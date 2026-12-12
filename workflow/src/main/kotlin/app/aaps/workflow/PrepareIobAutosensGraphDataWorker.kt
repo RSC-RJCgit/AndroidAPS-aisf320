@@ -823,10 +823,10 @@ class PrepareIobAutosensGraphDataWorker(
             it.thickness = 3
         }
 
-        // Graph5 top-band lines, per AIV cycle: SMB delivery ratio, acce ISF weight, pp ISF weight and profile basal. Each
-        // has its own lane (0..3 from the bottom) and is stored as lane + 0.9 * position, where position is 0..1 between that
+        // Graph5 top-band lines, per AIV cycle: SMB delivery ratio, acce ISF weight, pp ISF weight, profile basal and insulinReq. Each
+        // has its own lane (0..4 from the bottom) and is stored as lane + 0.9 * position, where position is 0..1 between that
         // line's own LOWEST and HIGHEST value over the last 24 hours (so each line always uses its full lane; a flat line sits
-        // mid-lane). GraphData.addTopBandLines() sets bottomHalfScale (shift + multiplier) so the four lanes fill graph5's
+        // mid-lane). GraphData.addTopBandLines() sets bottomHalfScale (shift + multiplier) so the five lanes fill graph5's
         // top band without overlapping. The "lowest-highest" texts go to overviewData.topBandRangeLabels for the legend.
         // (Moved 2026-10-04 from graph4's bottom half; the Scale name is kept.) pp weight is not a persisted AIV field --
         // it is parsed from the nearest APSResult reason text (same source AutoIsfHistoryExporter.ppWeightStr uses).
@@ -839,6 +839,7 @@ class PrepareIobAutosensGraphDataWorker(
                 .sortedBy { it.first }
             val smbRaw: List<Pair<Long, Double>> = autoIsfResults.map { it.timestamp to it.smbDeliveryRatio }
             val acceRaw: List<Pair<Long, Double>> = autoIsfResults.map { it.timestamp to it.acceIsfWeight }
+            val insReqRaw: List<Pair<Long, Double>> = autoIsfResults.map { it.timestamp to it.insulinReq }
             val ppRaw: MutableList<Pair<Long, Double>> = ArrayList()
             val basalRaw: MutableList<Pair<Long, Double>> = ArrayList()
             var pi = 0
@@ -851,15 +852,16 @@ class PrepareIobAutosensGraphDataWorker(
             // Position inside the last-24-hour range (older points clip at the lane edges). If nothing is that recent, all points are used.
             val dayAgo = now.toLong() - 24 * 60 * 60 * 1000L
             val rangeLabels: MutableList<String> = ArrayList()
-            fun lane(lane: Int, raw: List<Pair<Long, Double>>): MutableList<ScaledDataPoint> {
+            // fixedRange: the lane uses that lowest-highest range instead of the last-24-hour one (values outside clip at the edges).
+            fun lane(lane: Int, raw: List<Pair<Long, Double>>, fixedRange: Pair<Double, Double>? = null): MutableList<ScaledDataPoint> {
                 val points: MutableList<ScaledDataPoint> = ArrayList()
                 if (raw.isEmpty()) {
                     rangeLabels.add("")
                     return points
                 }
                 val recent = raw.filter { it.first >= dayAgo }.ifEmpty { raw }
-                val lo = recent.minOf { it.second }
-                val hi = recent.maxOf { it.second }
+                val lo = fixedRange?.first ?: recent.minOf { it.second }
+                val hi = fixedRange?.second ?: recent.maxOf { it.second }
                 raw.forEach { (time, value) ->
                     val position = if (hi - lo < 1e-9) 0.5 else ((value - lo) / (hi - lo)).coerceIn(0.0, 1.0)
                     points.add(ScaledDataPoint(time, lane + position * 0.9, bottomScale))
@@ -872,8 +874,11 @@ class PrepareIobAutosensGraphDataWorker(
             val acceWtArr = lane(1, acceRaw)
             val ppWtArr = lane(2, ppRaw)
             val profileBasalArr = lane(3, basalRaw)
+            // 2026-12-12, per explicit request: the loop's insulinReq on a fixed 0..2 U lane (a 24-hour range would flatten the day
+            // after one big value). Below 0 sits on the lane bottom, above 2 U on its top; the tap popup shows the real value.
+            val insReqArr = lane(4, insReqRaw, INS_REQ_LANE_MIN to INS_REQ_LANE_MAX)
             data.overviewData.topBandRangeLabels = rangeLabels
-            data.overviewData.topBandRawValues = listOf(smbRaw, acceRaw, ppRaw, basalRaw)
+            data.overviewData.topBandRawValues = listOf(smbRaw, acceRaw, ppRaw, basalRaw, insReqRaw)
             data.overviewData.bottomSmbSeries = LineGraphSeries(Array(smbArr.size) { i -> smbArr[i] }).also {
                 it.color = rh.gac(ctx, app.aaps.core.ui.R.attr.smbDelColor)
                 it.thickness = 3
@@ -888,6 +893,10 @@ class PrepareIobAutosensGraphDataWorker(
             }
             data.overviewData.bottomProfileBasalSeries = LineGraphSeries(Array(profileBasalArr.size) { i -> profileBasalArr[i] }).also {
                 it.color = rh.gac(ctx, app.aaps.core.ui.R.attr.profileBasalColor)
+                it.thickness = 3
+            }
+            data.overviewData.bottomInsReqSeries = LineGraphSeries(Array(insReqArr.size) { i -> insReqArr[i] }).also {
+                it.color = rh.gac(ctx, app.aaps.core.ui.R.attr.iobColor)
                 it.thickness = 3
             }
         }
@@ -1003,3 +1012,7 @@ class PrepareIobAutosensGraphDataWorker(
         return Result.success()
     }
 }
+
+// Fixed range of graph5's insReq lane, in U (2026-12-12).
+private const val INS_REQ_LANE_MIN = 0.0
+private const val INS_REQ_LANE_MAX = 2.0

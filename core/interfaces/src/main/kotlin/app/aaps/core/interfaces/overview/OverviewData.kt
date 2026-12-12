@@ -233,7 +233,9 @@ interface OverviewData {
     var bottomPpWtSeries: SeriesData
     /** Active profile's basal rate per cycle, scaled 0..30% of max IOB (-1..0 like the other bottom-half lines). */
     var bottomProfileBasalSeries: SeriesData
-    /** Last-24-hour "lowest-highest" text of the four top band lines (SMBdel, aISFwt, ppISFwt, profBasal), for graph5's legend. "" when a line has no data. */
+    /** The loop's insulinReq per cycle (AIV insulinReq), on a fixed 0..2 U lane at the top of graph5's band (2026-12-12). */
+    var bottomInsReqSeries: SeriesData
+    /** Last-24-hour "lowest-highest" text of the top band lines (SMBdel, aISFwt, ppISFwt, profBasal, insReq), for graph5's legend. "" when a line has no data. */
     var topBandRangeLabels: List<String>
     /** The real (unscaled) time-value points of the same four lines, same order, for graph5's band tap popup. */
     var topBandRawValues: List<List<Pair<Long, Double>>>

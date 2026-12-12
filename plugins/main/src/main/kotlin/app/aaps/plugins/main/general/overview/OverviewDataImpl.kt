@@ -170,6 +170,7 @@ class OverviewDataImpl @Inject constructor(
         bottomAcceWtSeries = LineGraphSeries<ScaledDataPoint>()
         bottomPpWtSeries = LineGraphSeries<ScaledDataPoint>()
         bottomProfileBasalSeries = LineGraphSeries<ScaledDataPoint>()
+        bottomInsReqSeries = LineGraphSeries<ScaledDataPoint>()
         topBandRangeLabels = emptyList()
         topBandRawValues = emptyList()
     }
@@ -347,6 +348,7 @@ class OverviewDataImpl @Inject constructor(
     override var bottomAcceWtSeries: SeriesData = LineGraphSeries<ScaledDataPoint>()
     override var bottomPpWtSeries: SeriesData = LineGraphSeries<ScaledDataPoint>()
     override var bottomProfileBasalSeries: SeriesData = LineGraphSeries<ScaledDataPoint>()
+    override var bottomInsReqSeries: SeriesData = LineGraphSeries<ScaledDataPoint>()
     override var topBandRangeLabels: List<String> = emptyList()
     override var topBandRawValues: List<List<Pair<Long, Double>>> = emptyList()
 
