@@ -28,6 +28,7 @@ import app.aaps.shared.tests.TestBaseWithProfile
 import com.google.common.truth.Truth.assertThat
 import org.json.JSONArray
 import org.json.JSONObject
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.Mock
@@ -47,9 +48,19 @@ class AutotunePrepTest : TestBaseWithProfile() {
     private var autotuneMax = 0.0
     private var startDayTime = 0L
 
+    private val hostZone: TimeZone = TimeZone.getDefault()
+
     @BeforeEach
     fun initData() {
+        // The OpenAPS data was made in GMT+2. A host zone with a half hour (Adelaide, +10:30) does not fit the whole-hour
+        // shift below, so the zone is fixed here, as AutotuneCoreTest does (2026-12-13).
+        TimeZone.setDefault(TimeZone.getTimeZone("GMT+2"))
         ts = T.msecs(TimeZone.getDefault().getOffset(System.currentTimeMillis()).toLong()).hours().toInt() - 2
+    }
+
+    @AfterEach
+    fun restoreZone() {
+        TimeZone.setDefault(hostZone)
     }
 
     @Test

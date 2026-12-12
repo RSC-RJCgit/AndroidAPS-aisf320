@@ -12,6 +12,8 @@ import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.maintenance.ImportExportPrefs
 import app.aaps.core.utils.LiveStepsMirror
 import app.aaps.core.interfaces.protection.ExportPasswordDataStore
+import app.aaps.core.interfaces.pump.Pump
+import app.aaps.core.interfaces.pump.VirtualPump
 import app.aaps.core.interfaces.stats.TddCalculator
 import app.aaps.core.interfaces.iob.GlucoseStatusProvider
 import app.aaps.core.interfaces.profiling.Profiler
@@ -27,6 +29,7 @@ import com.google.common.truth.Truth.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.Mock
+import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 
 class OpenAPSAutoISFPluginTest : TestBaseWithProfile() {
@@ -55,6 +58,8 @@ class OpenAPSAutoISFPluginTest : TestBaseWithProfile() {
     // as the 2026-08-26 comment above describes for the previous three.
     @Mock lateinit var loop: Loop
     @Mock lateinit var liveStepsMirror: LiveStepsMirror
+    // A pump that is also a VirtualPump: the activity monitor reads imported steps only on the Virtual pump
+    private val virtualPump: Pump = mock(extraInterfaces = arrayOf(VirtualPump::class))
     private lateinit var openAPSAutoISFPlugin: OpenAPSAutoISFPlugin
 
     @BeforeEach fun prepare() {
@@ -91,31 +96,32 @@ class OpenAPSAutoISFPluginTest : TestBaseWithProfile() {
     @Suppress("KotlinConstantConditions")
     @Test
     fun activityMonitor() {
-        //`when`(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)).thenReturn(0)
-        // TODO without being able to provide tests data for phone_moved most tests are useless
-        //`when`(PhoneMovementDetector.phoneMoved()).thenReturn(false)
         whenever(preferences.get(DoubleKey.ActivityScaleFactor)).thenReturn(0.5)
         whenever(preferences.get(DoubleKey.InactivityScaleFactor)).thenReturn(1.5)
         whenever(preferences.get(BooleanKey.ActivityMonitorOvernight)).thenReturn(false)
         whenever(preferences.get(IntKey.ActivityMonitorIdleStart)).thenReturn(22)
         whenever(preferences.get(IntKey.ActivityMonitorIdleEnd)).thenReturn(6)
-        whenever(preferences.get(BooleanKey.ApsActivityDetection)).thenReturn(false)
-
-        assertThat(openAPSAutoISFPlugin.activityMonitor(true, 80.0, 90.0, 2, 0.0)).isEqualTo(1.0) // not selected in preferences
-
         whenever(preferences.get(BooleanKey.ApsActivityDetection)).thenReturn(true)
-        assertThat(openAPSAutoISFPlugin.activityMonitor(true, 80.0, 90.0, 2, 0.0)).isEqualTo(1.0) // Temp Target
-        assertThat(openAPSAutoISFPlugin.activityMonitor(false, 80.0, 90.0, 2, 0.0)).isEqualTo(1.0) // bg < target
-        assertThat(openAPSAutoISFPlugin.activityMonitor(false, 99.0, 90.0, 2, 0.0)).isEqualTo(1.0) // bg > target
-        //whenever(PhoneMovementDetector.phoneMoved()).thenReturn(true)
-        assertThat(openAPSAutoISFPlugin.activityMonitor(false, 99.0, 90.0, 2, 0.0)).isEqualTo(1.0) // sleeping hours
-        whenever(preferences.get(IntKey.ActivityMonitorIdleStart)).thenReturn(3)
-        // inactivity detection no longer requires phoneMoved (gate split) -- reaches this branch on step count alone
-        assertThat(openAPSAutoISFPlugin.activityMonitor(false, 99.0, 90.0, 2, 0.0)).isEqualTo(1.3) // inactivity
+
+        // Since 2026-11-03 imported Live steps are the only activity input, and only on the Virtual pump: without a
+        // fresh sample the monitor gives 1.0
+        assertThat(openAPSAutoISFPlugin.activityMonitor(false, 99.0, 90.0, 2, 0.0, stepsSample = null, persist = false)).isEqualTo(1.0)
+        whenever(preferences.get(BooleanKey.ApsAutoIsfUseLiveStepsOnVirtual)).thenReturn(true)
+        whenever(activePlugin.activePump).thenReturn(virtualPump)
+        val still = LiveStepsMirror.Sample(0L, "test", listOf(5, 10, 15, 30, 60, 180).associateWith { 0 })
+
+        whenever(preferences.get(BooleanKey.ApsActivityDetection)).thenReturn(false)
+        assertThat(openAPSAutoISFPlugin.activityMonitor(false, 99.0, 90.0, 2, 0.0, still, persist = false)).isEqualTo(1.0) // not selected in preferences
+        whenever(preferences.get(BooleanKey.ApsActivityDetection)).thenReturn(true)
+        assertThat(openAPSAutoISFPlugin.activityMonitor(true, 99.0, 90.0, 2, 0.0, still, persist = false)).isEqualTo(1.0) // Temp Target
+        assertThat(openAPSAutoISFPlugin.activityMonitor(false, 80.0, 90.0, 2, 0.0, still, persist = false)).isEqualTo(1.0) // bg < target
+        assertThat(openAPSAutoISFPlugin.activityMonitor(false, 99.0, 90.0, 12, 0.0, still, persist = false)).isEqualTo(1.3) // inactivity
         // SDelta below the guard threshold suppresses the inactivity boost even though steps still qualify
-        assertThat(openAPSAutoISFPlugin.activityMonitor(false, 99.0, 90.0, 2, -1.0)).isEqualTo(1.0) // inactivity suppressed: BG already falling
-        //whenever(StepService.getRecentStepCount5Min()).thenReturn(500)
-        // assertThat(openAPSAutoISFPlugin.activityMonitor(false, 99.0, 90.0, 2, 0.0)).isEqualTo(0.85) // activity; still needs phoneMoved mocked true
+        assertThat(openAPSAutoISFPlugin.activityMonitor(false, 99.0, 90.0, 12, -1.0, still, persist = false)).isEqualTo(1.0) // BG already falling
+        whenever(preferences.get(BooleanKey.ActivityMonitorOvernight)).thenReturn(true)
+        assertThat(openAPSAutoISFPlugin.activityMonitor(false, 99.0, 90.0, 2, 0.0, still, persist = false)).isEqualTo(1.0) // sleeping hours
+        val walking = LiveStepsMirror.Sample(0L, "test", listOf(5, 10, 15, 30, 60, 180).associateWith { 400 })
+        assertThat(openAPSAutoISFPlugin.activityMonitor(false, 99.0, 90.0, 12, 0.0, walking, persist = false)).isEqualTo(0.85) // activity
     }
 
     @Test
