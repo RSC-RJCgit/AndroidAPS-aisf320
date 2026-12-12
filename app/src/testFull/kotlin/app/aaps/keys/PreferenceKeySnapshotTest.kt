@@ -96,6 +96,7 @@ class PreferenceKeySnapshotTest {
         val duplicates = allKeys()
             .groupBy { if (it is ComposedKey) it.key + it.format else it.key }
             .filter { (_, sharing) -> sharing.map { it::class.java.name + "." + it }.distinct().size > 1 }
+            .filterNot { (_, sharing) -> isIosOmnipodCopy(sharing) }
             .keys
 
         assertThat(duplicates).isEmpty()

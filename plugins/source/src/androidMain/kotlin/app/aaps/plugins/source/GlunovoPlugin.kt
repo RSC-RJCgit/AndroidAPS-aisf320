@@ -90,7 +90,9 @@ class GlunovoPlugin(
     @VisibleForTesting
     var refreshLoop: Runnable
 
-    private val contentUri: Uri = "content://$AUTHORITY/$TABLE_NAME".toUri()
+    // Built on first use, not when the plugin is created (2026-12-13), as in IntelligoPlugin: in a JVM unit test toUri()
+    // gives null, so building the plugin map failed.
+    private val contentUri: Uri by lazy { "content://$AUTHORITY/$TABLE_NAME".toUri() }
 
     init {
         refreshLoop = Runnable {

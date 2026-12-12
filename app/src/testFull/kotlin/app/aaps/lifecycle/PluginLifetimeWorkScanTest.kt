@@ -345,6 +345,33 @@ class PluginLifetimeWorkScanTest {
                 "OmnipodDashPumpPlugin#handleCommandConfirmation, and the same decision: it must NOT be cancelled, " +
                 "and cancelling would not stop it anyway, because the command is already in the queue. The queued " +
                 "command checks the drift again before it sends anything. Rules out a per-enable pluginScope for O5 too."
+        ),
+        // This fork's own plugins (written down 2026-12-13). None of them queues a pump command.
+        "OpenAPSAutoISFPlugin.kt#onStart" to Site(
+            3,
+            "Three collectors started once (list1Job keeps a restart from adding a second set): direct temp-target list " +
+                "codes, the APK install after a Shizuku grant, and the Shizuku restart after a network change. No pump " +
+                "command. They SURVIVE a stop on purpose: they also run while AutoISF is not the active APS, like the " +
+                "remote list codes they serve."
+        ),
+        "OpenAPSAutoISFPlugin.kt#maybeAutoInstallApk" to Site(
+            1,
+            "Installs a newer APK, only with the virtual pump and at most every 15 min. No pump command. SAFE to " +
+                "outlive a stop; it ends by replacing the app."
+        ),
+        "OpenAPSAutoISFPlugin.kt#restartAnyDesk" to Site(
+            2,
+            "AnyDesk to the front: a careportal note of the result, and a second try from the Shizuku shell after " +
+                "1.5 s. No pump command. SAFE to outlive a stop; only a note may be lost or written late."
+        ),
+        "OpenAPSAutoISFPlugin.kt#restartAnyDeskHere" to Site(
+            2,
+            "The local-test copy of restartAnyDesk: the same two launches, the same reasoning. SAFE."
+        ),
+        "ObjectivesPlugin.kt#onStart" to Site(
+            1,
+            "Waits for app start, then posts the limited-functions notice after an install or update. Held in " +
+                "limitNoticeJob, which onStop cancels and joins. SAFE, and already cancelled."
         )
     )
 

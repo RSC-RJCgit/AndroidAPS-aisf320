@@ -53,6 +53,8 @@ class RawPreferenceStoreScanTest {
         "implementation/src/commonMain/kotlin/app/aaps/implementation/sharedPreferences/PreferencesImpl.kt" to "Preferences itself, which is what everything else is supposed to use",
         "shared/tests/src/androidMain/kotlin/app/aaps/shared/tests/SharedPreferencesMock.kt" to "the test double for the store; it lives in a main source set so tests in other modules can use it",
 
+        "plugins/dexcom_oneplus/src/androidMain/kotlin/app/aaps/plugins/dexcomoneplus/identity/OnePlusSensorPrefsAndroid.kt" to
+            "the OnePlus sensor identity's own private file, kept under its old name so an install keeps its sensor; not the settings store",
         "plugins/source/eversense/src/androidMain/kotlin/app/aaps/plugins/eversense/di/EversenseAndroidRegistration.kt" to
             "reads the whole legacy Eversense device store, which EversenseStateStore imports once; new state is a registered, non-exported preference",
 

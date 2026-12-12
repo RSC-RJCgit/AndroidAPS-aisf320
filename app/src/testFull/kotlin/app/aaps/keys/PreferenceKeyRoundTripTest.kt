@@ -60,7 +60,9 @@ class PreferenceKeyRoundTripTest {
                     when (val resolved = sut.resolve(key.key)) {
                         null                  -> "'${key.key}' (${name(key)}) resolves to nothing"
                         !is ResolvedKey.Plain -> "'${key.key}' (${name(key)}) resolved as ${resolved::class.simpleName}, expected Plain"
-                        else                  -> if (resolved.key !== key) "'${key.key}' (${name(key)}) resolved to ${name(resolved.key)}" else null
+                        else                  ->
+                            if (resolved.key !== key && !isIosOmnipodCopy(listOf(key, resolved.key))) "'${key.key}' (${name(key)}) resolved to ${name(resolved.key)}"
+                            else null
                     }
                 )
         }

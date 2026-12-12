@@ -90,7 +90,9 @@ class IntelligoPlugin(
     @VisibleForTesting
     var refreshLoop: Runnable
 
-    private val contentUri: Uri = "content://$AUTHORITY/$TABLE_NAME".toUri()
+    // Built on first use, not when the plugin is created (2026-12-13): the graph builds every plugin, and in a JVM unit
+    // test toUri() gives null there, so reading the plugin map failed (GraphScopeStabilityTest, ContributedPluginsTest).
+    private val contentUri: Uri by lazy { "content://$AUTHORITY/$TABLE_NAME".toUri() }
 
     init {
         refreshLoop = Runnable {
