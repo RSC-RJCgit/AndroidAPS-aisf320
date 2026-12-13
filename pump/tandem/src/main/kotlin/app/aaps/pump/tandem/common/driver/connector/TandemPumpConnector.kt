@@ -10,6 +10,7 @@ import app.aaps.core.interfaces.resources.ResourceHelper
 import app.aaps.core.interfaces.rx.bus.RxBus
 import app.aaps.core.interfaces.pump.BolusProgressData
 import app.aaps.core.interfaces.pump.PumpInsulin
+import app.aaps.core.interfaces.pump.defs.determineCorrectBolusSize
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.keys.interfaces.TextRef
 import app.aaps.pump.common.data.BasalProfileDto
@@ -130,6 +131,8 @@ import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TimeSinceResetRes
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.BolusDeliveryHistoryLog
 import dev.zacsweers.metro.AppScope
 import org.joda.time.DateTime
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 import java.time.Instant
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
@@ -368,7 +371,10 @@ class TandemPumpConnector(var tandemPumpStatus: TandemPumpStatus,
 
     override fun sendBolus(detailedBolusInfo: DetailedBolusInfo): DataCommandResponse<BolusData?> {
 
-        activeBolusData = BolusData(amountImmediateRequested = detailedBolusInfo.insulin,
+        // Rounded to the pump step first (from Andy's Tandem v1.0.1.5): 0.15 U * 1000 is 149.99999, which a cut sent as 149 mU.
+        val roundedBolus = tandemPumpStatus.pumpType.determineCorrectBolusSize(detailedBolusInfo.insulin)
+
+        activeBolusData = BolusData(amountImmediateRequested = roundedBolus,
                                     amountImmediateDelivered = 0.0,
                                     bolusType = if (detailedBolusInfo.bolusType==BS.Type.SMB) BolusType.NORMAL_SMB else BolusType.NORMAL
         )
@@ -406,7 +412,7 @@ class TandemPumpConnector(var tandemPumpStatus: TandemPumpStatus,
 
         bolusId = permissionResponseMessage.bolusId
 
-        val volume = (detailedBolusInfo.insulin * 1000).toLong() // no decimals
+        val volume = (roundedBolus * 1000).roundToLong() // no decimals
         val bolusCarbs = 0
 
         val bolusRequest = InitiateBolusRequest(volume, permissionResponseMessage.bolusId,
@@ -934,7 +940,7 @@ class TandemPumpConnector(var tandemPumpStatus: TandemPumpStatus,
                                                     idpSegments[0].profileBasalRate,
                                                     idpSegments[0].profileTargetBG,
                                                     idpSegments[0].profileISF,
-                                                    (profile.iCfg?.dia?.toInt() ?: 0) * 60,
+                                                    ((profile.iCfg?.dia ?: 0.0) * 60.0).roundToInt(),
                                                     0) // for AAPS profile we are setting this to 0
 
             val responseMessage = getCommunicationManager()?.sendCommand(createIDPRequest) as CreateIDPResponse?

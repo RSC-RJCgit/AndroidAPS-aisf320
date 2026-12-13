@@ -107,7 +107,9 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlin.math.abs
+import kotlin.math.floor
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * Created by andy on 04.02.2025.
@@ -443,7 +445,8 @@ class TandemMobiPumpPlugin(
 
         if (requestedAmount>maxBasalBySettings) {
 
-            val percent = (maxBasalBySettings / baseBasalRate.cU)
+            // A limit in percent, rounded down so the cap is never above the max basal. The small add keeps 149.99999 at 150.
+            val percent = floor(maxBasalBySettings / baseBasalRate.cU * 100 + 1e-9).toInt()
 
             if (percent > SetTempRateRequest.MAX_PERCENT) {
                 percentRate.set(
@@ -453,7 +456,7 @@ class TandemMobiPumpPlugin(
                 )
             } else {
                 percentRate.set(
-                    percent.toInt(),
+                    percent,
                     rh.gs(TextRef.AndroidRes(R.string.tandem_constraint_basal_rate_percent_max_pump), maxBasalBySettings),
                     this
                 )
@@ -1310,10 +1313,11 @@ class TandemMobiPumpPlugin(
                                       enforceNew: Boolean, tbrType: TemporaryBasalType
     ): PumpEnactResult {
         aapsLogger.info(LTag.PUMP, "TBR setTempBasalAbsolute called with a rate of $absoluteRate for $durationInMinutes min [enforce=$enforceNew,tbrType=${tbrType.name}].")
-        val unroundedPercentage = ((absoluteRate / baseBasalRate.cU) * 100).toInt()
-        aapsLogger.info(LTag.PUMP, "TBR abs=$absoluteRate,base=${pumpStatus.basalProfileForHour},percent: $unroundedPercentage")
+        // Multiply first, then round: 0.6 / 0.4 * 100 is 149.99999, which must be 150, not 149 (a cut).
+        val roundedPercentage = (absoluteRate / baseBasalRate.cU * 100).roundToInt()
+        aapsLogger.info(LTag.PUMP, "TBR abs=$absoluteRate,base=${pumpStatus.basalProfileForHour},percent: $roundedPercentage")
         // Already inside a queued op — call body directly to avoid nested submit (deadlock).
-        return setTempBasalPercent(unroundedPercentage, durationInMinutes, enforceNew, tbrType)
+        return setTempBasalPercent(roundedPercentage, durationInMinutes, enforceNew, tbrType)
     }
 
 

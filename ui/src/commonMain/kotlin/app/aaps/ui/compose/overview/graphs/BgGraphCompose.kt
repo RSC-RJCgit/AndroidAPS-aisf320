@@ -235,13 +235,20 @@ private val BG_VISIBLE_RANGE_KEY = ExtraStore.Key<Pair<Long?, Long?>>()
 
 /**
  * Share of the BG axis height, from the top, used by the Graph 5 top band lines. The band is split into equal lanes,
- * one per line (bottom to top: SMBdel, aISFwt, ppISFwt, profBasal, insReq), so usual values can never sit on top of each other.
- * 0.28 with four lanes; 0.35 since the fifth (insReq) lane, 2026-12-12, so each lane keeps its height.
+ * one per line (bottom to top: SMBdel, aISFwt, ppISFwt, profBasal), so usual values can never sit on top of each other.
+ * insReq is not in a lane: it uses the whole band (see [INS_REQ_BAND_LINE]).
+ * 0.28 with four lanes; 0.35 since insReq, 2026-12-12.
  */
 private const val BG_TOP_BAND_FRACTION = 0.35
 
-/** Number of lanes in the Graph 5 top band, one per line. */
-private const val TOP_BAND_LANES = 5
+/** Number of lanes in the Graph 5 top band, one per line except insReq. */
+private const val TOP_BAND_LANES = 4
+
+/**
+ * Index of insReq in the top band lines. Since 2026-12-14 (per explicit request) it uses the whole band: 0 U on the
+ * bottom of the SMBdel lane, 1 U at the top. In its own fifth lane it was too thin to read.
+ */
+private const val INS_REQ_BAND_LINE = 4
 
 /**
  * Colours of the Graph 5 top band lines. SMB delivery and profile basal use the same colours as the 3426 graph (pink and
@@ -497,7 +504,7 @@ fun BgGraphCompose(
 
     // Graph 5 top band lines (lowest to highest lane: SMBdel, aISFwt, ppISFwt, profBasal, insReq). Each is scaled to its own lowest
     // and highest value over the last 24 hours, so the lines always use the full lane. Profile basal is read at each loop's time.
-    // insReq (2026-12-12, per explicit request) is the loop's insulinReq on a fixed 0..1 U lane (INS_REQ_LANE_MAX).
+    // insReq (2026-12-12, per explicit request) is the loop's insulinReq on a fixed 0..1 U range (INS_REQ_LANE_MAX), drawn across the whole band.
     val topBandLines5 = remember(autoIsfGraph, rawBasalData.profileBasal, nowTimestamp / 60_000L) {
         val now = nowTimestamp
         val basalSteps = rawBasalData.profileBasal.sortedBy { it.timestamp }.map { it.timestamp.toDouble() to it.value }
@@ -804,6 +811,7 @@ fun BgGraphCompose(
                 val bandBottom = axisMax - bandHeight
                 val laneHeight = bandHeight / TOP_BAND_LANES
                 // Each line gets its own lane (0 = bottom). Its 24-hour lowest..highest range fills 90% of the lane, so lines stay apart.
+                // insReq (INS_REQ_BAND_LINE) is the exception: its 0..1 U fills 95% of the whole band, from the SMBdel lane bottom up.
                 fun addBand(lane: Int, line: TopBandLine) {
                     val range = line.range
                     if (!topBandLines || line.points.size < 2 || range == null) {
@@ -811,7 +819,10 @@ fun BgGraphCompose(
                     } else {
                         series(
                             x = line.points.map { timestampToX(it.first, minTimestamp) },
-                            y = line.points.map { bandBottom + (lane + range.fraction(it.second) * 0.9) * laneHeight }
+                            y = line.points.map {
+                                if (lane == INS_REQ_BAND_LINE) bandBottom + range.fraction(it.second) * 0.95 * bandHeight
+                                else bandBottom + (lane + range.fraction(it.second) * 0.9) * laneHeight
+                            }
                         )
                     }
                 }
@@ -2013,7 +2024,7 @@ private fun BoxScope.BgGraphOverlays(
                 val line = topBandLines5[lane]
                 val range = line.range
                 // The insReq range carries its unit (2026-12-13, per explicit request)
-                val rangeText = if (lane == 4) range?.let { stringResource(UiStrings.graph5_range_units, it.label()) } else range?.label()
+                val rangeText = if (lane == INS_REQ_BAND_LINE) range?.let { stringResource(UiStrings.graph5_range_units, it.label()) } else range?.label()
                 if (line.points.size >= 2 && rangeText != null) add("$name $rangeText" to color)
             }
         }

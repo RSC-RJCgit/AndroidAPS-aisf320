@@ -197,8 +197,9 @@ class TandemDataConverterTest : TestBase() {
                      basalRate = 1200, targetBg = 108, index = 2, sensitivity = 108, carbRatio = 30000)
         checkSegment(segment = idpSegmentsFromProfile[3], timeAsHours = 13,
                      basalRate = 1400, targetBg = 90, index = 3, sensitivity = 126, carbRatio = 20000)
+        // ISF 7.1 mmol/L is 127.93 mg/dL: rounded to 128, not cut to 127 (from Andy's Tandem v1.0.1.5)
         checkSegment(segment = idpSegmentsFromProfile[4], timeAsHours = 18,
-                     basalRate = 2200, targetBg = 90, index = 4, sensitivity = 127, carbRatio = 20000)
+                     basalRate = 2200, targetBg = 90, index = 4, sensitivity = 128, carbRatio = 20000)
         checkSegment(segment = idpSegmentsFromProfile[5], timeAsHours = 20,
                      basalRate = 3000, targetBg = 108, index = 5, sensitivity = 144, carbRatio = 60000)
 
