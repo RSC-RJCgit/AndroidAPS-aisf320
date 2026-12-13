@@ -2051,7 +2051,8 @@ class BolusWizard @Inject constructor(
             // added 2026-08-15 after noticing the previous flat OR meant a tiny, noise-level negative
             // delta (e.g. -0.06mmol) at a comfortably high BG (8.5mmol+) could trip this on its own.
             // Floor lowered 7.0 -> 6.0mmol same day, per explicit request.
-            val bgUnsafe = gs.glucose < 108.1 /* 6.0 mmol */ ||
+            // 2026-12-13, per explicit request: floor lowered 6.0 -> 5.5 mmol. Between 5.5 and 8.0 mmol a fall is still unsafe.
+            val bgUnsafe = gs.glucose < 99.1 /* 5.5 mmol */ ||
                 (gs.glucose < 144.1 /* 8.0 mmol */ && (gs.delta <= -0.90 /* -0.05 mmol */ || gs.shortAvgDelta <= -0.90 /* -0.05 mmol */))
             if (bgUnsafe) {
                 holdThisCheck("BG unsafe (${gateGlucoseText(gs.glucose, gs.delta, gs.shortAvgDelta, profileFunction.getUnits())})")
