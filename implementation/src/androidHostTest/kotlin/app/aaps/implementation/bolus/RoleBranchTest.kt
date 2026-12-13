@@ -26,6 +26,7 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
+import org.mockito.kotlin.wheneverBlocking
 
 /** Covers [RoleBranch] prepare/commit routing: client round-trip gating + master local-execution result mapping. */
 class RoleBranchTest : TestBase() {
@@ -44,6 +45,8 @@ class RoleBranchTest : TestBase() {
         if (client) whenever(preferences.get(BooleanKey.NsClientReadOnlyClient)).thenReturn(readOnly)
         if (watchOnly) whenever(preferences.get(BooleanKey.NsClientWatchOnly)).thenReturn(true)
         whenever(rh.gs(any<TextRef>())).thenReturn("text")
+        // A suspend Boolean on a mock answers null, not false: no carbs unless a test says so
+        wheneverBlocking { masterActionExecutor.confirmCarbsOnly(any(), any()) }.thenReturn(false)
         return RoleBranch(dispatcher, nsClient, config, preferences, rxBus, rh, aapsLogger, masterActionExecutor)
     }
 

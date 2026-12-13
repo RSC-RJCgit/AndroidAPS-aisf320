@@ -36,6 +36,7 @@ class WizardExecutorImplTest : TestBase() {
         whenever(config.AAPSCLIENT).thenReturn(true)
         whenever(preferences.get(BooleanKey.NsClientReadOnlyClient)).thenReturn(true)
         whenever(rh.gs(any<TextRef>())).thenReturn("text")
+        whenever(masterActionExecutor.confirmCarbsOnly(any(), any())).thenReturn(false)
         val sut = WizardExecutorImpl(RoleBranch(dispatcher, nsClient, config, preferences, rxBus, rh, aapsLogger, masterActionExecutor), masterActionExecutor)
 
         val result = sut.commit(bolusId = 9L, asAdvisor = false, source = Sources.WizardDialog, label = "l", correctionU = 0.0)
