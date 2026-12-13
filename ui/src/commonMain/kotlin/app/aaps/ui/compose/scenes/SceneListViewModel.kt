@@ -104,10 +104,15 @@ class SceneListViewModel(
      */
     val masterOfflineBanner: StateFlow<String?> = masterReachable
         .map { reachable ->
-            if (reachable) null
+            // 2026-12-13, per explicit request: a read-only client has no master to reach, and its scenes are its own
+            if (reachable || readOnlyClient) null
             else rh.gs(if (!nsClient.masterControlAllowed.value) CoreUiStrings.scene_lock_banner_control_disabled else CoreUiStrings.scene_lock_banner_master_offline)
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    /** A note at the top on a read-only client: its scenes are kept on this phone, and which ones can run. */
+    val readOnlyNote: String?
+        get() = if (readOnlyClient) rh.gs(CoreUiStrings.scene_read_only_note) else null
 
     /**
      * Per-scene edit-lock reason. Edit/delete/toggle buttons are disabled when this is non-null
@@ -116,7 +121,7 @@ class SceneListViewModel(
      */
     val editLockReasons: StateFlow<Map<String, String?>> =
         combine(scenes, activeSceneState, masterReachable, nsClient.clientRole) { sceneList, active, reachable, role ->
-            val masterReason = if (!reachable) rh.gs(if (!nsClient.masterControlAllowed.value) CoreUiStrings.scene_lock_reason_control_disabled else CoreUiStrings.scene_lock_reason_master_offline)
+            val masterReason = if (!reachable && !readOnlyClient) rh.gs(if (!nsClient.masterControlAllowed.value) CoreUiStrings.scene_lock_reason_control_disabled else CoreUiStrings.scene_lock_reason_master_offline)
             // Scenes are presets: changing them is an admin's (running them is a caregiver's).
             else if (!role.allows(ClientRole.Admin)) rh.gs(CoreUiStrings.clientcontrol_fail_not_allowed_for_role)
             else null

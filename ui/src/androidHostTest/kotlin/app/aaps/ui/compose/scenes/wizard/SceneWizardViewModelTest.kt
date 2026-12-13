@@ -3,11 +3,14 @@ package app.aaps.ui.compose.scenes.wizard
 import androidx.lifecycle.SavedStateHandle
 import app.aaps.core.data.model.Scene
 import app.aaps.core.data.model.SceneAction
+import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.profile.ProfileRepository
 import app.aaps.core.interfaces.profile.ProfileUtil
 import app.aaps.core.interfaces.scenes.SceneStore
+import app.aaps.core.interfaces.scenes.readOnlySceneBlock
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.interfaces.utils.Translator
+import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.StringNonKey
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.shared.tests.generatedTextResolver
@@ -24,7 +27,9 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.Mock
 import org.mockito.MockitoAnnotations
+import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -36,6 +41,7 @@ internal class SceneWizardViewModelTest {
     @Mock private lateinit var preferences: Preferences
     @Mock private lateinit var translator: Translator
     @Mock private lateinit var dateUtil: DateUtil
+    @Mock private lateinit var config: Config
 
     private lateinit var sut: SceneWizardViewModel
 
@@ -52,7 +58,7 @@ internal class SceneWizardViewModelTest {
         whenever(preferences.get(StringNonKey.TempTargetPresets)).thenReturn("[]")
         sut = SceneWizardViewModel(
             SavedStateHandle(), sceneRepository, profileRepository, profileUtil,
-            preferences, translator, dateUtil, generatedTextResolver(), mock()
+            preferences, translator, dateUtil, generatedTextResolver(), mock(), config
         )
     }
 
@@ -191,10 +197,41 @@ internal class SceneWizardViewModelTest {
         whenever(sceneRepository.getScene("s1")).thenReturn(Scene(id = "s1", name = "Bike"))
         val edit = SceneWizardViewModel(
             SavedStateHandle(mapOf("sceneId" to "s1")), sceneRepository, profileRepository, profileUtil,
-            preferences, translator, dateUtil, generatedTextResolver(), mock()
+            preferences, translator, dateUtil, generatedTextResolver(), mock(), config
         )
 
         assertThat(edit.progress(edit.state.value)).isEqualTo(SceneWizardViewModel.Progress(step = 0, total = 8))
         assertThat(edit.progressOn(SceneWizardViewModel.STEP_NAME_ICON)).isEqualTo(SceneWizardViewModel.Progress(step = 7, total = 8))
+    }
+
+    // 2026-12-13: a read-only ("v3 style only") client makes scenes of only a temp target and a profile switch
+    @Test
+    fun `a read-only client skips the steps it cannot run and saves a scene it can run`() {
+        whenever(config.AAPSCLIENT).thenReturn(true)
+        whenever(preferences.get(BooleanKey.NsClientReadOnlyClient)).thenReturn(true)
+        sut.selectTemplate(SceneTemplate.BLANK)
+        sut.setProfileEnabled(true)
+        sut.setSmbEnabled(true)
+
+        sut.next() // profile -> temp target
+        assertThat(sut.state.value.currentStep).isEqualTo(SceneWizardViewModel.STEP_TEMP_TARGET)
+        sut.next() // SMB, running mode and careportal are not shown
+        assertThat(sut.state.value.currentStep).isEqualTo(SceneWizardViewModel.STEP_DURATION)
+        sut.setDuration(0)
+        assertThat(sut.state.value.durationMinutes).isEqualTo(SceneWizardViewModel.READ_ONLY_MIN_DURATION)
+        sut.next() // no chain step
+        assertThat(sut.state.value.currentStep).isEqualTo(SceneWizardViewModel.STEP_NAME_ICON)
+        sut.back()
+        assertThat(sut.state.value.currentStep).isEqualTo(SceneWizardViewModel.STEP_DURATION)
+        sut.back()
+        assertThat(sut.state.value.currentStep).isEqualTo(SceneWizardViewModel.STEP_TEMP_TARGET)
+
+        sut.setName("Walk")
+        assertThat(sut.save()).isTrue()
+        val saved = argumentCaptor<Scene>()
+        verify(sceneRepository).saveScene(saved.capture())
+        assertThat(saved.firstValue.actions.map { it::class }).containsExactly(SceneAction.ProfileSwitch::class)
+        assertThat(saved.firstValue.defaultDurationMinutes).isEqualTo(SceneWizardViewModel.READ_ONLY_MIN_DURATION)
+        assertThat(readOnlySceneBlock(saved.firstValue, null)).isNull()
     }
 }

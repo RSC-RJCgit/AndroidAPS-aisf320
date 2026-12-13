@@ -34,7 +34,10 @@ class SplitBolusTest {
     @Test
     fun glucoseGateMatchesTheSplitLimits() {
         assertEquals(SplitBgCheck.Missing, splitBgCheck(null, 0.0, 0.0))
-        assertEquals(SplitBgCheck.Unsafe, splitBgCheck(100.0, 0.0, 0.0))
+        assertEquals(SplitBgCheck.Unsafe, splitBgCheck(98.0, 0.0, 0.0))
+        // 5.6 mmol: allowed since 2026-12-13 when BG is not falling, unsafe when it falls
+        assertEquals(SplitBgCheck.Allowed, splitBgCheck(100.0, 0.0, 0.0))
+        assertEquals(SplitBgCheck.Unsafe, splitBgCheck(100.0, -1.0, 0.0))
         assertEquals(SplitBgCheck.Unsafe, splitBgCheck(130.0, -1.0, 0.0))
         assertEquals(SplitBgCheck.Allowed, splitBgCheck(160.0, -1.0, -1.0))
         assertEquals(SplitBgCheck.Allowed, splitBgCheck(130.0, 0.0, 0.0))

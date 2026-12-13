@@ -21,7 +21,8 @@ internal fun DurationStep(
     state: SceneWizardViewModel.WizardState,
     onSetDuration: (Int) -> Unit,
     onBack: () -> Unit,
-    onNext: () -> Unit
+    onNext: () -> Unit,
+    minMinutes: Int = 0
 ) {
     val focusManager = LocalFocusManager.current
     WizardStepLayout(
@@ -47,7 +48,7 @@ internal fun DurationStep(
             labelRef = CoreUiStrings.duration,
             value = state.durationMinutes.toDouble(),
             onValueChange = { onSetDuration(it.toInt()) },
-            valueRange = Constants.SCENE_DURATION,
+            valueRange = minMinutes.toDouble()..Constants.SCENE_DURATION.endInclusive,
             step = 5.0,
             valueFormatRef = InterfacesStrings.mins,
             formatAsInt = true,

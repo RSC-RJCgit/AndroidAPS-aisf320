@@ -118,7 +118,8 @@ fun SceneWizardScreen(
 
                     SceneWizardViewModel.STEP_DURATION -> DurationStep(
                         state = state, onSetDuration = viewModel::setDuration,
-                        onBack = onBack, onNext = onNext
+                        onBack = onBack, onNext = onNext,
+                        minMinutes = viewModel.minDurationMinutes
                     )
 
                     SceneWizardViewModel.STEP_CHAIN -> ChainStep(

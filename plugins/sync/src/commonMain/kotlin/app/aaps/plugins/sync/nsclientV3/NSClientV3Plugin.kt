@@ -741,7 +741,7 @@ class NSClientV3Plugin(
     // yet) reads as ReadOnly, so it shows as little as possible until the master says more. Eagerly, because the
     // visibility context reads `.value` with no collector of its own.
     // Fork: a read-only client (BooleanKey.NsClientReadOnlyClient, for a master without client control such as 3.4) reads
-    // as Caregiver, so its treatment buttons stay and work out an example (RoleBranch). It still sends nothing to a
+    // as Caregiver (or Admin when that is its stored role), so its treatment buttons stay and work out an example (RoleBranch). It still sends nothing to a
     // master: RoleBranch and masterReachable stop that.
     override val clientRole: StateFlow<ClientRole> =
         if (!config.AAPSCLIENT) MutableStateFlow(ClientRole.Admin).asStateFlow()
@@ -754,8 +754,11 @@ class NSClientV3Plugin(
                 storedClientRole(preferences.get(StringNonKey.NsClientControlRole), preferences.get(BooleanKey.NsClientReadOnlyClient))
             )
 
+    // 2026-12-13, per explicit request: a read-only client keeps a stored Admin role, so it can make its own scenes and presets.
+    // They stay on this phone: a read-only client sends no command and no settings to a master. Any other role reads as
+    // Caregiver, as before, so the treatment buttons stay.
     private fun storedClientRole(name: String, readOnlyClient: Boolean): ClientRole = when {
-        readOnlyClient   -> ClientRole.Caregiver
+        readOnlyClient   -> if (name.isNotEmpty() && ClientRole.of(name) == ClientRole.Admin) ClientRole.Admin else ClientRole.Caregiver
         name.isEmpty()   -> ClientRole.ReadOnly
         else             -> ClientRole.of(name)
     }

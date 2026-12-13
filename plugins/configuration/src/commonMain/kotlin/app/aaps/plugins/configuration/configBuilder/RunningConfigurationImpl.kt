@@ -220,11 +220,13 @@ class RunningConfigurationImpl(
      *   said "master has disabled remote control" while it was on.
      * - the scene list ([StringNonKey.SceneDefinitions]): the master runs the scenes, so the client shows its list.
      *   A scene the client changed itself is kept for [LOCAL_EDIT_HOLD_MS], so a settings doc already on its way
-     *   cannot undo it before the master has it.
+     *   cannot undo it before the master has it. A read-only client keeps its own list.
      */
     private fun applyMasterOwnedPrefs(prefs: Map<String, String>) {
         prefs[BooleanKey.AllowClientControl.key]?.toBooleanStrictOrNull()?.let { preferences.putRemote(BooleanKey.AllowClientControl, it, 0L) }
-        prefs[StringNonKey.SceneDefinitions.key]?.let { scenes ->
+        // 2026-12-13, per explicit request: a read-only ("v3 style only") client makes its own scenes, and no master owns
+        // them. A settings doc on Nightscout (an old one, or another master's) must not replace them.
+        prefs[StringNonKey.SceneDefinitions.key]?.takeUnless { preferences.get(BooleanKey.NsClientReadOnlyClient) }?.let { scenes ->
             val localEdit = preferences.get(LongComposedKey.SyncedPrefModified, StringNonKey.SceneDefinitions.key)
             if (localEdit > 0L && dateUtil.now() - localEdit < LOCAL_EDIT_HOLD_MS) return@let
             if (scenes != preferences.get(StringNonKey.SceneDefinitions)) preferences.putRemote(StringNonKey.SceneDefinitions, scenes, 0L)

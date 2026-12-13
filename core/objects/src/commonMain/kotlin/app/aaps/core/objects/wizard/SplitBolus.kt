@@ -64,12 +64,12 @@ fun splitNextDose(
 enum class SplitBgCheck { Missing, Unsafe, Allowed }
 
 /**
- * Below 6.0 mmol is unsafe. From 6.0 to 8.0 mmol, a fall of 0.05 mmol is also unsafe.
- * At 8.0 mmol or above, a fall on its own is allowed.
+ * Below 5.5 mmol is unsafe (2026-12-13, per explicit request; was 6.0). From 5.5 to 8.0 mmol, a fall of 0.05 mmol is also
+ * unsafe. At 8.0 mmol or above, a fall on its own is allowed.
  */
 fun splitBgCheck(glucoseMgdl: Double?, delta: Double?, shortDelta: Double?): SplitBgCheck {
     if (glucoseMgdl == null || delta == null || shortDelta == null) return SplitBgCheck.Missing
-    val unsafe = glucoseMgdl < 108.1 ||
+    val unsafe = glucoseMgdl < 99.1 /* 5.5 mmol */ ||
         (glucoseMgdl < 144.1 && (delta <= -0.90 || shortDelta <= -0.90))
     return if (unsafe) SplitBgCheck.Unsafe else SplitBgCheck.Allowed
 }

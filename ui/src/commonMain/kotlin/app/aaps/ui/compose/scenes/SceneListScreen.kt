@@ -172,6 +172,8 @@ fun SceneListScreen(
                 editingEnabled = masterOfflineBanner == null,
                 text = masterOfflineBanner ?: ""
             )
+            // A read-only client: a plain note, editing stays on (2026-12-13, per explicit request)
+            viewModel.readOnlyNote?.let { MasterOfflineBanner(editingEnabled = false, text = it) }
             if (scenes.isEmpty()) {
                 Column(
                     modifier = Modifier

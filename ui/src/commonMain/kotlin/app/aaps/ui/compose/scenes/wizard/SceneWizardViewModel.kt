@@ -1,6 +1,7 @@
 package app.aaps.ui.compose.scenes.wizard
 
 import app.aaps.core.interfaces.aps.APSResult
+import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.plugin.ActivePlugin
 import androidx.compose.runtime.Stable
 import androidx.lifecycle.SavedStateHandle
@@ -21,6 +22,7 @@ import app.aaps.core.interfaces.scenes.SceneStore
 import app.aaps.core.interfaces.tempTargets.toTTPresets
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.interfaces.utils.Translator
+import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.StringNonKey
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.objects.extensions.profileNames
@@ -56,8 +58,20 @@ class SceneWizardViewModel(
     private val translator: Translator,
     private val dateUtil: DateUtil,
     private val rh: TextResolver,
-    private val activePlugin: ActivePlugin
+    private val activePlugin: ActivePlugin,
+    private val config: Config
 ) : ViewModel() {
+
+    /**
+     * A read-only ("v3 style only") client (2026-12-13, per explicit request) makes scenes it runs itself as a plain temp
+     * target and profile switch (see `readOnlySceneBlock`). Its wizard has only those steps, and a scene needs a duration.
+     */
+    val readOnlyClient: Boolean get() = config.AAPSCLIENT && preferences.get(BooleanKey.NsClientReadOnlyClient)
+
+    /** The shortest scene, in minutes: 0 (until it is ended) on a master, [READ_ONLY_MIN_DURATION] on a read-only client. */
+    val minDurationMinutes: Int get() = if (readOnlyClient) READ_ONLY_MIN_DURATION else 0
+
+    private fun stepShown(step: Int): Boolean = !readOnlyClient || step !in READ_ONLY_HIDDEN_STEPS
 
     /** AutoISF fork: the AutoISF part of a scene is only offered while AutoISF is the active algorithm. */
     val autoIsfActive: Boolean get() = activePlugin.activeAPS?.algorithm == APSResult.Algorithm.AUTO_ISF
@@ -75,6 +89,10 @@ class SceneWizardViewModel(
         const val STEP_DURATION = 7
         const val STEP_CHAIN = 8
         const val STEP_NAME_ICON = 9
+
+        /** Steps a read-only client does not show: it cannot run these actions, and no master runs a chained scene. */
+        val READ_ONLY_HIDDEN_STEPS = setOf(STEP_SMB, STEP_LOOP_MODE, STEP_CAREPORTAL, STEP_CHAIN)
+        const val READ_ONLY_MIN_DURATION = 5
     }
 
     /** What the step dots show: [step] of [total], 0-based, counted from the first step that has dots. */
@@ -89,7 +107,8 @@ class SceneWizardViewModel(
     fun progress(state: WizardState): Progress? {
         val first = if (isEditMode || state.template == SceneTemplate.BLANK) STEP_PROFILE else STEP_INFO
         if (state.currentStep < first) return null
-        return Progress(step = state.currentStep - first, total = STEP_NAME_ICON - first + 1)
+        val shown = (first..STEP_NAME_ICON).filter { stepShown(it) }
+        return Progress(step = shown.count { it < state.currentStep }, total = shown.size)
     }
 
     data class WizardState(
@@ -223,14 +242,16 @@ class SceneWizardViewModel(
 
     fun next() {
         _state.update {
-            val nextStep = it.currentStep + 1
-            if (nextStep <= STEP_NAME_ICON) it.copy(currentStep = nextStep) else it
+            var nextStep = it.currentStep + 1
+            while (nextStep < STEP_NAME_ICON && !stepShown(nextStep)) nextStep++
+            if (nextStep <= STEP_NAME_ICON) it.copy(currentStep = nextStep, durationMinutes = it.durationMinutes.coerceAtLeast(minDurationMinutes)) else it
         }
     }
 
     fun back() {
         _state.update {
-            val prevStep = it.currentStep - 1
+            var prevStep = it.currentStep - 1
+            while (prevStep > STEP_PROFILE && !stepShown(prevStep)) prevStep--
             val minStep = if (isEditMode) STEP_PROFILE else STEP_TEMPLATE
             // Skip info step when going back from Blank template
             val target = if (!isEditMode && prevStep == STEP_INFO && it.template == SceneTemplate.BLANK) STEP_TEMPLATE else prevStep
@@ -287,7 +308,7 @@ class SceneWizardViewModel(
     }
 
     fun setDuration(minutes: Int) {
-        _state.update { it.copy(durationMinutes = minutes) }
+        _state.update { it.copy(durationMinutes = minutes.coerceAtLeast(minDurationMinutes)) }
     }
 
     fun setChainTarget(targetId: String?) {
@@ -313,23 +334,26 @@ class SceneWizardViewModel(
         // if state is manipulated outside the wizard UI — keep as a backstop.
         if (s.chainTargetId == sceneId) return false
 
+        val readOnly = readOnlyClient
         val actions = buildList {
             if (s.profileEnabled) add(s.profileAction)
             if (s.ttEnabled && s.ttAction != null) add(s.ttAction)
+            // A read-only client keeps only the temp target and the profile switch, which it can run
+            if (readOnly) return@buildList
             if (s.smbEnabled) add(s.smbAction)
             if (s.autoIsfEnabled && s.autoIsfAction.changesSomething) add(s.autoIsfAction)
             if (s.runningModeEnabled) add(s.runningModeAction)
             if (s.carePortalEnabled) add(s.carePortalAction)
         }
 
-        val endAction = s.chainTargetId?.let { SceneEndAction.ChainScene(it) }
+        val endAction = s.chainTargetId?.takeUnless { readOnly }?.let { SceneEndAction.ChainScene(it) }
             ?: SceneEndAction.Notification
 
         val scene = Scene(
             id = sceneId,
             name = s.name,
             icon = s.icon,
-            defaultDurationMinutes = s.durationMinutes,
+            defaultDurationMinutes = s.durationMinutes.coerceAtLeast(minDurationMinutes),
             actions = actions,
             endAction = endAction,
             isDeletable = true
