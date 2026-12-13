@@ -217,6 +217,9 @@ enum class StringNonKey(
     // Role names saved before a stuck-high tier C escalation. Local only.
     ApsAutoIsfStuckHighPrevLow(key = "autoisf_stuck_high_prev_low", defaultValue = "", exportable = false),
     ApsAutoIsfStuckHighPrevStandard(key = "autoisf_stuck_high_prev_standard", defaultValue = "", exportable = false),
+    // 2026-12-14, per explicit request: the Low profile the night floor switch replaced. The tier rules use it while that
+    // switch runs. Local only.
+    ApsAutoIsfNightFloorFrom(key = "autoisf_night_floor_from", defaultValue = "", exportable = false),
     // The Standard tier A profile from before MJ active / MJ2 set it to the Low tier C profile (2026-12-04, per explicit request).
     // Empty while MJ does not hold it. The loop phone only.
     ApsAutoIsfStandardTierAOwnName(key = "autoisf_standard_tier_a_own_name", defaultValue = "", exportable = false),

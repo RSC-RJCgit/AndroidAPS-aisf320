@@ -2,14 +2,16 @@ package app.aaps.plugins.aps.openAPSAutoISF
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
-/** 13 Dec Live: Profile70/80 all night with Dev +0.2 to +3.6 and BG 6.5-7.1. */
+/** 13 Dec Live: Profile70/80 all night with Dev +0.2 to +3.6 and BG 6.5-7.1. 14 Dec: one switch up to 06:00. */
 class NightLowFloorTest {
 
-    @Test fun liftsLowTierAOrBWhileDevIsPositive() {
-        assertEquals(30, nightLowFloorMinutes(2 * 60 + 3, 4.0, 0, plainPermanent100 = true, noRecentLow = true))
-        assertEquals(30, nightLowFloorMinutes(0, 15.0, 1, plainPermanent100 = true, noRecentLow = true))
+    @Test fun liftsLowTierAOrBUpTo6() {
+        assertEquals(6 * 60 - (2 * 60 + 3), nightLowFloorMinutes(2 * 60 + 3, 4.0, 0, plainPermanent100 = true, noRecentLow = true))
+        assertEquals(6 * 60, nightLowFloorMinutes(0, 15.0, 1, plainPermanent100 = true, noRecentLow = true))
     }
 
     @Test fun endsAt6() {
@@ -26,5 +28,28 @@ class NightLowFloorTest {
         assertNull(nightLowFloorMinutes(120, 4.0, -1, plainPermanent100 = true, noRecentLow = true)) // Standard or other
         assertNull(nightLowFloorMinutes(120, 4.0, 0, plainPermanent100 = false, noRecentLow = true)) // Set50 or timed
         assertNull(nightLowFloorMinutes(120, 4.0, 0, plainPermanent100 = true, noRecentLow = false)) // low in last hour
+    }
+
+    @Test fun endsEarlyOnALowAtOnce() {
+        assertTrue(nightFloorShouldEnd(2, 4.0, 80.0, hypoRevert = false))
+        assertTrue(nightFloorShouldEnd(2, 4.0, 120.0, hypoRevert = true))
+        assertFalse(nightFloorShouldEnd(2, 4.0, 81.1, hypoRevert = false))
+    }
+
+    @Test fun endsOnDevAtOrUnder0OnlyAfter30Min() {
+        assertFalse(nightFloorShouldEnd(29, -1.0, 120.0, hypoRevert = false))
+        assertTrue(nightFloorShouldEnd(30, 0.0, 120.0, hypoRevert = false))
+        assertTrue(nightFloorShouldEnd(Long.MAX_VALUE, -2.0, 120.0, hypoRevert = false)) // start time lost on a restart
+        assertFalse(nightFloorShouldEnd(90, 0.5, 120.0, hypoRevert = false))
+        assertFalse(nightFloorShouldEnd(90, null, 120.0, hypoRevert = false))
+    }
+
+    @Test fun tierRulesSeeTheReplacedProfileWhileTheFloorRuns() {
+        val until = 1_000_000L
+        assertEquals("Profile70", nightFloorRoleName("Profile90", "Profile90", "Profile70", until, until - 1))
+        // the switch has ended, another profile runs, or no floor is saved
+        assertEquals("Profile90", nightFloorRoleName("Profile90", "Profile90", "Profile70", until, until))
+        assertEquals("Profile80", nightFloorRoleName("Profile80", "Profile90", "Profile70", until, until - 1))
+        assertEquals("Profile90", nightFloorRoleName("Profile90", "Profile90", "", until, until - 1))
     }
 }
