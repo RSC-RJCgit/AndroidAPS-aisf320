@@ -1164,7 +1164,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         val targetStandard = resolveTieredProfileName(StringKey.ApsAutoIsfStandard110ProfileName, StringKey.ApsAutoIsfStandardProfileName)
         if (targetLow.isBlank() || targetStandard.isBlank()) return
         val store = activePlugin.activeProfileSource.profile ?: return
-        val role = configuredProfileRole(profileFunction.getOriginalProfileName(),
+        val role = configuredProfileRole(roleRunningName(),
             standardRoleLadder.map { preferences.get(it).trim() }, lowRoleLadder.map { preferences.get(it).trim() })
         val previousLow = role?.let { preferences.get(lowRoleLadder[it.index]).trim() }
             ?.takeIf { store.getSpecificProfile(it) != null } ?: currentLow
@@ -1357,6 +1357,8 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
 
     override fun alignEffectiveProfileRoles(profileName: String): Unit = synchronized(profileRoleLock) {
         markSteroidsOnForCourseProfile(profileName)
+        // 2026-12-14, per explicit request: the night floor switch does not move the roles (see nightFloorRoleName)
+        if (roleRunningName(profileName) != profileName.trim()) return
         val standard = standardRoleLadder.map { preferences.get(it).trim() }
         val low = lowRoleLadder.map { preferences.get(it).trim() }
         val role = configuredProfileRole(profileName, standard, low) ?: return
@@ -1433,7 +1435,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     private fun sourceRoleRung(
         standardName: String = preferences.get(StringKey.ApsAutoIsfStandardProfileName),
         lowName: String = preferences.get(StringKey.ApsAutoIsfLowProfileName),
-        runningName: String = profileFunction.getOriginalProfileName()
+        runningName: String = roleRunningName()
     ): Int = configuredRoleRung(runningName, standardName, lowName,
         standardRoleLadder.map { preferences.get(it).trim() }, lowRoleLadder.map { preferences.get(it).trim() })
 
@@ -1515,7 +1517,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         val currentProfileName = profileFunction.getOriginalProfileName()
         val store = activePlugin.activeProfileSource.profile ?: return false
         if (store.getSpecificProfile(newLow) == null || store.getSpecificProfile(newStandard) == null) return false
-        val role = configuredProfileRole(currentProfileName, standardRoleLadder.map { preferences.get(it).trim() }, lowRoleLadder.map { preferences.get(it).trim() })
+        val role = configuredProfileRole(roleRunningName(currentProfileName), standardRoleLadder.map { preferences.get(it).trim() }, lowRoleLadder.map { preferences.get(it).trim() })
         val target = when {
             role != null -> if (role.low) newLow else newStandard
             currentProfileName == previousLow && currentProfileName != previousStandard -> newLow
@@ -2084,11 +2086,22 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     // rung of that same letter, so the reduction follows the tier being run even if the saved roles lag behind (switching to
     // a Standard B profile by hand left Low current on Tier A, and the 50% profile came out as Low A). Otherwise Low current.
     private fun lowNameForRunningTier(): String {
-        val running = profileFunction.getOriginalProfileName()
+        val running = roleRunningName()
         val index = ladderIndexOf(running, standardRoleLadder).takeIf { it >= 0 } ?: ladderIndexOf(running, lowRoleLadder)
         val rung = if (index >= 0) preferences.get(lowRoleLadder[index]).trim() else ""
         return rung.ifBlank { preferences.get(StringKey.ApsAutoIsfLowProfileName) }
     }
+
+    private fun clearNightFloor() {
+        preferences.put(StringKey.ApsAutoIsfNightFloorFrom, "")
+        preferences.put(LongKey.ApsAutoIsfNightFloorUntil, 0L)
+    }
+
+    /** The running profile as the tier rules see it: the replaced Low profile while the night floor runs (see nightFloorRoleName). */
+    private fun roleRunningName(running: String = profileFunction.getOriginalProfileName()): String = nightFloorRoleName(
+        running.trim(), preferences.get(lowRoleLadder[NIGHT_LOW_FLOOR_RUNG]).trim(),
+        preferences.get(StringKey.ApsAutoIsfNightFloorFrom).trim(), preferences.get(LongKey.ApsAutoIsfNightFloorUntil), dateUtil.now(),
+    )
 
     // True while a switch with a length runs, or a switch is still pending (see steroidDropResumeName).
     private fun timedSwitchRuns(): Boolean {
@@ -2109,7 +2122,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     // go back to Standard here and leave the Set50 mark as it is.
     private fun applyCurrentProfileAt100(automation: String, set50Standard: Boolean = false, steroidDropRestore: Boolean = false) {
         val profileStore = activePlugin.activeProfileSource.profile ?: return
-        val originalName = profileFunction.getOriginalProfileName()
+        val originalName = roleRunningName()
         // 2026-11-30, per explicit request: the role saved by a reduction is used only while a reduction still runs (a percentage,
         // time shift or length, or a switch still pending). 30 Nov Live 01:55: Extra50% on Steroid190 at 100% read the Standard
         // role saved by a 2 min 110% boost at 20:35 and switched to Profile110, so the Steroid profile was lost.
@@ -10543,25 +10556,47 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         }
 
         // --- NightLowFloor90: 2026-12-13, per explicit request. 00:00-06:00, Dev positive: Low tier A or B is lifted to
-        // Low tier C (Profile90) by a 30-min timed switch, which ends by itself. See nightLowFloorMinutes for every gate.
-        // MJ (switchProfileIfNeeded), a Steroid profile and the hypo-alarm revert condition keep it off.
+        // Low tier C (Profile90). 2026-12-14, per explicit request: one timed switch up to 06:00 (was a new 30-min switch every
+        // half hour), ended early by nightFloorShouldEnd. While it runs, the tier rules see the Low profile it replaced (see
+        // nightFloorRoleName). See nightLowFloorMinutes for every gate. MJ (switchProfileIfNeeded), a Steroid profile and the
+        // hypo-alarm revert condition keep it off.
         run {
             val cal = AppTimeZone.calendar()
             val minuteOfDay = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
-            val running = profileFunction.getOriginalProfileName()
-            val minutes = nightLowFloorMinutes(
-                minuteOfDay, determineBasalAutoISF.lastDeviationMgdl, ladderIndexOf(running, lowRoleLadder),
-                plainPermanent100 = !reductionStillRuns(),
-                noRecentLow = allRecentBgInRange(1, minMgdl = 81.1 /* 4.5 mmol */, maxMgdl = null),
-            )
+            val now = dateUtil.now()
+            val running = profileFunction.getOriginalProfileName().trim()
+            val dev = determineBasalAutoISF.lastDeviationMgdl
             val target = preferences.get(lowRoleLadder[NIGHT_LOW_FLOOR_RUNG]).trim()
-            if (minutes != null && target.isNotBlank() && target != running && readyToRun("NightLowFloor90", 25) &&
-                !steroidManaged() && !hypoRoleRevertConditionActive() &&
-                switchProfileIfNeeded(target, minutes, automation = "AutoISF NightLowFloor90")
-            ) {
-                aapsLogger.info(LTag.APS, "NightLowFloor90: $running -> $target for $minutes min, Dev ${determineBasalAutoISF.lastDeviationMgdl}")
-                addCarePortalNote("NLo90")
-                markRun("NightLowFloor90")
+            val floorFrom = preferences.get(StringKey.ApsAutoIsfNightFloorFrom).trim()
+            val floorUntil = preferences.get(LongKey.ApsAutoIsfNightFloorUntil)
+            if (nightFloorRoleName(running, target, floorFrom, floorUntil, now) != running) {
+                val minutesRunning = lastRunTimestamps["NightLowFloor90"]?.let { (now - it) / 60_000L } ?: Long.MAX_VALUE
+                if (nightFloorShouldEnd(minutesRunning, dev, glucoseStatus.glucose, hypoRoleRevertConditionActive()) &&
+                    switchProfileIfNeeded(floorFrom, 0, automation = "AutoISF NightLowFloor90 off")
+                ) {
+                    clearNightFloor()
+                    aapsLogger.info(LTag.APS, "NightLowFloor90 off: $running -> $floorFrom, Dev $dev, BG ${glucoseStatus.glucose}")
+                    addCarePortalNote("NLo90Off")
+                }
+            } else {
+                if (floorFrom.isNotBlank() || floorUntil != 0L) clearNightFloor()
+                val minutes = nightLowFloorMinutes(
+                    minuteOfDay, dev, ladderIndexOf(running, lowRoleLadder),
+                    plainPermanent100 = !reductionStillRuns(),
+                    noRecentLow = allRecentBgInRange(1, minMgdl = 81.1 /* 4.5 mmol */, maxMgdl = null),
+                )
+                if (minutes != null && target.isNotBlank() && target != running && readyToRun("NightLowFloor90", 25) &&
+                    !steroidManaged() && !hypoRoleRevertConditionActive()
+                ) {
+                    // Saved before the switch, so the role update that the new profile triggers already sees it.
+                    preferences.put(StringKey.ApsAutoIsfNightFloorFrom, running)
+                    preferences.put(LongKey.ApsAutoIsfNightFloorUntil, now + minutes * 60_000L)
+                    if (switchProfileIfNeeded(target, minutes, automation = "AutoISF NightLowFloor90")) {
+                        aapsLogger.info(LTag.APS, "NightLowFloor90: $running -> $target for $minutes min, Dev $dev")
+                        addCarePortalNote("NLo90")
+                        markRun("NightLowFloor90")
+                    } else clearNightFloor()
+                }
             }
         }
 

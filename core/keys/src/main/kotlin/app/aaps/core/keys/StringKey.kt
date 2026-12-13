@@ -140,6 +140,9 @@ enum class StringKey(
     // flight. Not shown in any preference screen.
     ApsAutoIsfStuckHighTierCPrevStandardRole("autoisf_stuckhigh_tierc_prev_standard_role", "", defaultedBySM = true, exportable = false),
     ApsAutoIsfStuckHighTierCPrevLowRole("autoisf_stuckhigh_tierc_prev_low_role", "", defaultedBySM = true, exportable = false),
+    // 2026-12-14, per explicit request: the Low profile the night floor switch replaced. The tier rules use it while that
+    // switch runs. Internal bookkeeping.
+    ApsAutoIsfNightFloorFrom("autoisf_night_floor_from", "", defaultedBySM = true, exportable = false),
     // 2026-11-25: the Standard/Low roles in force when ActivityProf50 moved to Tier A Low, put back by ActivityOff.
     // Non-blank Standard = the Activity drop is active. Saved, so an app restart does not leave the roles on Tier A.
     ApsAutoIsfActivityPrevStandardRole("autoisf_activity_prev_standard_role", "", defaultedBySM = true, exportable = false),
