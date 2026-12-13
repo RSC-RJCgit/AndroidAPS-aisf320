@@ -18,6 +18,7 @@ import app.aaps.core.interfaces.aps.ProfileRoleSynchronizer
 import app.aaps.core.data.model.AIV
 import app.aaps.core.data.model.BS
 import app.aaps.core.interfaces.aps.Loop
+import app.aaps.core.interfaces.aps.RT
 import app.aaps.core.interfaces.aps.slowAbsorptionWarning
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.configuration.watchOnlyClient
@@ -32,6 +33,8 @@ import app.aaps.core.interfaces.nsclient.ProcessedDeviceStatusData
 import app.aaps.core.interfaces.overview.graph.GraphConfig
 import app.aaps.core.interfaces.overview.graph.OverviewDataCache
 import app.aaps.core.interfaces.overview.graph.SeriesType
+import app.aaps.core.interfaces.overview.graph.TbrDisplayData
+import app.aaps.core.interfaces.overview.graph.TbrState
 import app.aaps.core.interfaces.pump.VirtualPump
 import app.aaps.ui.compose.overview.graphs.GraphConfigRepositoryImpl
 import app.aaps.core.interfaces.plugin.ActivePlugin
@@ -163,20 +166,43 @@ class ChipsViewModel(
         return iob
     }
 
-    val iobUiState: StateFlow<IobUiState> = iobCobTicker.combine(cache.iobGraphFlow) { _, _ ->
+    val iobUiState: StateFlow<IobUiState> = combine(iobCobTicker, cache.iobGraphFlow, cache.tbrFlow) { _, _, tbr ->
         val bolusIob = iobCobCalculator.calculateIobFromBolus().round()
         val basalIob = iobCobCalculator.calculateIobFromTempBasalsIncludingConvertedExtended().round()
         val total = masterIob() ?: (bolusIob.iob + basalIob.basaliob)
         IobUiState(
             // No "U" after the number (2026-12-05, per explicit request)
             text = decimalFormatter.to2Decimal(total),
-            iobTotal = total
+            iobTotal = total,
+            direction = iobDirection(tbr)
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = IobUiState()
     )
+
+    /**
+     * The direction for the IOB chip (2026-12-14, per explicit request, as upstream's insulin-now chip): the last loop run
+     * (this phone's on a master, the master's from Nightscout on a client), its SMB, and the temp basal running now.
+     */
+    private suspend fun iobDirection(tbr: TbrDisplayData?): InsulinDirection {
+        val now = dateUtil.now()
+        val run = lastLoopRun(now)
+        val smbGiven = run != null && persistenceLayer.getNewestBolusOfType(BS.Type.SMB)
+            ?.let { it.amount > 0.0 && it.timestamp >= run.at - SMB_CLOCK_SLACK_MS } == true
+        val tbrRunning = tbr != null && tbr.state != TbrState.NONE && (tbr.duration <= 0L || now < tbr.timestamp + tbr.duration)
+        return insulinDirection(insulinReq = run?.insulinReq, smbGiven = smbGiven, tbr = if (tbrRunning) tbr.state else TbrState.NONE)
+    }
+
+    private fun lastLoopRun(now: Long): LoopRunInfo? {
+        val run = when {
+            config.APS        -> loop.lastRun?.let { LoopRunInfo(at = it.lastAPSRun, insulinReq = (it.request?.rawData() as? RT)?.insulinReq) }
+            config.AAPSCLIENT -> processedDeviceStatusData.openAPSData.let { data -> data.suggested?.let { LoopRunInfo(at = data.clockSuggested, insulinReq = it.insulinReq) } }
+            else              -> null
+        }
+        return run?.takeIf { now - it.at <= LOOP_RESULT_VALID_MS }
+    }
 
     val cobUiState: StateFlow<CobUiState> = iobCobTicker.combine(cache.cobGraphFlow) { _, _ ->
         val cobInfo = iobCobCalculator.getCobInfo("ChipsViewModel COB")
@@ -846,3 +872,12 @@ class ChipsViewModel(
 
 /** How old the master's loop result may be before a client shows its own IOB sum again: three missed 5-minute cycles */
 private const val MASTER_IOB_MAX_AGE_MS = 15 * 60 * 1000L
+
+/** The last loop run that the IOB chip's direction uses. */
+private data class LoopRunInfo(val at: Long, val insulinReq: Double?)
+
+/** A loop run older than this does not count for the IOB chip's direction (as upstream). */
+private const val LOOP_RESULT_VALID_MS = 10 * 60 * 1000L
+
+/** An SMB counts for the last loop run when it is not older than the run, with a little room for the clocks (as upstream). */
+private const val SMB_CLOCK_SLACK_MS = 60_000L

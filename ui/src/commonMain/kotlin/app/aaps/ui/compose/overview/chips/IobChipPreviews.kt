@@ -8,7 +8,7 @@ import androidx.compose.ui.tooling.preview.Preview
 @Composable
 internal fun IobChipPreview() {
     MaterialTheme {
-        IobChip(state = IobUiState(text = "1.25 U", iobTotal = 1.25), onClick = {})
+        IobChip(state = IobUiState(text = "1.25 U", iobTotal = 1.25, direction = InsulinDirection.MORE), onClick = {})
     }
 }
 
@@ -17,5 +17,13 @@ internal fun IobChipPreview() {
 internal fun IobChipZeroPreview() {
     MaterialTheme {
         IobChip(state = IobUiState(text = "0.00 U", iobTotal = 0.0), onClick = {})
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+internal fun IobChipLessPreview() {
+    MaterialTheme {
+        IobChip(state = IobUiState(text = "0.40 U", iobTotal = 0.4, direction = InsulinDirection.LESS), onClick = {})
     }
 }

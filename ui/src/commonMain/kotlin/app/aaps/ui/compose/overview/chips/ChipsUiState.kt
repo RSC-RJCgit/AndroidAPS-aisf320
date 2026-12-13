@@ -12,7 +12,9 @@ import app.aaps.core.interfaces.overview.IsfStep
 @Immutable
 data class IobUiState(
     val text: String = "",
-    val iobTotal: Double = 0.0
+    val iobTotal: Double = 0.0,
+    /** Which way the last loop run moves insulin, shown as the chip's icon (2026-12-14, see insulinDirection). */
+    val direction: InsulinDirection = InsulinDirection.NONE
 )
 
 /**

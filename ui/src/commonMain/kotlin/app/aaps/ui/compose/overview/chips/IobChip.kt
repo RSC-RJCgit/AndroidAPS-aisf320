@@ -20,18 +20,22 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import app.aaps.core.interfaces.navigation.ElementType
 import app.aaps.core.ui.CoreUiStrings
 import app.aaps.core.ui.compose.AapsSpacing
-import app.aaps.core.ui.compose.navigation.color
-import app.aaps.core.ui.compose.navigation.icon
+import app.aaps.core.ui.compose.AapsTheme
 import app.aaps.core.ui.compose.stringResource
 
 /**
+ * The icon is a small IOB area with an arrow (2026-12-14, per explicit request, after upstream's insulin-now chip): it
+ * shows which way the last loop run moves insulin, see [insulinDirection]. Faint when there is no change. It uses the
+ * colour of the IOB prediction line.
+ *
  * @see IobChipPreview
  * @see IobChipZeroPreview
+ * @see IobChipLessPreview
  */
 @Composable
 internal fun IobChip(
@@ -57,6 +61,8 @@ internal fun IobChip(
         // Measured in ChipAnnouncementTest: the merged node keeps ContentDescription and Text side
         // by side, giving "IOB" then "1.20 U".
         val chipDescription = stringResource(CoreUiStrings.iob)
+        val directionText = stringResource(state.direction.toDescription())
+        val iconColor = AapsTheme.generalColors.iobPrediction
         Surface(
             shape = RoundedCornerShape(AapsSpacing.chipCornerRadius),
             // A value, not a state: no fill, the icon carries the colour. See chipShade
@@ -68,7 +74,7 @@ internal fun IobChip(
                     onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onLongClick() },
                     onDoubleClick = onDoubleClick,
                 )
-                .semantics { contentDescription = chipDescription }
+                .semantics { contentDescription = chipDescription; stateDescription = directionText }
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -76,10 +82,10 @@ internal fun IobChip(
             ) {
                 if (showIcon) {
                     Icon(
-                        imageVector = ElementType.INSULIN.icon(),
-                        // Decorative: the Surface above names the chip and carries the value.
+                        imageVector = state.direction.icon(),
+                        // Decorative: the Surface above names the chip and says the direction.
                         contentDescription = null,
-                        tint = ElementType.INSULIN.color(),
+                        tint = if (state.direction == InsulinDirection.NONE) iconColor.copy(alpha = IOB_DIRECTION_QUIET_ALPHA) else iconColor,
                         modifier = Modifier.size(AapsSpacing.chipIconSize)
                     )
                 }
