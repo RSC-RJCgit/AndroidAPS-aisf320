@@ -21,6 +21,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import org.mockito.Mock
 import org.mockito.kotlin.any
+import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
@@ -34,6 +35,7 @@ class RoleBranchTest : TestBase() {
     @Mock lateinit var config: Config
     @Mock lateinit var preferences: Preferences
     @Mock lateinit var rh: TextResolver
+    @Mock lateinit var masterActionExecutor: MasterActionExecutor
 
     private val command: ClientControlActionDispatcher.Command = ClientControlActionDispatcher.Command.BolusCommit(bolusId = 1L)
 
@@ -42,7 +44,7 @@ class RoleBranchTest : TestBase() {
         if (client) whenever(preferences.get(BooleanKey.NsClientReadOnlyClient)).thenReturn(readOnly)
         if (watchOnly) whenever(preferences.get(BooleanKey.NsClientWatchOnly)).thenReturn(true)
         whenever(rh.gs(any<TextRef>())).thenReturn("text")
-        return RoleBranch(dispatcher, nsClient, config, preferences, rxBus, rh, aapsLogger)
+        return RoleBranch(dispatcher, nsClient, config, preferences, rxBus, rh, aapsLogger, masterActionExecutor)
     }
 
     private val profileSwitch = BatchAction.ProfileSwitch(percentage = 90, timeShiftHours = 0, durationMinutes = 10, profileName = "Standard100")
@@ -175,6 +177,56 @@ class RoleBranchTest : TestBase() {
         }
         val result = branch.commit("l", ClientControlActionDispatcher.Command.BolusCommit(bolusId = 22L)) { error("must not save") }
         assertThat((result as ActionProgress.Rejected).reason).isEqualTo(FailureReason.ReadOnlyExample)
+        verify(dispatcher, never()).run(any(), any())
+    }
+
+    // 2026-12-13: the carbs of an example are stored, as on a 3.4 client; its insulin never
+    @Test fun commit_readOnlyClient_exampleWithCarbs_storesOnlyTheCarbs() = runTest {
+        val branch = roleBranch(client = true, readOnly = true)
+        branch.prepare("l", ClientControlActionDispatcher.Command.BolusPrepare("guid")) {
+            MasterActionExecutor.PrepareResult.Preview(insulin = 2.0, carbs = 20, bolusId = 15L)
+        }
+        whenever(masterActionExecutor.confirmCarbsOnly(eq(15L), any())).thenReturn(true)
+        val result = branch.commit("l", ClientControlActionDispatcher.Command.BolusCommit(bolusId = 15L)) { error("must not deliver") }
+        assertThat(result).isEqualTo(ActionProgress.Applied)
+        verify(masterActionExecutor, never()).discard(any())
+        verify(dispatcher, never()).run(any(), any())
+    }
+
+    // "Correct now, eat later" stores no carbs, as on the master
+    @Test fun commit_readOnlyClient_advisor_storesNoCarbs() = runTest {
+        val branch = roleBranch(client = true, readOnly = true)
+        branch.prepare("l", ClientControlActionDispatcher.Command.BolusPrepare("guid")) {
+            MasterActionExecutor.PrepareResult.Preview(insulin = 2.0, carbs = 20, bolusId = 16L)
+        }
+        val result = branch.commit("l", ClientControlActionDispatcher.Command.BolusCommit(bolusId = 16L, asAdvisor = true)) { error("must not deliver") }
+        assertThat((result as ActionProgress.Rejected).reason).isEqualTo(FailureReason.ReadOnlyExample)
+        verify(masterActionExecutor, never()).confirmCarbsOnly(any(), any())
+        verify(masterActionExecutor).discard(16L)
+    }
+
+    @Test fun commit_watchOnlyClient_carbsAreNeverStored() = runTest {
+        val branch = roleBranch(client = true, readOnly = true, watchOnly = true)
+        branch.prepare("l", ClientControlActionDispatcher.Command.BolusPrepare("guid")) {
+            MasterActionExecutor.PrepareResult.Preview(insulin = 2.0, carbs = 20, bolusId = 17L)
+        }
+        val result = branch.commit("l", ClientControlActionDispatcher.Command.BolusCommit(bolusId = 17L)) { error("must not deliver") }
+        assertThat((result as ActionProgress.Rejected).reason).isEqualTo(FailureReason.ReadOnlyExample)
+        verify(masterActionExecutor, never()).confirmCarbsOnly(any(), any())
+    }
+
+    // The carbs dialog on a read-only client: carbs with no insulin are a Nightscout record, saved here
+    @Test fun commit_readOnlyClient_carbsOnlyBatchRunsLocally() = runTest {
+        val carbs = BatchAction.Bolus(
+            insulin = 0.0, carbs = 30, carbsTimeOffsetMinutes = 0, carbsDurationHours = 0, recordOnly = false, notes = "", timestamp = 0L, iCfg = null
+        )
+        val branch = roleBranch(client = true, readOnly = true)
+        branch.prepare("l", ClientControlActionDispatcher.Command.BatchPrepare(listOf(carbs))) {
+            MasterActionExecutor.PrepareResult.Preview(insulin = 0.0, carbs = 30, bolusId = 18L)
+        }
+        val result = branch.commit("l", ClientControlActionDispatcher.Command.BolusCommit(bolusId = 18L)) { MasterActionExecutor.ConfirmResult.Delivered }
+        assertThat(result).isEqualTo(ActionProgress.Applied)
+        verify(masterActionExecutor, never()).confirmCarbsOnly(any(), any())
         verify(dispatcher, never()).run(any(), any())
     }
 

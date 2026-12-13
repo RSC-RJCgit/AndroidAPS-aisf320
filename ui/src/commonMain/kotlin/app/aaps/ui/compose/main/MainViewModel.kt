@@ -503,10 +503,6 @@ class MainViewModel(
      * EXACT lines via the shared [showWizardBolusConfirmation]; the user's OK rides back as a commit the master delivers
      * once (the advisor fork chooses correction-only). No dose is ever computed on a client.
      */
-    /** A client set to read-only ("v3 style only"): QuickWizard works as an example only, as the bolus calculator does. */
-    private val readOnlyClient: Boolean
-        get() = config.AAPSCLIENT && preferences.get(BooleanKey.NsClientReadOnlyClient)
-
     private suspend fun executeWizardQuickWizard(entry: QuickWizardEntry, guid: String) {
         val label = rh.gs(CoreUiStrings.clientcontrol_action_deliver_bolus)
         // Counted from before the prepare, so on a client the confirmation closes before the master's SMB pause ends.
@@ -518,13 +514,8 @@ class MainViewModel(
                     closeAt = closeAt,
                     onCancel = { wizardExecutor.discard(prepared.id) }
                 ) { asAdvisor ->
-                    // A read-only ("v3 style only") client: the lines were an example. Say so at OK, as the bolus calculator
-                    // does, and give nothing (2026-11-12, per explicit request). RoleBranch.commit would refuse it anyway.
-                    if (readOnlyClient) {
-                        wizardExecutor.discard(prepared.id)
-                        rxBus.send(EventShowDialog.Ok(title = entry.buttonText(), message = rh.gs(CoreUiStrings.wizard_read_only_example)))
-                        return@showWizardBolusConfirmation
-                    }
+                    // A read-only ("v3 style only") client gives no insulin: RoleBranch.commit stores only the carbs and says so
+                    // (2026-12-13, per explicit request), or shows the example message when there are none.
                     // The async delivery failure is alarmed once, centrally, from the executor — no local alarm here (it would double).
                     appScope.launch { wizardExecutor.commit(prepared.id, asAdvisor, Sources.QuickWizard, label) }
                 }
@@ -556,12 +547,8 @@ class MainViewModel(
                     EventShowDialog.OkCancel(
                         title = entry.buttonText(), message = "", confirmationLines = prepared.lines, icon = icon,
                         onOk = {
-                            // A read-only client: an example only, said at OK like the bolus calculator (2026-11-12)
-                            if (readOnlyClient) {
-                                batchExecutor.discard(prepared.id)
-                                rxBus.send(EventShowDialog.Ok(title = entry.buttonText(), message = rh.gs(CoreUiStrings.clientcontrol_read_only_example)))
-                            } else
-                                appScope.launch { batchExecutor.commit(prepared.id, Sources.QuickWizard, label) }
+                            // A read-only client: RoleBranch saves carbs as a record and gives no insulin (2026-12-13)
+                            appScope.launch { batchExecutor.commit(prepared.id, Sources.QuickWizard, label) }
                         },
                         onCancel = { batchExecutor.discard(prepared.id) },
                         closeAt = closeAt

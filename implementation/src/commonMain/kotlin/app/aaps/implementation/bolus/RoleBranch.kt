@@ -37,7 +37,8 @@ import kotlinx.coroutines.sync.withLock
  * Every other action (2026-10-22, per explicit request) is worked out here as an EXAMPLE, so its normal confirmation
  * shows: the bolus calculator, QuickWizard, insulin, carbs, scenes, pump commands. Its confirm gives nothing and shows
  * "example only" once. Commit allows only the ids prepared as Nightscout records, so an example can never be given from
- * this phone. An action that cannot be worked out on a client is refused at once with [FailureReason.ReadOnlyClient].
+ * this phone. Since 2026-12-13 (per explicit request) carbs are records too: a carbs-only batch is saved here, and
+ * the carbs of an example entry are stored when it is confirmed, its insulin never. An action that cannot be worked out on a client is refused at once with [FailureReason.ReadOnlyClient].
  */
 @SingleIn(AppScope::class)
 @Inject
@@ -48,7 +49,8 @@ class RoleBranch(
     private val preferences: Preferences,
     private val rxBus: RxBus,
     private val rh: TextResolver,
-    private val aapsLogger: AAPSLogger
+    private val aapsLogger: AAPSLogger,
+    private val masterActionExecutor: MasterActionExecutor
 ) {
 
     // A read-only client's prepares: the Nightscout records it may commit, and the examples it may not
@@ -128,6 +130,16 @@ class RoleBranch(
                 record
             }
             if (!allowed) {
+                // 2026-12-13, per explicit request: the carbs of a wizard, QuickWizard or treatment entry are stored and go to
+                // Nightscout, as on a 3.4 client. Its insulin is never given from this phone.
+                // "Correct now, eat later" stores no carbs, as on the master.
+                val advisor = (clientCommand as? ClientControlActionDispatcher.Command.BolusCommit)?.asAdvisor == true
+                if (!watchOnly && !advisor && id != null && masterActionExecutor.confirmCarbsOnly(id) { aapsLogger.warn(LTag.CORE, "Read-only client: carbs of $label not stored: ${it.comment}") }) {
+                    rxBus.send(EventShowDialog.Ok(title = label, message = rh.gs(CoreUiStrings.clientcontrol_read_only_carbs_sent)))
+                    return ActionProgress.Applied
+                }
+                // The entry was prepared on this phone: drop it and end its SMB pause
+                if (id != null) masterActionExecutor.discard(id)
                 val message = if (watchOnly) CoreUiStrings.clientcontrol_watch_only_not_sent else CoreUiStrings.clientcontrol_read_only_example
                 rxBus.send(EventShowDialog.Ok(title = label, message = rh.gs(message)))
                 return ActionProgress.Rejected(FailureReason.ReadOnlyExample)
@@ -165,8 +177,9 @@ class RoleBranch(
      * The caller maps the reason to the correct user-facing message (offline vs. control disabled).
      */
     /**
-     * True for a batch that a read-only client may save itself and send through Nightscout: only a profile switch,
-     * a temp target and therapy events (notes, sensor change, ...). No insulin, no carbs, nothing for the pump.
+     * True for a batch that a read-only client may save itself and send through Nightscout: a profile switch, a temp
+     * target, therapy events (notes, sensor change, ...) and, since 2026-12-13 (per explicit request), carbs with no
+     * insulin, as a 3.4 client sends them. No insulin, nothing for the pump.
      */
     private fun isNightscoutRecordOnly(command: ClientControlActionDispatcher.Command): Boolean =
         command is ClientControlActionDispatcher.Command.BatchPrepare &&
@@ -175,6 +188,7 @@ class RoleBranch(
                 it is BatchAction.ProfileSwitch || it is BatchAction.TempTarget ||
                     it is BatchAction.TherapyEvent || it is BatchAction.TherapyEventEdit ||
                     it is BatchAction.RemoveStartEvents ||
+                    (it is BatchAction.Bolus && it.insulin == 0.0) ||
                     (it is BatchAction.Remove && it.kind in CLIENT_REMOVABLE)
             }
 

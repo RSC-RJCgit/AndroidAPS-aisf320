@@ -100,6 +100,14 @@ interface MasterActionExecutor {
     fun discard(bolusId: Long)
 
     /**
+     * A "v3 style only" client (2026-12-13, per explicit request): stores only the carbs and extended carbs of the
+     * entry [bolusId] prepared on this phone, never its insulin. Like a 3.4 client, the carbs records go to Nightscout
+     * with the normal upload, and the master uses them if it takes carbs from Nightscout. The entry is dropped and its
+     * SMB pause ends. Returns true when carbs were stored, false when the entry had none or is gone.
+     */
+    suspend fun confirmCarbsOnly(bolusId: Long, onError: (Failure) -> Unit): Boolean
+
+    /**
      * Correction-only advisor bolus (high BG with carbs imminent) — the canonical `CORRECTION_BOLUS` end
      * state with a `BOLUS_ADVISOR` user entry; the eat reminder is scheduled on delivery success. Shared by
      * the wizard dialog and the quick-wizard advisor branches so the advisor records identically too.

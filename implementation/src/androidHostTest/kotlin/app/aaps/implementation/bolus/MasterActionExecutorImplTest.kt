@@ -2213,6 +2213,40 @@ class MasterActionExecutorImplTest : TestBaseWithProfile() {
         verify(commandQueue, never()).bolus(anyOrNull())
     }
 
+    // 2026-12-13: a "v3 style only" client stores only the carbs of a wizard entry, never its insulin
+    @Test
+    fun confirmCarbsOnly_wizard_storesTheCarbsWithNoInsulin() = runTest {
+        whenever(constraintsChecker.applyBolusConstraints(any())).thenAnswer { it.getArgument<Constraint<Double>>(0) }
+        whenever(commandQueue.bolus(anyOrNull())).thenReturn(pumpEnactResultProvider().success(true))
+        val executor = create()
+        val prepared = preparedManualWizard(
+            calculated = 2.0, afterConstraints = 2.0, carbs = 30, executor = executor, carbTime = 20, notes = "lunch", bcr = mock<BCR>()
+        ) as MasterActionExecutor.PrepareResult.Preview
+
+        assertThat(executor.confirmCarbsOnly(prepared.bolusId) { }).isTrue()
+
+        val dbiCaptor = argumentCaptor<DetailedBolusInfo>()
+        verify(commandQueue).bolus(dbiCaptor.capture())
+        assertThat(dbiCaptor.firstValue.insulin).isEqualTo(0.0)
+        assertThat(dbiCaptor.firstValue.carbs).isEqualTo(30.0)
+        assertThat(smbPause.isActive()).isFalse()
+        // The entry is used up: a later confirm gives nothing
+        assertThat(executor.confirm(prepared.bolusId, Sources.WizardDialog, { })).isEqualTo(MasterActionExecutor.ConfirmResult.NoPending)
+    }
+
+    @Test
+    fun confirmCarbsOnly_noCarbs_storesNothing() = runTest {
+        stubPassthroughConstraints()
+        whenever(runningModeGuard.rejectionMessage(any())).thenReturn(null)
+        val executor = create()
+        val prepared = executor.prepareBatch(listOf(bolusAction)) as MasterActionExecutor.PrepareResult.Preview
+
+        assertThat(executor.confirmCarbsOnly(prepared.bolusId) { }).isFalse()
+
+        verify(commandQueue, never()).bolus(anyOrNull())
+        assertThat(smbPause.isActive()).isFalse()
+    }
+
     @Test
     fun discard_endsThePauseAtOnce() = runTest {
         stubPassthroughConstraints()

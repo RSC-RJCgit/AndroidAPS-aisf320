@@ -280,6 +280,33 @@ class MasterActionExecutorImpl(
         pending.takeFor(bolusId, owner = null)?.smbPause?.let { smbPause.end(it) }
     }
 
+    override suspend fun confirmCarbsOnly(bolusId: Long, onError: (MasterActionExecutor.Failure) -> Unit): Boolean {
+        val p = pending.takeFor(bolusId, owner = null) ?: return false
+        // No insulin is given, so the SMBs need not wait for it
+        p.smbPause?.let { smbPause.end(it) }
+        val source = when {
+            p.entry != null             -> Sources.QuickWizard
+            p.mode == BolusMode.FIXED   -> Sources.TreatmentDialog
+            else                        -> Sources.WizardDialog
+        }
+        val qwe = p.entry
+        // The same extended carbs confirm() stores: a QuickWizard's own, else the ones parked with the entry
+        val eGrams = qwe?.eCarbsGrams() ?: p.eCarbsGrams
+        val eDelay = if (qwe != null) qwe.eCarbsDelayMinutes() else p.eCarbsDelayMinutes
+        val eDuration = if (qwe != null) qwe.eCarbsDurationHours() else p.eCarbsDurationHours
+        val useAlarm = if (qwe != null) qwe.useAlarm() == QuickWizardEntry.ALWAYS else p.useAlarm
+        val now = dateUtil.now()
+        if (p.carbs != 0)
+            deliverECarbs(
+                p.carbs, now + T.mins(p.carbTimeMinutes.toLong()).msecs(), p.carbsDurationHours, p.carbTimeMinutes, p.notes, source, onError,
+                withEatReminder(useAlarm && p.carbs > 0, p.carbTimeMinutes) {}
+            )
+        if (eGrams > 0)
+            deliverECarbs(eGrams, now + T.mins(eDelay.toLong()).msecs(), eDuration, eDelay, p.notes, source, onError)
+        qwe?.markAsUsed()
+        return p.carbs != 0 || eGrams > 0
+    }
+
     /**
      * Starts an [SmbPause] for a dose the pump will give, and drops an SMB that waits in the queue: that SMB was
      * calculated without this bolus. A wizard calls this before it calculates, so the dose sees every SMB given so far.

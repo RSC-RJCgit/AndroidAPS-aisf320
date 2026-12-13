@@ -457,7 +457,6 @@
     <string name="scene_lock_banner_control_disabled">Master has disabled remote control. Scene controls will resume when it is re-enabled on the master.</string>
     <string name="master_offline_banner">Master device unreachable. Editing is disabled until the connection is restored.</string>
     <string name="master_control_disabled_banner">Master has disabled remote control. Editing is disabled until it is re-enabled on the master.</string>
-    <string name="wizard_read_only_example">Example only. This phone is set to v3 style only and did not give the bolus. Give it on the master if you need it.</string>
     <string name="quickwizard_no_bg_opens_calculator">%1$d g. No BG: opens the bolus calculator to type one in</string>
     <string name="read_only_client_banner">v3 style only. The master does not accept remote control. A profile switch, a temp target or a note is sent to the master through Nightscout. Settings are kept on this phone. A bolus, carbs or a pump command only shows an example.</string>
     <string name="client_role_read_only" comment="Short label of a client role on a segmented button: the phone may only show data">Read-only</string>
@@ -497,6 +496,7 @@
     <string name="list_code_not_sent_not_autoisf">Not sent. The master\'s last loop result in Nightscout is not AutoISF, so it would not read this code.</string>
     <string name="clientcontrol_watch_only_title">Watch only</string>
     <string name="clientcontrol_watch_only_not_sent">Watch only: nothing is sent from this device. Do it on the master if you need it.</string>
+    <string name="clientcontrol_read_only_carbs_sent">Carbs sent. No insulin was given: this phone is set to v3 style only. The master uses the carbs if it takes carbs from Nightscout.</string>
     <string name="clientcontrol_read_only_example">Example only. This phone is set to v3 style only and did not give it. Do it on the master if you need it.</string>
     <string name="clientcontrol_fail_no_active_profile">The master has no active profile to apply it onto.</string>
     <string name="clientcontrol_fail_scene_not_found">The scene no longer exists.</string>

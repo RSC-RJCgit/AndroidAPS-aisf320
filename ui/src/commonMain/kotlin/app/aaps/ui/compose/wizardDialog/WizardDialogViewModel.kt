@@ -943,11 +943,17 @@ class WizardDialogViewModel(
                         closeAt = closeAt,
                         onCancel = { wizardExecutor.discard(prepared.id) }
                     ) { asAdvisor ->
-                        // A read-only client: the lines were an example. Say so and keep the wizard open, give nothing.
+                        // A read-only client gives no insulin. Since 2026-12-13 (per explicit request) the commit stores the carbs
+                        // and says so, as a 3.4 client does; with no carbs it shows the example message. RoleBranch does both. The
+                        // wizard closes only when carbs were stored, else it stays open with its inputs.
                         if (readOnlyClient) {
-                            // The example was prepared on this phone: drop it and end its SMB pause (2026-11-12)
-                            wizardExecutor.discard(prepared.id)
-                            rxBus.send(EventShowDialog.Ok(title = rh.gs(CoreUiStrings.boluswizard), message = rh.gs(CoreUiStrings.wizard_read_only_example)))
+                            appScope.launch {
+                                val result = wizardExecutor.commit(prepared.id, asAdvisor, Sources.WizardDialog, label)
+                                if (result is ActionProgress.Applied) {
+                                    automation.removeAutomationEventEatReminder()
+                                    _sideEffect.tryEmit(SideEffect.NavigateBack)
+                                }
+                            }
                             return@showWizardBolusConfirmation
                         }
                         // Confirmed → close the wizard (Cancel leaves it open with inputs intact, like the insulin dialog).
