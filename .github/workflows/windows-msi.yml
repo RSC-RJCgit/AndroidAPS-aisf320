@@ -95,7 +95,13 @@ jobs:
           "Installer: $($installers[0].Name)" >> $env:GITHUB_STEP_SUMMARY
           "Drive folder: AAPS/$env:MSI_DRIVE_FOLDER" >> $env:GITHUB_STEP_SUMMARY
 
+      # 2026-12-14, per explicit request: a stalled GitHub upload (13 Dec: "Upload progress stalled" after 1.5 h) no longer
+      # blocks the Drive upload. The time limit ends the stall, the Drive upload runs anyway, and the last step still
+      # marks the job as failed.
       - name: Upload installer to GitHub Actions
+        id: github_upload
+        timeout-minutes: 20
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: windows-msi-client${{ env.DESKTOP_CLIENT }}-${{ github.sha }}
@@ -111,10 +117,16 @@ jobs:
             python .github/scripts/upload_windows_msi.py
             if ($LASTEXITCODE -eq 0) { exit 0 }
             if ($attempt -lt 4) {
-              Write-Host "Drive upload attempt $attempt failed; retrying. Installer is already available in GitHub Actions."
+              Write-Host "Drive upload attempt $attempt failed; retrying."
               Start-Sleep -Seconds (15 * $attempt)
             }
           }
+          exit 1
+
+      - name: Fail the job when the GitHub upload failed
+        if: ${{ steps.github_upload.outcome == 'failure' }}
+        run: |
+          Write-Host "::error::The upload to GitHub Actions failed or stalled. The installer is on Google Drive only."
           exit 1
 
   # macOS installers (2026-10-16): a DMG can only be made on a Mac, so each one is built on a Mac runner. Apple Silicon
@@ -188,7 +200,11 @@ jobs:
           echo "Installer: $name" >> "$GITHUB_STEP_SUMMARY"
           echo "Drive folder: AAPS/$MSI_DRIVE_FOLDER" >> "$GITHUB_STEP_SUMMARY"
 
+      # See the Windows job: a stalled GitHub upload no longer blocks the Drive upload
       - name: Upload macOS installer to GitHub Actions
+        id: github_upload
+        timeout-minutes: 20
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: macos-dmg-client${{ env.DESKTOP_CLIENT }}-${{ matrix.arch }}-${{ github.sha }}
@@ -205,8 +221,14 @@ jobs:
           for attempt in 1 2 3 4; do
             if python .github/scripts/upload_windows_msi.py; then exit 0; fi
             if [ "$attempt" -lt 4 ]; then
-              echo "Drive upload attempt $attempt failed; retrying. Installer is already available in GitHub Actions."
+              echo "Drive upload attempt $attempt failed; retrying."
               sleep $((15 * attempt))
             fi
           done
+          exit 1
+
+      - name: Fail the job when the GitHub upload failed
+        if: ${{ steps.github_upload.outcome == 'failure' }}
+        run: |
+          echo "::error::The upload to GitHub Actions failed or stalled. The installer is on Google Drive only."
           exit 1
