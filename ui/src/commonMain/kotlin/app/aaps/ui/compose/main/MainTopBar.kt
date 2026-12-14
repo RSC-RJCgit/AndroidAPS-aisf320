@@ -33,6 +33,7 @@ import app.aaps.core.interfaces.overview.graph.BgRange
 import app.aaps.core.ui.CoreUiStrings
 import app.aaps.core.ui.compose.AapsSpacing
 import app.aaps.core.ui.compose.AapsTheme
+import app.aaps.core.ui.compose.LocalLargeQuickLaunchLandscape
 import app.aaps.core.ui.compose.icons.IcSettingsOff
 import app.aaps.core.ui.compose.stringResource
 import app.aaps.ui.compose.overview.GraphModeChips
@@ -163,10 +164,14 @@ fun MainTopBar(
  * always in view. Same rules as the big BG: coloured by range, struck through when the reading is old. It sits after
  * the search field, so a tap on it is never meant for search: a single tap switches large and normal mode
  * (2026-12-10, per explicit request), like a double tap on the BG circle.
+ * Large mode makes it [TOP_BAR_BG_LARGE_SCALE] times bigger (2026-12-14, per explicit request; was 1.25): 35 sp in the
+ * normal bar, 26 sp in the compact one. In wide landscape the theme already makes all text 1.5625 times bigger, so there
+ * it keeps 1.25 (about 43 sp), under the 50 sp main BG.
  */
 @Composable
 private fun TopBarBgValue(info: BgInfoData, compact: Boolean, large: Boolean, onClick: (() -> Unit)? = null) {
     val style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge
+    val largeScale = if (LocalLargeQuickLaunchLandscape.current) 1.25f else TOP_BAR_BG_LARGE_SCALE
     val color = when (info.bgRange) {
         BgRange.HIGH     -> AapsTheme.generalColors.bgHigh
         BgRange.IN_RANGE -> AapsTheme.generalColors.bgInRange
@@ -178,9 +183,11 @@ private fun TopBarBgValue(info: BgInfoData, compact: Boolean, large: Boolean, on
             .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
             .padding(horizontal = 4.dp),
         color = color,
-        style = if (large) style.copy(fontSize = style.fontSize * 1.25f) else style,
+        style = if (large) style.copy(fontSize = style.fontSize * largeScale) else style,
         fontWeight = FontWeight.Bold,
         textDecoration = if (info.isOutdated) TextDecoration.LineThrough else TextDecoration.None,
         maxLines = 1
     )
 }
+
+private const val TOP_BAR_BG_LARGE_SCALE = 1.6f
