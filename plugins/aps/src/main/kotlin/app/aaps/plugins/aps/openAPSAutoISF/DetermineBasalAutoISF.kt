@@ -675,6 +675,9 @@ class DetermineBasalAutoISF @Inject constructor(
         // Reset at function entry so an early-return/non-SMB cycle can never reuse the previous result.
         uamBoostFiredThisCycle = false
         var uamBoostEnhancedCandidateThisCycle = false
+        // A2: this cycle's boost is the first UAM boost of a rise (see FIRST_RISE_BOOST_SHARE)
+        var t3FirstRiseThisCycle = false
+        val firstRiseBoost = firstRiseBoostAllowed(uamBstMinutesAgo)
         var uamBoostFinalIobAllowanceThisCycle: Double? = null
         tier3FastCarbReboundObservedThisCycle = false
         recentLowReboundGuardFiredThisCycle = false
@@ -1921,6 +1924,7 @@ class DetermineBasalAutoISF @Inject constructor(
                         // rather than porting that whole separate feature just to make the check meaningful.
                         val baselineRatioCandidate = min(insulinReq / insulinDivisor, boost_max)
                         val boostedUsualSmbCandidate = min(preBoostMicroBolus * boost_scale, boost_max)
+                        val firstRiseCandidate = if (firstRiseBoost) min(insulinReq * FIRST_RISE_BOOST_SHARE, boost_max) else 0.0
                         // BMild-only: restore the original multiplied candidate (preBoostMicroBolus *
                         // boost_scale) to the max() set -- that was the live strength until 2026-09-01
                         // dropped it to stop compounding BMild's +0.15 delivery-ratio boost with boost_scale.
@@ -1936,9 +1940,9 @@ class DetermineBasalAutoISF @Inject constructor(
                         else
                             boostInsulinReq
                         val tier3Uncapped = if (includeMultipliedUsual)
-                            max(basalScaleCandidate, max(boostedUsualSmbCandidate, baselineRatioCandidate))
+                            max(firstRiseCandidate, max(basalScaleCandidate, max(boostedUsualSmbCandidate, baselineRatioCandidate)))
                         else
-                            max(basalScaleCandidate, baselineRatioCandidate)
+                            max(firstRiseCandidate, max(basalScaleCandidate, baselineRatioCandidate))
                         val tier3Candidate = if (t3Unrestricted) tier3Uncapped else min(tier3Uncapped, boostIobAllowance)
                         val roundedTier3Candidate = Math.floor(tier3Candidate * roundSMBTo) / roundSMBTo
                         // Added 2026-08-25: unconditional diagnostic, logged every cycle this block runs
@@ -1964,6 +1968,10 @@ class DetermineBasalAutoISF @Inject constructor(
                             consoleError.add("Tier 3 usual SMB ${round(preBoostMicroBolus, 2)}U x scale ${round(boost_scale, 2)} = ${round(boostedUsualSmbCandidate, 2)}U before Tier 3 ceilings")
                             consoleError.add("Tier 3 SMB candidate ${round(microBolus, 2)}U vs ordinary ${round(preBoostMicroBolus, 2)}U; IOB ${round(iob_data.iob, 2)}U + allowance ${round(boostIobAllowance, 2)}U under ${round(boostMaxIOBPercent, 1)}% max_iob ceiling ${round(boostMaxIOB, 2)}U")
                             rT.reason.append("UAM Boost candidate ${round(preBoostMicroBolus, 2)} -> ${round(microBolus, 2)}U; IOB ceiling ${round(boostMaxIOBPercent, 1)}%=${round(boostMaxIOB, 2)}U; ")
+                            if (firstRiseBoost) {
+                                t3FirstRiseThisCycle = true
+                                rT.reason.append("UamBst1st ${(FIRST_RISE_BOOST_SHARE * 100).toInt()}% InsReq ${round(firstRiseCandidate, 2)}U, stack trim and 30/10min caps off; ")
+                            }
                             if (microBolus > TIER3_STEP_CUT_ABOVE_U && tier3StepDoseFactor < 1.0) {
                                 val preStepCut = microBolus
                                 microBolus = max(preBoostMicroBolus, Math.floor(microBolus * tier3StepDoseFactor * roundSMBTo) / roundSMBTo)
@@ -1978,8 +1986,8 @@ class DetermineBasalAutoISF @Inject constructor(
                             val altBoostReq = min(stepFreeScale * basal, boost_max)
                             val altBoostedUsual = min(preBoostMicroBolus * stepFreeScale, boost_max)
                             val altBasalScale = if (includeMultipliedUsual) min(1.2 * altBoostReq, boost_max) else altBoostReq
-                            val altUncapped = if (includeMultipliedUsual) max(altBasalScale, max(altBoostedUsual, baselineRatioCandidate))
-                            else max(altBasalScale, baselineRatioCandidate)
+                            val altUncapped = if (includeMultipliedUsual) max(firstRiseCandidate, max(altBasalScale, max(altBoostedUsual, baselineRatioCandidate)))
+                            else max(firstRiseCandidate, max(altBasalScale, baselineRatioCandidate))
                             val altCandidate = Math.floor((if (t3Unrestricted) altUncapped else min(altUncapped, boostIobAllowance)) * roundSMBTo) / roundSMBTo
                             stepCutDirect += (altCandidate - max(roundedTier3Candidate, preBoostMicroBolus)).coerceAtLeast(0.0)
                         }
@@ -2138,9 +2146,13 @@ class DetermineBasalAutoISF @Inject constructor(
                         val trimFraction = if (highIobStack && stackAgeMin >= stackGraceMin)
                             (0.25 + 0.10 * ((stackAgeMin - stackGraceMin) / 2.0).toInt()).coerceAtMost(0.45)
                         else 0.10
-                        microBolus *= (1.0 - trimFraction)
-                        consoleError.add("SMB stacking: avg gap ${round(smbInt5Sec, 0)}s <=70 -> microBolus x${round(1.0 - trimFraction, 2)} = ${round(microBolus, 2)} (stack age ${round(stackAgeMin, 1)}min, trim ${round(trimFraction * 100, 0)}%, IOB ${round(IOB, 2)} vs gate ${round(stackIobGateFraction * profile.max_iob, 2)} @${if (overnightStackWindow) "night" else "day"}) ")
-                        rT.reason.append("SMB stacking <=70s: microBolus x${round(1.0 - trimFraction, 2)} (age ${round(stackAgeMin, 1)}min, IOB ${round(IOB, 2)}) = ${round(microBolus, 2)} ")
+                        if (t3FirstRiseThisCycle) {
+                            rT.reason.append("SMB stacking <=70s: UamBst1st, not trimmed ")
+                        } else {
+                            microBolus *= (1.0 - trimFraction)
+                            consoleError.add("SMB stacking: avg gap ${round(smbInt5Sec, 0)}s <=70 -> microBolus x${round(1.0 - trimFraction, 2)} = ${round(microBolus, 2)} (stack age ${round(stackAgeMin, 1)}min, trim ${round(trimFraction * 100, 0)}%, IOB ${round(IOB, 2)} vs gate ${round(stackIobGateFraction * profile.max_iob, 2)} @${if (overnightStackWindow) "night" else "day"}) ")
+                            rT.reason.append("SMB stacking <=70s: microBolus x${round(1.0 - trimFraction, 2)} (age ${round(stackAgeMin, 1)}min, IOB ${round(IOB, 2)}) = ${round(microBolus, 2)} ")
+                        }
                     }
                 } else if (preferences.get(LongKey.ApsAutoIsfSmbStackStart) != 0L) {
                     // Stacking has genuinely stopped (avg gap back above 70s) -- clear the marker so a
@@ -2566,8 +2578,9 @@ class DetermineBasalAutoISF @Inject constructor(
                 // fast-rise caps — do not give the later SMBs the early-boost waiver.
                 val iobHighNoCob = IOB >= 0.18 * profile.max_iob && COB <= 0
                 val holdFastRiseAfterUamBst = !riseHold && uamBoostRecent && iobHighNoCob
-                if ((smbBoostRecent || nightFrSkipActive) && !holdFastRiseAfterUamBst && microBolus != microBolusFullUncapped) {
+                if ((smbBoostRecent || nightFrSkipActive || t3FirstRiseThisCycle) && !holdFastRiseAfterUamBst && microBolus != microBolusFullUncapped) {
                     val skipWhy = when {
+                        t3FirstRiseThisCycle -> "UamBst1st"
                         smbBoostRecent -> "BolusGiven/Mild/Tier3 boost within 30 min"
                         else -> "NightFrSkip 1-2 cycle"
                     }
@@ -2717,7 +2730,8 @@ class DetermineBasalAutoISF @Inject constructor(
                 // 2026-12-11, per explicit request: HpBudget never cuts a Tier 3 UAM boost. On a boost cycle the usual 30/10-min
                 // caps apply instead of the HP2 budget, unless the budget allows more (10 Dec: 1.13 U boosts given as 0.25-0.5 U).
                 val smbBeforeCaps = microBolus
-                if (microBolus > smbAllowance30Min && !hpBudgetActive) {
+                if (t3FirstRiseThisCycle) rT.reason.append(" UamBst1st: 30/10min caps not applied ")
+                if (microBolus > smbAllowance30Min && !hpBudgetActive && !t3FirstRiseThisCycle) {
                     val before30MinCap = microBolus
                     microBolus = smbAllowance30Min
                     if (smbCap30Walking && !highRiseCapRelease) {
@@ -2791,8 +2805,8 @@ class DetermineBasalAutoISF @Inject constructor(
                 if (hpBudgetActive && uamBoostEnhancedCandidateThisCycle) {
                     val hpBudgetU = (((hp2NowMmol ?: 0.0) - 5.5) * 18.0182 / sens).coerceAtLeast(0.0)
                     var capped = smbBeforeCaps
-                    if (capped > smbAllowance30Min) capped = smbAllowance30Min.coerceAtLeast(0.0)
-                    if (capped > smbAllowanceLeft) capped = smbAllowanceLeft.coerceAtLeast(0.0)
+                    if (!t3FirstRiseThisCycle && capped > smbAllowance30Min) capped = smbAllowance30Min.coerceAtLeast(0.0)
+                    if (!t3FirstRiseThisCycle && capped > smbAllowanceLeft) capped = smbAllowanceLeft.coerceAtLeast(0.0)
                     val byBudget = min(smbBeforeCaps, hpBudgetU)
                     microBolus = max(byBudget, capped)
                     rT.reason.append(" HpBudget for UAM boost: ${round(byBudget, 2)}U with it, ${round(capped, 2)}U with the usual caps -> ${round(microBolus, 2)} ")
@@ -2803,7 +2817,7 @@ class DetermineBasalAutoISF @Inject constructor(
                     if (microBolus > hpBudgetU) microBolus = hpBudgetU
                     rT.reason.append(" HpBudget: HP2 ${round(hp2NowMmol ?: 0.0, 1)} allows ${round(hpBudgetU, 2)}U, SMB ${round(beforeHpBudget, 2)} -> ${round(microBolus, 2)} (30/10min caps off) ")
                 }
-                if (microBolus > smbAllowanceLeft && !hpBudgetActive) {
+                if (microBolus > smbAllowanceLeft && !hpBudgetActive && !t3FirstRiseThisCycle) {
                     val beforeCumCap = microBolus
                     microBolus = if (smbAllowanceLeft > 0.0) smbAllowanceLeft else 0.0
                     rT.reason.append(" 10min SMB cap: ${round(beforeCumCap, 2)} -> ${round(microBolus, 2)} (last10min ${round(smbSum10Min, 2)}U of ${round(smbCap10Min, 2)}U cap) ")
@@ -2956,6 +2970,19 @@ internal fun cappedPredSens(sens: Double, profileSens: Double): Double = min(sen
 
 /** A Tier 3 dose above this (U) is cut by the delayed-dose walking levels (2026-11-20, per explicit request). */
 private const val TIER3_STEP_CUT_ABOVE_U = 1.0
+
+/**
+ * First UAM boost of a rise (2026-12-14, per explicit request, "A2", same as v4): when no UAM boost was given in the last
+ * [FIRST_RISE_BOOST_GAP_MIN] minutes, the boost may be [FIRST_RISE_BOOST_SHARE] of InsReq. That boost is not cut by the
+ * stacking trim or the 30 and 10 min SMB caps, and the FastRise size cuts go back; the IOB ceiling, the max bolus, LoReb and
+ * the under-7.5 pause still apply, and it counts in the caps for the SMBs after it. 14 Dec Live 12:40: InsReq 1.71 U at BG
+ * 6.6 rising, the boost was cut to 0.85 U by the 30 min cap, and BG went on to 9.4. InsReq later in a rise ran about twice
+ * the real need, so only the first boost gets the larger share.
+ */
+internal const val FIRST_RISE_BOOST_SHARE = 0.9
+internal const val FIRST_RISE_BOOST_GAP_MIN = 60
+
+internal fun firstRiseBoostAllowed(uamBstMinutesAgo: Int): Boolean = uamBstMinutesAgo >= FIRST_RISE_BOOST_GAP_MIN
 
 /** HP1 override: at most this much per SMB, and at most HP1_OVERRIDE_2H_U in 2 h (2026-11-15, see hp1OverrideDose). */
 private const val HP1_OVERRIDE_DOSE_U = 0.1
