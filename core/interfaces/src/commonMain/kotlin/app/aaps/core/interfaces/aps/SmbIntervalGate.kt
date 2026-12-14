@@ -13,10 +13,15 @@ import app.aaps.core.data.time.T
  * All checks must use this same rule. A later check reads the clock later, so with the same rule it
  * can only refuse what the APS allowed when a new bolus came in. With a stricter rule it threw away
  * SMBs the APS had allowed (#5362).
+ *
+ * 15 s, not upstream's 6 s (2026-12-14, per explicit request, as in the 3426 app since July 2026). The loop runs
+ * about every minute with a 1-minute interval, but the runs are 45 to 75 s apart, and the pump records a bolus a
+ * few seconds after the loop decided it. With 6 s many runs found the last SMB 50 to 53 s old and waited a minute.
+ * 15 s (45 s at a 1-minute interval) still stops two runs a few seconds apart from both giving an SMB.
  */
 object SmbIntervalGate {
 
-    const val TOLERANCE_MS = 6_000L
+    const val TOLERANCE_MS = 15_000L
 
     /** True when the last bolus is too recent for another SMB. */
     fun tooSoon(lastBolusTime: Long, intervalMinutes: Int, now: Long): Boolean =

@@ -2686,7 +2686,7 @@ class DetermineBasalAutoISF(
                 )
                 microBolus = gated.first
                 if (gated.second.isNotEmpty()) rT.reason.append(gated.second)
-                // The shared rule (6 s tolerance) the loop and the queue use too, with our overnight floor in SMBInterval
+                // The shared rule (15 s tolerance since 2026-12-14) the loop and the queue use too, with our overnight floor in SMBInterval
                 if (!SmbIntervalGate.tooSoon(iob_data.lastBolusTime, (SMBInterval / 60.0).toInt(), systemTime)) {
                     if (microBolus > 0) {
                         rT.units = microBolus
