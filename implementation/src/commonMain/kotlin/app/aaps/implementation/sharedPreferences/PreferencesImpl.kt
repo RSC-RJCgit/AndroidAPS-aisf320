@@ -497,40 +497,43 @@ class PreferencesImpl(
         return false
     }
 
+    // The calculations below match on the key name, not on the key object. A screen can show a key through a wrapper
+    // (`withNote`, `withChangeGuard`) that hands on calculatedDefaultValue = true, and a match on the object would not
+    // find the wrapper: the NSClient alarms screen crashed this way (upstream #5732).
     private fun calculatedDefaultValue(key: IntPreferenceKey): Int =
         if (key.calculatedDefaultValue)
-            when (key) {
-                IntKey.AutosensPeriod ->
+            when (key.key) {
+                IntKey.AutosensPeriod.key ->
                     when (get(StringKey.SafetyAge)) {
                         hardLimits().ageEntryValues()[HardLimits.AgeType.TEENAGE.ordinal] -> 4
                         hardLimits().ageEntryValues()[HardLimits.AgeType.CHILD.ordinal]   -> 4
                         else                                                                  -> 24
                     }
 
-                else                  -> error("Unsupported default value calculation")
+                else                      -> error("Unsupported default value calculation")
             }
         else key.defaultValue
 
     private fun calculatedDefaultValue(key: LongPreferenceKey): Long =
         if (key.calculatedDefaultValue)
-            when (key) {
+            when (key.key) {
                 else -> error("Unsupported default value calculation")
             }
         else key.defaultValue
 
     private fun calculatedDefaultValue(key: BooleanPreferenceKey): Boolean =
         if (key.calculatedDefaultValue)
-            when (key) {
+            when (key.key) {
                 // Off on iOS clients (2026-10-28, per explicit request): the screen kept on cost too much battery there
-                BooleanKey.OverviewKeepScreenOn                    -> config.AAPSCLIENT && config.platform != AppPlatform.Ios
-                BooleanKey.NsClientNotificationsFromAlarms         -> config.AAPSCLIENT
+                BooleanKey.OverviewKeepScreenOn.key                    -> config.AAPSCLIENT && config.platform != AppPlatform.Ios
+                BooleanKey.NsClientNotificationsFromAlarms.key         -> config.AAPSCLIENT
                 // iOS takes every reading from Nightscout, and the main site's have no raw (2026-10-30)
-                BooleanKey.NsClientRawFromSecondary                -> config.platform == AppPlatform.Ios
-                BooleanKey.NsClientNotificationsFromAnnouncements  -> config.AAPSCLIENT
-                BooleanKey.NsClientLogAppStart                     -> config.APS
-                BooleanKey.NsClientCreateAnnouncementsFromErrors   -> config.APS
-                BooleanKey.NsClientCreateAnnouncementsFromCarbsReq -> config.APS
-                else                                               -> error("Unsupported default value calculation")
+                BooleanKey.NsClientRawFromSecondary.key                -> config.platform == AppPlatform.Ios
+                BooleanKey.NsClientNotificationsFromAnnouncements.key  -> config.AAPSCLIENT
+                BooleanKey.NsClientLogAppStart.key                     -> config.APS
+                BooleanKey.NsClientCreateAnnouncementsFromErrors.key   -> config.APS
+                BooleanKey.NsClientCreateAnnouncementsFromCarbsReq.key -> config.APS
+                else                                                   -> error("Unsupported default value calculation")
             }
         else key.defaultValue
 
