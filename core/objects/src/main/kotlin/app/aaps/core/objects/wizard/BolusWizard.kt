@@ -344,7 +344,9 @@ class BolusWizard @Inject constructor(
     // request) -- a fourth reason for DelayedBolusWorker to catch up the withheld amount later,
     // alongside profile=50%/recent50Triggered/walkingSoonCutApplied. See WizardDropTrendCaution's own
     // doc comment for why this now feeds that existing mechanism instead of staying untouched by it.
-    var dropTrendCautionApplied: Boolean = false
+    // 2026-12-14: the caution's scale (1.0 = not applied, 0.5 = the full cut); path 2 is now scaled, not always 50%.
+    var dropTrendCautionScale: Double = 1.0
+    val dropTrendCautionApplied: Boolean get() = dropTrendCautionScale < 1.0
     fun doCalc(
         profile: Profile,
         profileName: String,
@@ -713,7 +715,7 @@ class BolusWizard @Inject constructor(
             val triggerLabel = if (delayedProfilePctPreview == 50) "profile=50%" else if (recent50TriggeredPreview) "recent50Triggered" else if (walkingSoonCutApplied) "walkingSoon" else "dropTrendCaution"
             val normalIc = delayedNormalIc(if (delayedProfilePctPreview == 50) ic / 2.0 else ic)
             val profileFullRequired = delayedProfileFullRequired(normalIc)
-            val cautionFullRequired = if (cautionDelays) WizardDropTrendCaution.fullRequiredFromScaled(calculatedTotalInsulin) else 0.0
+            val cautionFullRequired = if (cautionDelays) WizardDropTrendCaution.fullRequiredFromScaled(calculatedTotalInsulin, dropTrendCautionScale) else 0.0
             val fullRequired = max(profileFullRequired, cautionFullRequired)
             // 2026-10-23, per explicit request: say what was held back and why, and that the part over MaxBolus is the carb split's
             val overMax = max(0.0, calculatedTotalInsulin - insulinAfterConstraints)
@@ -1212,7 +1214,7 @@ class BolusWizard @Inject constructor(
                                         val normalIc = delayedNormalIc(if (delayedProfilePct == 50) ic / 2.0 else ic)
                                         val profileFullRequired = delayedProfileFullRequired(normalIc)
                                         // dropTrendCautionApplied's own fullRequired undoes THAT rule's wiz%/
-                                        // max-bolus scaling directly (WizardDropTrendCaution.SCALE), unrelated
+                                        // max-bolus scaling directly (dropTrendCautionScale), unrelated
                                         // to IC -- when it's the ONLY trigger, profileFullRequired above still
                                         // comes out close to insulinAfterConstraints itself (percentageCorrection
                                         // already carries this rule's own reduction, so undoing IC alone doesn't
@@ -1220,10 +1222,10 @@ class BolusWizard @Inject constructor(
                                         // together (rare), max() is a simple, conservative combination rather
                                         // than modelling the exact compounding.
                                         // 2026-11-14, per explicit request: from the uncapped total, not the dose given. The caution
-                                        // halves the max bolus too, so the given dose (e.g. 1.2 U) undercounted the full need: the
+                                        // cuts the max bolus too, so the given dose (e.g. 1.2 U) undercounted the full need: the
                                         // follow-up then stopped short of the normal wizard percent. The part over max bolus that
                                         // the carb split gives is taken off by DelayedBolusWorker (splitShare), as before.
-                                        val cautionFullRequired = if (cautionDelays) WizardDropTrendCaution.fullRequiredFromScaled(calculatedTotalInsulin) else 0.0
+                                        val cautionFullRequired = if (cautionDelays) WizardDropTrendCaution.fullRequiredFromScaled(calculatedTotalInsulin, dropTrendCautionScale) else 0.0
                                         val fullRequired = max(profileFullRequired, cautionFullRequired)
                                         // Block SMBs for the whole delayed-check window (16 × 5 min + margin).
                                         // DelayedBolusWorker releases the block early on delivery/give-up/cancel.

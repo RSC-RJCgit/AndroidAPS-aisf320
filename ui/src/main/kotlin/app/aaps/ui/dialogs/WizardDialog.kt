@@ -866,9 +866,9 @@ class WizardDialog : DaggerDialogFragment() {
     }
 
     // WizardDropTrendCaution's live check -- see that object's own doc comment for the full rule and the real
-    // episode that motivated it. Shared with QuickWizard buttons.
-    private fun dropTrendCautionApplies(bgMgdl: Double): Boolean =
-        WizardDropTrendCaution.appliesNow(bgMgdl, glucoseStatusProvider, preferences, iobCobCalculator, persistenceLayer, dateUtil)
+    // episode that motivated it. Shared with QuickWizard buttons. 1.0 = no caution, 0.5 = the full cut.
+    private fun dropTrendCautionScale(bgMgdl: Double): Double =
+        WizardDropTrendCaution.scaleNow(bgMgdl, glucoseStatusProvider, preferences, iobCobCalculator, persistenceLayer, dateUtil)
 
     @SuppressLint("SetTextI18n")
     private fun calculateInsulin() {
@@ -946,16 +946,17 @@ class WizardDialog : DaggerDialogFragment() {
         var wizPercentForThisCalc = if (binding.unreliableSmbsCheckbox.isChecked) MealFpuFromCarbs.UNRELIABLE_WIZ_PERCENT else preferences.get(IntKey.OverviewBolusPercentage)
         // WizardDropTrendCaution (2026-09-30): same calc-scoped-only override, takes whichever of the two
         // is MORE conservative (lower) rather than replacing the checkbox's own value.
-        val dropTrendCautionActive = dropTrendCautionApplies(lowBgRuleMgdl(bg))
+        val dropTrendCautionScale = dropTrendCautionScale(lowBgRuleMgdl(bg))
+        val dropTrendCautionActive = dropTrendCautionScale < 1.0
         val percentBeforeCaution = wizPercentForThisCalc
         if (dropTrendCautionActive)
-            wizPercentForThisCalc = min(wizPercentForThisCalc, WizardDropTrendCaution.scaledWizPercent(wizPercentForThisCalc))
-        // 2026-10-22, per explicit request: the caution halves the max bolus too, for this calculation. The stepper keeps
+            wizPercentForThisCalc = min(wizPercentForThisCalc, WizardDropTrendCaution.scaledWizPercent(wizPercentForThisCalc, dropTrendCautionScale))
+        // 2026-10-22, per explicit request: the caution cuts the max bolus too, for this calculation (by the same scale). The stepper keeps
         // its own value; the confirmation reads this one, and onDestroy puts the real setting back.
         val stepperMax = binding.maxBolusOverrideInput.value
         preferences.put(
             DoubleKey.SafetyMaxBolus,
-            if (dropTrendCautionActive) WizardDropTrendCaution.scaledMaxBolus(stepperMax, bolusStep) else stepperMax
+            if (dropTrendCautionActive) WizardDropTrendCaution.scaledMaxBolus(stepperMax, bolusStep, dropTrendCautionScale) else stepperMax
         )
         wizard = bolusWizardProvider.get().doCalc(
             specificProfile, profileName, tempTarget, carbsNow, cob, bg, correction, wizPercentForThisCalc,
@@ -992,7 +993,7 @@ class WizardDialog : DaggerDialogFragment() {
             // Ticked (default): a protein/fat part that fails a due-time check is re-checked every 10 min, not cancelled.
             wizard.delayFpuInsteadOfCancel = binding.delayFpuCheckbox.isChecked
             // See dropTrendCautionApplied's own doc comment -- a fourth DelayedBolusWorker trigger reason.
-            wizard.dropTrendCautionApplied = dropTrendCautionActive
+            wizard.dropTrendCautionScale = dropTrendCautionScale
             wizard.giveRestWithSplit = binding.giveRestWithSplitCheckbox.isChecked
             wizard.mealECarbs = mealECarbs
             wizard.mealECarbsDelayMinutes = carbsType.eCarbsDelayMinutes + carbTime

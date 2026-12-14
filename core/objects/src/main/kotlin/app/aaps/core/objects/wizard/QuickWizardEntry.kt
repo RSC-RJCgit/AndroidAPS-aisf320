@@ -157,13 +157,14 @@ class QuickWizardEntry @Inject constructor(
             trend = true
         }
         // 2026-10-22: same rules as the Bolus Wizard dialog. "Unreliable SMBs" caps wiz% at 90 for this calculation (never
-        // raises a lower button %), and WizardDropTrendCaution halves it while BG is falling or IOB is high for the rise.
+        // raises a lower button %), and WizardDropTrendCaution cuts it while BG is falling or IOB is high for the rise.
         val basePercentage = if (usePercentage() == DEFAULT) preferences.get(IntKey.OverviewBolusPercentage) else percentage()
         var percentage = if (unreliableSmb()) min(basePercentage, MealFpuFromCarbs.UNRELIABLE_WIZ_PERCENT) else basePercentage
-        val dropTrendCaution =
-            WizardDropTrendCaution.appliesNow(lastBG.value, glucoseStatusProvider, preferences, iobCobCalculator, persistenceLayer, dateUtil)
+        val dropTrendCautionScale =
+            WizardDropTrendCaution.scaleNow(lastBG.value, glucoseStatusProvider, preferences, iobCobCalculator, persistenceLayer, dateUtil)
+        val dropTrendCaution = dropTrendCautionScale < 1.0
         val percentBeforeCaution = percentage
-        if (dropTrendCaution) percentage = min(percentage, WizardDropTrendCaution.scaledWizPercent(percentage))
+        if (dropTrendCaution) percentage = min(percentage, WizardDropTrendCaution.scaledWizPercent(percentage, dropTrendCautionScale))
         // Auto fat/protein: only when the button has no protein or fat of its own (like a manual edit in the dialog).
         val (autoFat, autoProtein) =
             if (autoFpu() && protein() == 0 && fat() == 0)
@@ -229,7 +230,7 @@ class QuickWizardEntry @Inject constructor(
         wizard.fpuIntervalMinutes = fpuIntervalMinutes()
         wizard.delayFpuInsteadOfCancel = retryFpuLater()
         // A fourth DelayedBolusWorker reason, as in the dialog: the held-back part can follow once BG rises.
-        wizard.dropTrendCautionApplied = dropTrendCaution
+        wizard.dropTrendCautionScale = dropTrendCautionScale
         // The calculator's remembered "Give it with the carb split" choice (2026-11-14)
         wizard.giveRestWithSplit = preferences.get(BooleanKey.WizardGiveRestWithSplit)
         // Give rest later (2026-11-12, per explicit request, from v4): what the caution cut from the % is given later in the

@@ -825,7 +825,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         if (quickWizardEntry != null && actualBg != null && profile != null) {
             binding.buttonsLayout.quickWizardButton.visibility = View.VISIBLE
             // The button's own max bolus (2026-11-12, per explicit request, from v4; 0 = the saved max bolus): set for this
-            // press only and put back like the temporary limits below, which (falling-BG caution) still halve it.
+            // press only and put back like the temporary limits below, which (falling-BG caution) still cut it.
             quickWizardEntry.maxBolus().takeIf { it >= 0.1 }?.let { ownMax ->
                 restoreQuickWizardSafetyMaxBolus()
                 quickWizardOriginalSafetyMaxBolus = preferences.get(DoubleKey.SafetyMaxBolus)
@@ -837,15 +837,15 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             // applies (SafetyMaxBolus is lowered temporarily and restored afterwards) and the confirmation dialog
             // carries a limit box so it can be seen and changed without an extra dialog. COB is left to the button's
             // own COB setting.
-            // 2026-10-22, per explicit request: the falling-BG caution (WizardDropTrendCaution) halves the max bolus for this
-            // press the same way, taking whichever limit is lower.
+            // 2026-10-22, per explicit request: the falling-BG caution (WizardDropTrendCaution) cuts the max bolus for this
+            // press the same way, taking whichever limit is lower. Since 2026-12-14 the cut is scaled, not always half.
             var recentEntryMaxBolus: Double? = null
             if (wizard.lowBgRecentEntryRule || wizard.dropTrendCautionApplied) {
                 val baseMax = constraintChecker.getMaxBolusAllowed().value()
                 val bolusStepForCap = activePlugin.activePump.pumpDescription.bolusStep
                 var reducedMax = baseMax
                 if (wizard.lowBgRecentEntryRule) reducedMax = WizardRecentEntry.scaledMaxBolus(baseMax, bolusStepForCap)
-                if (wizard.dropTrendCautionApplied) reducedMax = min(reducedMax, WizardDropTrendCaution.scaledMaxBolus(baseMax, bolusStepForCap))
+                if (wizard.dropTrendCautionApplied) reducedMax = min(reducedMax, WizardDropTrendCaution.scaledMaxBolus(baseMax, bolusStepForCap, wizard.dropTrendCautionScale))
                 if (baseMax > 0.0 && reducedMax < baseMax) {
                     restoreQuickWizardSafetyMaxBolus()
                     quickWizardOriginalSafetyMaxBolus = preferences.get(DoubleKey.SafetyMaxBolus)

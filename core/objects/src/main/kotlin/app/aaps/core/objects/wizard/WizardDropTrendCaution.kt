@@ -41,8 +41,10 @@ import kotlin.math.min
  * and would have been wrongly capped by this -- watch for that before trusting the number. A rise floored
  * at 0.1 mmol avoids a division-by-tiny-number blowup when BG has barely moved off its recent low.
  *
- * When either path applies: both the max bolus in force AND wiz% (percentageCorrection) are scaled to 50%
- * for that one calculation. Both are calc-scoped only: the standing SafetyMaxBolus and OverviewBolusPercentage are
+ * When path 1 applies: both the max bolus in force AND wiz% (percentageCorrection) are scaled to 50%
+ * for that one calculation. Path 2 is scaled (2026-12-14, per explicit request, see [path2Scale]): the cut grows with
+ * the IOB that the rise does not explain, from none to 50%. Before, any IOB over 0.3 U at a flat BG under 5.5 halved
+ * the dose (14 Dec, 18:24: 0.5 U IOB at BG 5.5 halved a meal bolus to 1.25 U). Both are calc-scoped only: the standing SafetyMaxBolus and OverviewBolusPercentage are
  * not changed. The max bolus half was removed on 18 Oct with the low-BG max bolus rules and put back on 22 Oct
  * (per explicit request, [scaledMaxBolus]): the Bolus Wizard dialog writes it for the calculation, QuickWizard
  * lowers it for that one press the same way as the recent-entry rule.
@@ -67,6 +69,11 @@ object WizardDropTrendCaution {
     const val SDELTA_THRESHOLD_MGDL = -1.8 // -0.10 mmol
     const val IOB_PER_MMOL_RISE = 3.0
     const val PATH2_BGL_CEILING_MGDL = 99.1 // 5.5 mmol
+    // Path 2 is scaled (2026-12-14): no cut while IOB is at most this much over IOB_PER_MMOL_RISE x rise ...
+    const val PATH2_NO_CUT_EXCESS_U = 1.0
+    // ... and the full SCALE cut from this much over it. Linear in between, in steps of SCALE_STEP.
+    const val PATH2_FULL_CUT_EXCESS_U = 4.0
+    const val SCALE_STEP = 0.05
     private const val MMOL_TO_MGDL = 18.0182
 
     /** Path 2 -- see class doc comment. [bgRiseMgdl] may be <= 0 (BG flat or falling, not risen at all);
@@ -76,8 +83,19 @@ object WizardDropTrendCaution {
         return iobUnits > riseMmol * IOB_PER_MMOL_RISE
     }
 
-    /** [hp1Mmol] null (no live HP1 cached yet, or the plugin hasn't run) never satisfies path 1's HP1 half of its OR. */
-    fun applies(delta: Double, shortAvgDelta: Double, bgMgdl: Double, hp1Mmol: Double?, iobUnits: Double, bgRiseMgdl: Double): Boolean {
+    /** Path 2's factor (2026-12-14): 1.0 (no cut) while IOB is at most [PATH2_NO_CUT_EXCESS_U] over what the rise
+     *  explains, [SCALE] from [PATH2_FULL_CUT_EXCESS_U] over it, linear in between, rounded to [SCALE_STEP]. */
+    fun path2Scale(iobUnits: Double, bgRiseMgdl: Double): Double {
+        val riseMmol = (bgRiseMgdl / MMOL_TO_MGDL).coerceAtLeast(0.1)
+        val excess = iobUnits - riseMmol * IOB_PER_MMOL_RISE
+        val part = ((excess - PATH2_NO_CUT_EXCESS_U) / (PATH2_FULL_CUT_EXCESS_U - PATH2_NO_CUT_EXCESS_U)).coerceIn(0.0, 1.0)
+        val raw = 1.0 - (1.0 - SCALE) * part
+        return (Math.round(raw / SCALE_STEP) * SCALE_STEP).coerceIn(SCALE, 1.0)
+    }
+
+    /** The factor for this calculation: 1.0 = no caution, [SCALE] = the full cut. Path 1 always gives [SCALE], path 2
+     *  gives [path2Scale]; the lower one wins. [hp1Mmol] null never satisfies path 1's HP1 half of its OR. */
+    fun scale(delta: Double, shortAvgDelta: Double, bgMgdl: Double, hp1Mmol: Double?, iobUnits: Double, bgRiseMgdl: Double): Double {
         val fastFall = delta <= DELTA_THRESHOLD_MGDL && shortAvgDelta <= SDELTA_THRESHOLD_MGDL
         val lowOrPredictedLow = bgMgdl < BGL_THRESHOLD_MGDL || (hp1Mmol != null && hp1Mmol < HP1_THRESHOLD_MMOL)
         val path1 = fastFall && lowOrPredictedLow
@@ -85,18 +103,22 @@ object WizardDropTrendCaution {
         // started from an already-elevated BG (big IOB, only a small recent "rise" to compare
         // against) could trip this and get halved even though BG was high, not low -- gated to the
         // same low-BG territory path 1 already lives in, per explicit request.
-        val path2 = bgMgdl < PATH2_BGL_CEILING_MGDL && iobDisproportionateToRise(iobUnits, bgRiseMgdl)
-        return path1 || path2
+        val path1Scale = if (path1) SCALE else 1.0
+        val path2Scale = if (bgMgdl < PATH2_BGL_CEILING_MGDL) path2Scale(iobUnits, bgRiseMgdl) else 1.0
+        return min(path1Scale, path2Scale)
     }
+
+    fun applies(delta: Double, shortAvgDelta: Double, bgMgdl: Double, hp1Mmol: Double?, iobUnits: Double, bgRiseMgdl: Double): Boolean =
+        scale(delta, shortAvgDelta, bgMgdl, hp1Mmol, iobUnits, bgRiseMgdl) < 1.0
 
     /** The full check with live data: deltas, the HP1 that OpenAPSAutoISFPlugin caches every cycle, total IOB and the
      *  BG rise from its own low in the last [WizardRecentEntry.WINDOW_MINUTES]. Used by the Bolus Wizard dialog and by
      *  QuickWizard buttons, so both give the same dose. No glucose status means no caution. */
-    fun appliesNow(
+    fun scaleNow(
         bgMgdl: Double, glucoseStatusProvider: GlucoseStatusProvider, preferences: Preferences,
         iobCobCalculator: IobCobCalculator, persistenceLayer: PersistenceLayer, dateUtil: DateUtil
-    ): Boolean {
-        val gs = glucoseStatusProvider.getGlucoseStatusData() ?: return false
+    ): Double {
+        val gs = glucoseStatusProvider.getGlucoseStatusData() ?: return 1.0
         val hp1Cached = preferences.get(LongKey.ApsAutoIsfLastCycleHp1MilliMmol)
         val hp1Mmol = if (hp1Cached != 0L) hp1Cached / 1000.0 else null
         val iobUnits = iobCobCalculator.calculateIobFromBolus().round().iob +
@@ -105,23 +127,23 @@ object WizardDropTrendCaution {
         // <= 0 (or no readings at all) means "not risen"; iobDisproportionateToRise() floors that to 0.1 mmol.
         val recentMin = persistenceLayer.getBgReadingsDataFromTimeToTime(from, dateUtil.now(), ascending = true).minOfOrNull { it.value }
         val riseMgdl = if (recentMin == null) 0.0 else bgMgdl - recentMin
-        return applies(gs.delta, gs.shortAvgDelta, bgMgdl, hp1Mmol, iobUnits, riseMgdl)
+        return scale(gs.delta, gs.shortAvgDelta, bgMgdl, hp1Mmol, iobUnits, riseMgdl)
     }
 
-    /** Max bolus scaled to 50%, rounded down to the pump step, at least one step and never above [base]. */
-    fun scaledMaxBolus(base: Double, bolusStep: Double): Double {
+    /** Max bolus scaled by [scale] (from [scaleNow]), rounded down to the pump step, at least one step and never above [base]. */
+    fun scaledMaxBolus(base: Double, bolusStep: Double, scale: Double): Double {
         val step = if (bolusStep > 0.0) bolusStep else 0.05
-        val scaled = floor(base * SCALE / step + 1e-6) * step
+        val scaled = floor(base * scale / step + 1e-6) * step
         val rounded = Math.round(scaled * 1000.0) / 1000.0
         return min(base, rounded.coerceAtLeast(min(base, step)))
     }
 
-    /** Wiz% scaled to 50%, rounded to the nearest whole percent, floor 1. */
-    fun scaledWizPercent(basePercent: Int): Int = (basePercent * SCALE).toInt().coerceAtLeast(1)
+    /** Wiz% scaled by [scale] (from [scaleNow]), rounded down to a whole percent, floor 1. */
+    fun scaledWizPercent(basePercent: Int, scale: Double): Int = (basePercent * scale + 1e-6).toInt().coerceAtLeast(1)
 
     /** The true full amount, given what was actually delivered after this rule's scaling (2026-10-02,
      *  per explicit request -- feeds BolusWizard's existing DelayedBolusWorker trigger as a fourth
      *  reason, alongside profile=50%/recent50/walkingSoon, instead of a separate mechanism). If
-     *  [scaledAmount] = X*SCALE was actually given, the true full amount is X = scaledAmount/SCALE. */
-    fun fullRequiredFromScaled(scaledAmount: Double): Double = scaledAmount / SCALE
+     *  [scaledAmount] = X*scale was actually given, the true full amount is X = scaledAmount/scale. */
+    fun fullRequiredFromScaled(scaledAmount: Double, scale: Double): Double = scaledAmount / scale.coerceAtLeast(SCALE)
 }
