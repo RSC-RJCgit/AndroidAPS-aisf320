@@ -234,21 +234,23 @@ private val FPU_BOLUS_COLOR = Color(0xFFFFFF00)
 private val BG_VISIBLE_RANGE_KEY = ExtraStore.Key<Pair<Long?, Long?>>()
 
 /**
- * Share of the BG axis height, from the top, used by the Graph 5 top band lines. The band is split into equal lanes,
- * one per line (bottom to top: SMBdel, aISFwt, ppISFwt, profBasal), so usual values can never sit on top of each other.
- * insReq is not in a lane: it uses the whole band (see [INS_REQ_BAND_LINE]).
- * 0.28 with four lanes; 0.35 since insReq, 2026-12-12.
+ * Share of the BG axis height, from the top, used by the Graph 5 top band lines.
+ * 0.28 with four lanes; 0.35 since insReq, 2026-12-12. Since 2026-12-15 (per explicit request) there are no lanes: every
+ * line uses the whole band with 0 on the band bottom, as insReq did since 2026-12-14, so its distance from 0 can be read.
  */
 private const val BG_TOP_BAND_FRACTION = 0.35
 
-/** Number of lanes in the Graph 5 top band, one per line except insReq. */
-private const val TOP_BAND_LANES = 4
-
-/**
- * Index of insReq in the top band lines. Since 2026-12-14 (per explicit request) it uses the whole band: 0 U on the
- * bottom of the SMBdel lane, 1 U at the top. In its own fifth lane it was too thin to read.
- */
+/** Index of insReq in the top band lines (its legend range carries the unit). */
 private const val INS_REQ_BAND_LINE = 4
+
+/** Index of profile basal in the top band lines (its tap value carries the unit). */
+private const val PROFILE_BASAL_BAND_LINE = 3
+
+/** The SMBdel, aISFwt and ppISFwt tops are rounded up to this. */
+private const val TOP_BAND_ROUND_STEP = 0.05
+
+/** The profBasal top is rounded up to this, in U/h. */
+private const val PROFILE_BASAL_BAND_ROUND_STEP = 0.1
 
 /**
  * Colours of the Graph 5 top band lines. SMB delivery and profile basal use the same colours as the 3426 graph (pink and
@@ -502,21 +504,22 @@ fun BgGraphCompose(
     val savedAutoIsfGraph = viewModel.autoIsfGraphFlow.collectAsStateWithLifecycle().value
     val autoIsfGraph = if (viewModel.showStepText(graphDisplay)) savedAutoIsfGraph else savedAutoIsfGraph.copy(statusSteps = null)
 
-    // Graph 5 top band lines (lowest to highest lane: SMBdel, aISFwt, ppISFwt, profBasal, insReq). Each is scaled to its own lowest
-    // and highest value over the last 24 hours, so the lines always use the full lane. Profile basal is read at each loop's time.
-    // insReq (2026-12-12, per explicit request) is the loop's insulinReq on a fixed 0..1 U range (INS_REQ_LANE_MAX), drawn across the whole band.
+    // Graph 5 top band lines (SMBdel, aISFwt, ppISFwt, profBasal, insReq), all across the whole band with 0 on the band bottom.
+    // insReq (the loop's insulinReq) uses a fixed 0..1 U range (INS_REQ_LANE_MAX). The others go from 0 to their highest value over
+    // the last 24 hours, rounded up. SMBdel is the SMB delivery ratio, not units. Profile basal is read at each loop's time.
     val topBandLines5 = remember(autoIsfGraph, rawBasalData.profileBasal, nowTimestamp / 60_000L) {
         val now = nowTimestamp
         val basalSteps = rawBasalData.profileBasal.sortedBy { it.timestamp }.map { it.timestamp.toDouble() to it.value }
         listOf(
-            topBandLine(autoIsfGraph.smbDelivery.map { it.timestamp to it.value }, now),
-            topBandLine(autoIsfGraph.acceWeight.map { it.timestamp to it.value }, now),
-            topBandLine(autoIsfGraph.ppWeight.map { it.timestamp to it.value }, now),
-            topBandLine(
+            zeroBasedTopBandLine(autoIsfGraph.smbDelivery.map { it.timestamp to it.value }, now, TOP_BAND_ROUND_STEP),
+            zeroBasedTopBandLine(autoIsfGraph.acceWeight.map { it.timestamp to it.value }, now, TOP_BAND_ROUND_STEP),
+            zeroBasedTopBandLine(autoIsfGraph.ppWeight.map { it.timestamp to it.value }, now, TOP_BAND_ROUND_STEP),
+            zeroBasedTopBandLine(
                 if (basalSteps.isEmpty()) emptyList() else autoIsfGraph.smbDelivery.mapNotNull { loop ->
                     stepValueAt(basalSteps, loop.timestamp.toDouble())?.let { loop.timestamp to it }
                 },
-                now
+                now,
+                PROFILE_BASAL_BAND_ROUND_STEP
             ),
             fixedTopBandLine(autoIsfGraph.insulinReq.map { it.timestamp to it.value }, INS_REQ_LANE_MIN, INS_REQ_LANE_MAX)
         )
@@ -803,30 +806,25 @@ fun BgGraphCompose(
                 }
             }
 
-            // Block 6 → Top band layer (layer 5, start axis): SMB delivery, acce weight, pp weight and profile basal, per
+            // Block 6 → Top band layer (layer 5, start axis): SMB delivery, acce weight, pp weight, profile basal and insReq, per
             // loop, each as a 0..1 fraction of its own scale drawn in the top BG_TOP_BAND_FRACTION of the BG axis (the axis is raised so that band sits above the green range).
             // Always five series (dummy at y=0 when off or empty) so the series count matches the layer's five lines.
             lineModel {
                 val bandHeight = BG_TOP_BAND_FRACTION * (axisMax - axisMin).coerceAtLeast(1.0)
                 val bandBottom = axisMax - bandHeight
-                val laneHeight = bandHeight / TOP_BAND_LANES
-                // Each line gets its own lane (0 = bottom). Its 24-hour lowest..highest range fills 90% of the lane, so lines stay apart.
-                // insReq (INS_REQ_BAND_LINE) is the exception: its 0..1 U fills 95% of the whole band, from the SMBdel lane bottom up.
-                fun addBand(lane: Int, line: TopBandLine) {
+                // Every line's 0..top range fills 95% of the whole band, from the band bottom up.
+                fun addBand(line: TopBandLine) {
                     val range = line.range
                     if (!topBandLines || line.points.size < 2 || range == null) {
                         series(x = listOf(0.0, 1.0), y = listOf(0.0, 0.0))
                     } else {
                         series(
                             x = line.points.map { timestampToX(it.first, minTimestamp) },
-                            y = line.points.map {
-                                if (lane == INS_REQ_BAND_LINE) bandBottom + range.fraction(it.second) * 0.95 * bandHeight
-                                else bandBottom + (lane + range.fraction(it.second) * 0.9) * laneHeight
-                            }
+                            y = line.points.map { bandBottom + range.fraction(it.second) * 0.95 * bandHeight }
                         )
                     }
                 }
-                topBandLines5.forEachIndexed { lane, line -> addBand(lane, line) }
+                topBandLines5.forEach { addBand(it) }
             }
 
             // Block 6 → Treatment markers (layer 5, start axis — drawn at the glucose value of the
@@ -2015,8 +2013,8 @@ private fun BoxScope.BgGraphOverlays(
         }
     }
     if (topBandLines) {
-        // Legend for the five top band lines, each name in its own line colour, followed by that line's last-24-hour range
-        // (lowest on the lane bottom, highest on its top). A name is shown only when that line really has data to draw,
+        // Legend for the five top band lines, each name in its own line colour, followed by that line's range
+        // (0 on the band bottom, the top value on its top). A name is shown only when that line really has data to draw,
         // so the legend also says what is missing.
         val legend = buildList {
             val names = listOf("SMBdel" to SMB_BAND_COLOR, "aISFwt" to acceColor, "ppISFwt" to ppColor, "profBasal" to PROFILE_BASAL_BAND_COLOR, "insReq" to insulinColor)
@@ -2034,7 +2032,7 @@ private fun BoxScope.BgGraphOverlays(
             val bandNames = listOf("SMBdel" to SMB_BAND_COLOR, "aISFwt" to acceColor, "ppISFwt" to ppColor, "profBasal" to PROFILE_BASAL_BAND_COLOR, "insReq" to insulinColor)
             val rows = bandNames.mapIndexedNotNull { lane, (name, color) ->
                 topBandLines5[lane].points.minByOrNull { abs(it.first - time) }?.takeIf { abs(it.first - time) <= TOP_BAND_TAP_MAX_MS }?.let { (at, value) ->
-                    val shown = if (lane == 3) stringResource(CoreUiStrings.pump_base_basal_rate, value) else decimalFormatter.to2Decimal(value)
+                    val shown = if (lane == PROFILE_BASAL_BAND_LINE) stringResource(CoreUiStrings.pump_base_basal_rate, value) else decimalFormatter.to2Decimal(value)
                     "$name $shown  ${graphTimestamp(dateUtil, at, masterZone, showDate = true)}" to color
                 }
             }

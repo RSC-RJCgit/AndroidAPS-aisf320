@@ -37,17 +37,19 @@ fun IobCobChipsRow(
         val intrinsicsWithIcons = withIcons.map { it.maxIntrinsicWidth(constraints.maxHeight) }
         val totalWithIcons = intrinsicsWithIcons.sum()
 
-        // If chips with icons don't fit, hide icons to free up space. Not while carbs are required:
+        // If chips with icons don't fit, hide the COB icon to free up space. Not while carbs are required:
         // the blinking COB icon is the cue, and the "16req" text is what made the row too narrow in
         // the first place, so the cue would vanish exactly when it is needed. The COB text scrolls
         // instead (see CobChip).
+        // The IOB icon always stays (2026-12-15, per explicit request): its arrow shows which way insulin moves, and the
+        // upstream "slow absorption" text under COB (U graph mode) made the row too narrow and hid it.
         val showIcons = cobUiState.carbsReq > 0 || !isWidthBounded || totalWithIcons <= availableWidth
 
         val measurables = if (showIcons) {
             withIcons
         } else {
             subcompose("withoutIcons") {
-                IobChip(state = iobUiState, onClick = onIobChipClick, onLongClick = onIobChipLongClick, onDoubleClick = onIobChipDoubleClick, showIcon = false)
+                IobChip(state = iobUiState, onClick = onIobChipClick, onLongClick = onIobChipLongClick, onDoubleClick = onIobChipDoubleClick, showIcon = true)
                 CobChip(state = cobUiState, showIcon = false, largeCarbSuggestion = largeCarbSuggestion, showSlowAbsorption = showSlowAbsorption)
             }
         }

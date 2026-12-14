@@ -47,6 +47,24 @@ class TopBandScaleTest {
     }
 
     @Test
+    fun zeroBasedLineStartsAtZeroAndRoundsTheTopUp() {
+        val now = 100 * hour
+        val basal = zeroBasedTopBandLine(listOf((now - 2 * hour) to 0.6, (now - 1 * hour) to 0.85), now, 0.1)
+        val range = assertNotNull(basal.range)
+        assertEquals(0.0, range.min)
+        assertEquals(0.9, range.max, 1e-9)
+        // An exact step is not raised to the next one
+        assertEquals(0.9, assertNotNull(zeroBasedTopBandLine(listOf(now to 0.9), now, 0.1).range).max, 1e-9)
+    }
+
+    @Test
+    fun zeroBasedLineTopIsNeverZero() {
+        val now = 100 * hour
+        assertEquals(0.05, assertNotNull(zeroBasedTopBandLine(listOf(now to 0.0), now, 0.05).range).max)
+        assertNull(zeroBasedTopBandLine(emptyList(), now, 0.05).range)
+    }
+
+    @Test
     fun legendLabelDropsNeedlessZeros() {
         assertEquals("0.1-0.3", BandRange(0.1, 0.3).label())
         assertEquals("0.25-1", BandRange(0.254, 1.0).label())

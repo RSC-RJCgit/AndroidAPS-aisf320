@@ -1,5 +1,6 @@
 package app.aaps.ui.compose.overview.graphs
 
+import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.round
 
@@ -32,15 +33,23 @@ internal fun bandRange(points: List<Pair<Long, Double>>, now: Long): BandRange? 
     return BandRange(recent.minOf { it.second }, recent.maxOf { it.second })
 }
 
-internal fun topBandLine(points: List<Pair<Long, Double>>, now: Long): TopBandLine =
-    TopBandLine(points.sortedBy { it.first }, bandRange(points, now))
+/**
+ * A top band line drawn from 0 (2026-12-15, per explicit request, like insReq): 0 sits on the band bottom and the top is the
+ * highest value over the last 24 hours, rounded up to [step]. The top is never below [step].
+ */
+internal fun zeroBasedTopBandLine(points: List<Pair<Long, Double>>, now: Long, step: Double): TopBandLine {
+    val sorted = points.sortedBy { it.first }
+    val highest = bandRange(points, now)?.max ?: return TopBandLine(sorted, null)
+    val top = maxOf(step, ceil(highest / step - 1e-9) * step)
+    return TopBandLine(sorted, BandRange(0.0, top))
+}
 
 /** A top band line on a fixed [min]..[max] range instead of its last-24-hour one. Values outside sit on the lane edges. */
 internal fun fixedTopBandLine(points: List<Pair<Long, Double>>, min: Double, max: Double): TopBandLine =
     TopBandLine(points.sortedBy { it.first }, if (points.isEmpty()) null else BandRange(min, max))
 
 /**
- * Fixed range of graph 5's insReq lane, in U (2026-12-12): a 24-hour range would flatten the day after one big value.
+ * Fixed range of graph 5's insReq line, in U (2026-12-12): a 24-hour range would flatten the day after one big value.
  * 0 to 1 U since 2026-12-13, per explicit request: night values of 0 to 0.5 U used only a quarter of the 0 to 2 U lane.
  */
 internal const val INS_REQ_LANE_MIN = 0.0

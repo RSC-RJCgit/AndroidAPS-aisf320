@@ -1,5 +1,6 @@
 package app.aaps.ui.compose.overview.chips
 
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,7 +22,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.style.TextOverflow
 import app.aaps.core.data.model.TT
 import app.aaps.core.interfaces.navigation.ElementType
 import app.aaps.core.keys.interfaces.TextRef
@@ -107,16 +107,17 @@ fun TempTargetChip(
                     tint = iconColor,
                     modifier = Modifier.size(AapsSpacing.chipIconSize)
                 )
-                // One line, like the profile chip: a second line did not fit the chip's height.
+                // One line, like the profile chip: a second line did not fit the chip's height. A text that does not fit scrolls by
+                // itself, like the sensitivity chip (2026-12-15, per explicit request; it was cut off with "...").
                 Text(
                     text = targetText,
                     style = chipValueTextStyle,
                     color = textColor,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .weight(1f, fill = false)
                         .padding(start = AapsSpacing.medium)
+                        .basicMarquee()
                 )
             }
         }
