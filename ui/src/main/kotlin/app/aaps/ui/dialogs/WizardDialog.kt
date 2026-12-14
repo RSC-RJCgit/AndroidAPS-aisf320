@@ -994,6 +994,8 @@ class WizardDialog : DaggerDialogFragment() {
             wizard.delayFpuInsteadOfCancel = binding.delayFpuCheckbox.isChecked
             // See dropTrendCautionApplied's own doc comment -- a fourth DelayedBolusWorker trigger reason.
             wizard.dropTrendCautionScale = dropTrendCautionScale
+            // The percent without the caution: the % box's own percent when ticked (the caution does not cut it then).
+            wizard.cautionStandingPercent = if (usePercentage) percentageCorrection.toDouble() else percentBeforeCaution.toDouble()
             wizard.giveRestWithSplit = binding.giveRestWithSplitCheckbox.isChecked
             wizard.mealECarbs = mealECarbs
             wizard.mealECarbsDelayMinutes = carbsType.eCarbsDelayMinutes + carbTime

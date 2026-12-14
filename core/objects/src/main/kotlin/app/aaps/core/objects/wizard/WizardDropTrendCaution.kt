@@ -54,7 +54,7 @@ import kotlin.math.min
  * separate insulin need that was otherwise just being permanently discarded, with nothing else in the
  * pipeline aware it was ever owed. BolusWizard's existing DelayedBolusWorker trigger (profile=50%/
  * recent50/walkingSoon, each computing their own "true fullRequired vs what was actually given") gets
- * this rule's own scaling added as a fourth reason via fullRequiredFromScaled() below, reusing that
+ * this rule's own cut added as a fourth reason (BolusWizard.cautionFullRequired, see [percentCut]), reusing that
  * mechanism's entire existing machinery (5min polling up to 80min, requires a CONFIRMED RISE to release
  * -- BG>5.0 and Delta/SDelta/LDelta all rising, not just "not unsafe") rather than building a parallel
  * system. That rising-BG bar is actually a better fit here than a looser "not unsafe" gate would be,
@@ -138,12 +138,14 @@ object WizardDropTrendCaution {
         return min(base, rounded.coerceAtLeast(min(base, step)))
     }
 
+    /** The insulin a lower percent removed (2026-12-14): [totalBeforePercent] times ([percentWithoutCaution] minus
+     *  [percentUsed]), 0 when the percent was not lowered. The delayed part's real need is the dose plus this. */
+    fun percentCut(totalBeforePercent: Double, percentWithoutCaution: Double, percentUsed: Double): Double {
+        val cut = percentWithoutCaution - percentUsed
+        if (cut <= 0.0 || totalBeforePercent <= 0.0) return 0.0
+        return totalBeforePercent * cut / 100.0
+    }
+
     /** Wiz% scaled by [scale] (from [scaleNow]), rounded down to a whole percent, floor 1. */
     fun scaledWizPercent(basePercent: Int, scale: Double): Int = (basePercent * scale + 1e-6).toInt().coerceAtLeast(1)
-
-    /** The true full amount, given what was actually delivered after this rule's scaling (2026-10-02,
-     *  per explicit request -- feeds BolusWizard's existing DelayedBolusWorker trigger as a fourth
-     *  reason, alongside profile=50%/recent50/walkingSoon, instead of a separate mechanism). If
-     *  [scaledAmount] = X*scale was actually given, the true full amount is X = scaledAmount/scale. */
-    fun fullRequiredFromScaled(scaledAmount: Double, scale: Double): Double = scaledAmount / scale.coerceAtLeast(SCALE)
 }

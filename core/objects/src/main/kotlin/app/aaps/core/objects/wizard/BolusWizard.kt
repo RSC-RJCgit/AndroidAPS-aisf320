@@ -214,9 +214,7 @@ class BolusWizard @Inject constructor(
      */
     fun percentCutHeldBack(standingPercentWithoutCaution: Double): Double {
         val without = WizardActivitySteps.walkingSoonImmediatePercent(walkingSoonUsed, standingPercentWithoutCaution)
-        val cut = without - appliedPercentage
-        if (cut <= 0.0 || totalBeforePercentageAdjustment <= 0.0) return 0.0
-        return totalBeforePercentageAdjustment * cut / 100.0
+        return WizardDropTrendCaution.percentCut(totalBeforePercentageAdjustment, without, appliedPercentage)
     }
 
     /** Add insulin the wizard held back, to be given later as hourly doses. */
@@ -347,6 +345,18 @@ class BolusWizard @Inject constructor(
     // 2026-12-14: the caution's scale (1.0 = not applied, 0.5 = the full cut); path 2 is now scaled, not always 50%.
     var dropTrendCautionScale: Double = 1.0
     val dropTrendCautionApplied: Boolean get() = dropTrendCautionScale < 1.0
+    // 2026-12-14, per explicit request: the wizard percent this calculation would have used without the caution. Set by
+    // WizardDialog and QuickWizardEntry with dropTrendCautionScale. null: nothing is added (see cautionFullRequired).
+    var cautionStandingPercent: Double? = null
+
+    /**
+     * The real need without the falling-BG caution (2026-12-14, per explicit request): this dose plus what the caution
+     * really cut from the percent. Before, it was this dose divided by the caution's factor, which doubled the need when
+     * the percent was not cut (the % box ticked) and only the max bolus was: 14 Dec 18:24 counted 7.30 U for a 3.65 U
+     * dose, so the delayed part gave 2.5 U on top of the carb split's 2.40 U for the same insulin.
+     */
+    private fun cautionFullRequired(): Double =
+        calculatedTotalInsulin + (cautionStandingPercent?.let { percentCutHeldBack(it) } ?: 0.0)
     fun doCalc(
         profile: Profile,
         profileName: String,
@@ -645,6 +655,7 @@ class BolusWizard @Inject constructor(
                     (if (splitHeldUnits > 0.0) insulinAfterConstraints else maxBolusAllowed)
                 parts.add(
                     "Carb split: ${decimalFormatter.to2Decimal(residual)}U left, in parts every ${manualSplitBolusIntervalMins} min " +
+                        "for up to $SPLIT_RETRY_WINDOW_MIN min " +
                         // 2026-11-15: the gate as it is (see scheduleReducedPartsSplitBolus), not the old 7.0 rule
                         "while BG is 6.0 or more (and not falling below 8.0) and HP1 is 4.0 or more"
                 )
@@ -707,15 +718,15 @@ class BolusWizard @Inject constructor(
             // determination in commonProcessing()'s success callback) -- on the profile-50% path IC
             // itself is already halved by the profile switch, so normal IC = 2x ic; on the other two
             // paths ic was never touched. dropTrendCautionApplied's own fullRequired is computed
-            // separately (WizardDropTrendCaution.fullRequiredFromScaled -- undoes THAT rule's own
-            // wiz%/max-bolus scaling, not IC), and the larger of the two wins so either trigger's real
+            // separately (cautionFullRequired -- adds back what THAT rule really cut from the
+            // wiz%, not IC), and the larger of the two wins so either trigger's real
             // shortfall gets caught (see the real determination's own comment for why max(), not a
             // branch, handles the rare case of both firing together). Schedule (5min x 16 attempts, up
             // to 80min) is DelayedBolusWorker's own fixed poll -- see its companion object.
             val triggerLabel = if (delayedProfilePctPreview == 50) "profile=50%" else if (recent50TriggeredPreview) "recent50Triggered" else if (walkingSoonCutApplied) "walkingSoon" else "dropTrendCaution"
             val normalIc = delayedNormalIc(if (delayedProfilePctPreview == 50) ic / 2.0 else ic)
             val profileFullRequired = delayedProfileFullRequired(normalIc)
-            val cautionFullRequired = if (cautionDelays) WizardDropTrendCaution.fullRequiredFromScaled(calculatedTotalInsulin, dropTrendCautionScale) else 0.0
+            val cautionFullRequired = if (cautionDelays) cautionFullRequired() else 0.0
             val fullRequired = max(profileFullRequired, cautionFullRequired)
             // 2026-10-23, per explicit request: say what was held back and why, and that the part over MaxBolus is the carb split's
             val overMax = max(0.0, calculatedTotalInsulin - insulinAfterConstraints)
@@ -1213,8 +1224,8 @@ class BolusWizard @Inject constructor(
                                         // Since 2026-11-14: the Standard profile's IC at 100%, see delayedNormalIc()
                                         val normalIc = delayedNormalIc(if (delayedProfilePct == 50) ic / 2.0 else ic)
                                         val profileFullRequired = delayedProfileFullRequired(normalIc)
-                                        // dropTrendCautionApplied's own fullRequired undoes THAT rule's wiz%/
-                                        // max-bolus scaling directly (dropTrendCautionScale), unrelated
+                                        // dropTrendCautionApplied's own fullRequired adds back what THAT rule
+                                        // cut from the wiz% (cautionFullRequired, since 2026-12-14), unrelated
                                         // to IC -- when it's the ONLY trigger, profileFullRequired above still
                                         // comes out close to insulinAfterConstraints itself (percentageCorrection
                                         // already carries this rule's own reduction, so undoing IC alone doesn't
@@ -1225,7 +1236,7 @@ class BolusWizard @Inject constructor(
                                         // cuts the max bolus too, so the given dose (e.g. 1.2 U) undercounted the full need: the
                                         // follow-up then stopped short of the normal wizard percent. The part over max bolus that
                                         // the carb split gives is taken off by DelayedBolusWorker (splitShare), as before.
-                                        val cautionFullRequired = if (cautionDelays) WizardDropTrendCaution.fullRequiredFromScaled(calculatedTotalInsulin, dropTrendCautionScale) else 0.0
+                                        val cautionFullRequired = if (cautionDelays) cautionFullRequired() else 0.0
                                         val fullRequired = max(profileFullRequired, cautionFullRequired)
                                         // Block SMBs for the whole delayed-check window (16 × 5 min + margin).
                                         // DelayedBolusWorker releases the block early on delivery/give-up/cancel.
@@ -1444,7 +1455,7 @@ class BolusWizard @Inject constructor(
                 )
                 scheduleReducedPartsSplitBolus(residual, maxPart, iobBeforeFirstDose + givenNow, intervalMins, schedulingPct, myScheduleToken)
                 totalProjectedFutureSplitDoses += residual
-                noteDetails.add("carb split ${decimalFormatter.to2Decimal(residual)}U left, in parts every $intervalMins min while BG allows")
+                noteDetails.add("carb split ${decimalFormatter.to2Decimal(residual)}U left, in parts every $intervalMins min for up to $SPLIT_RETRY_WINDOW_MIN min while BG allows")
             }
         }
         // Shared baseline for the Warsaw-FPU series' OWN IOB-delta reduction: IOB right after the actual
@@ -1927,7 +1938,7 @@ class BolusWizard @Inject constructor(
     private fun scheduleReducedPartsSplitBolus(
         remainingResidual: Double, previousPartDose: Double, iobBaselineForNextGap: Double, intervalMins: Int, schedulingPct: Int, myScheduleToken: Long,
         deliverAt: Long = dateUtil.now() + T.mins(intervalMins.toLong()).msecs(),
-        retryDeadline: Long = dateUtil.now() + T.mins(150).msecs(),
+        retryDeadline: Long = dateUtil.now() + T.mins(SPLIT_RETRY_WINDOW_MIN.toLong()).msecs(),
         // Most recent skipped part (IOB rose enough that it calculated to 0U) that has NOT been written yet. Carb-split zeros
         // are deferred (2026-09-20, explicit request): only the LAST one is written, and only if the split then ends without
         // delivering anything more. Dropped when a later part is delivered.
@@ -1976,7 +1987,7 @@ class BolusWizard @Inject constructor(
                 return@postDelayed
             }
             if (dateUtil.now() > retryDeadline) {
-                aapsLogger.info(LTag.CORE, "ReducedSplitBolus: retry window (150min) exhausted — cancelling remaining ${remainingResidual}U")
+                aapsLogger.info(LTag.CORE, "ReducedSplitBolus: retry window (${SPLIT_RETRY_WINDOW_MIN}min) exhausted — cancelling remaining ${remainingResidual}U")
                 writeLastSkippedZero(lastSkippedZero)
                 cancelDoseNote(splitCancelWhat(remainingResidual), remainingResidual, "retry timeout exceeded", "Carb split", iobBaselineForNextGap)
                 setSplitPendingRemaining(0.0)
@@ -2514,3 +2525,6 @@ internal object FpuCarryOver {
 
     @Synchronized fun take(token: Long): Double = carry.remove(token) ?: 0.0
 }
+
+/** How long a carb split keeps trying to give its parts, from the first bolus (raised from 60 to 150 min on 15 Sep). */
+private const val SPLIT_RETRY_WINDOW_MIN = 150

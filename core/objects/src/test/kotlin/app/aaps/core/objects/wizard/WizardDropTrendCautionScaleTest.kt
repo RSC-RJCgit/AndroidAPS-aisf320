@@ -47,6 +47,15 @@ class WizardDropTrendCautionScaleTest {
         assertEquals(2.5, WizardDropTrendCaution.scaledMaxBolus(2.5, 0.05, 1.0), 0.0001)
         assertEquals(75, WizardDropTrendCaution.scaledWizPercent(100, 0.75))
         assertEquals(50, WizardDropTrendCaution.scaledWizPercent(100, 0.5))
-        assertEquals(2.0, WizardDropTrendCaution.fullRequiredFromScaled(1.5, 0.75), 0.0001)
+    }
+
+    @Test
+    fun theRealNeedAddsOnlyWhatThePercentCutRemoved() {
+        // 14 Dec 18:24: the % box was ticked, so the percent stayed 95; only the max bolus was cut. Nothing to add: the
+        // real need is the 3.65 U dose, not 3.65 / 0.5 = 7.30 U.
+        assertEquals(0.0, WizardDropTrendCaution.percentCut(totalBeforePercent = 4.35, percentWithoutCaution = 95.0, percentUsed = 95.0), 0.0001)
+        // The same meal with the percent halved by the caution (95 -> 47): 48% of 4.35 U is added back.
+        assertEquals(2.088, WizardDropTrendCaution.percentCut(totalBeforePercent = 4.35, percentWithoutCaution = 95.0, percentUsed = 47.0), 0.0001)
+        assertEquals(0.0, WizardDropTrendCaution.percentCut(totalBeforePercent = 0.0, percentWithoutCaution = 95.0, percentUsed = 47.0), 0.0001)
     }
 }

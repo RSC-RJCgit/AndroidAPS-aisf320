@@ -231,6 +231,7 @@ class QuickWizardEntry @Inject constructor(
         wizard.delayFpuInsteadOfCancel = retryFpuLater()
         // A fourth DelayedBolusWorker reason, as in the dialog: the held-back part can follow once BG rises.
         wizard.dropTrendCautionScale = dropTrendCautionScale
+        wizard.cautionStandingPercent = percentBeforeCaution.toDouble()
         // The calculator's remembered "Give it with the carb split" choice (2026-11-14)
         wizard.giveRestWithSplit = preferences.get(BooleanKey.WizardGiveRestWithSplit)
         // Give rest later (2026-11-12, per explicit request, from v4): what the caution cut from the % is given later in the
