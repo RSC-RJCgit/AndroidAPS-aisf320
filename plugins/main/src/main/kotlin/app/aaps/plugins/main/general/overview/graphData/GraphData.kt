@@ -49,10 +49,9 @@ import kotlin.math.abs
 import kotlin.math.max
 
 // Share of graph5's height, from the top, used by the SMB / acce weight / pp weight / profile basal / insulinReq lines. See
-// addTopBandLines(). 0.28 with four lanes; 0.35 since the fifth (insReq) lane, 2026-12-12, so each lane keeps its height.
+// addTopBandLines(). 0.28 with four lanes; 0.35 since the fifth (insReq) lane, 2026-12-12. No lanes since 2026-12-15: every
+// line uses the whole band, with 0 on the band bottom.
 private const val TOP_BAND_FRACTION = 0.35
-// Number of lanes in graph5's top band, one per line.
-private const val TOP_BAND_LANES = 5
 
 /** The highest basal hangs this share of the IOB graph's height down from its top edge (2026-11-20). */
 private const val HANGING_BASAL_SHARE = 0.25
@@ -488,18 +487,18 @@ class GraphData @Inject constructor(
     }
 
     // SMB / acce ISF weight / pp ISF weight / profile basal lines in the top band of graph5 (moved 2026-10-04 from graph4's
-    // bottom half), always drawn on graph5, including in BGL-only mode. The band is the top 28% of the panel's Y range,
-    // split into four lanes (one per line, see the scale below). Must be called AFTER graph5's own
+    // bottom half), always drawn on graph5, including in BGL-only mode. The band is the top 35% of the panel's Y range,
+    // and every line uses all of it, from 0 on the band bottom (see the scale below). Must be called AFTER graph5's own
     // scale-setting series (addBgReadings/addBasals/...) so maxY is final.
     fun addTopBandLines() {
         if (maxY <= 0.0 || maxY == Double.MIN_VALUE) return
         // Raise the top of the panel so the band's lower edge sits at the high mark (or the highest glucose, when higher):
-        // the four lanes then lie above the green range and the curve instead of on top of them.
+        // the band then lies above the green range and the curve instead of on top of them.
         maxY = max(maxY, preferences.get(UnitDoubleKey.OverviewHighMark)) / (1.0 - TOP_BAND_FRACTION)
         val bandHeight = TOP_BAND_FRACTION * maxY
         overviewData.bottomHalfScale.shift = maxY - bandHeight
-        // The series hold lane + 0..0.9 (lane 0..4: SMBdel, aISFwt, ppISFwt, profBasal, insReq), so one lane = a fifth of the band.
-        overviewData.bottomHalfScale.multiplier = bandHeight / TOP_BAND_LANES
+        // The series hold 0..0.95 (SMBdel, aISFwt, ppISFwt, profBasal, insReq, each 0 to its own top), so 1 = the whole band.
+        overviewData.bottomHalfScale.multiplier = bandHeight
         addSeries(overviewData.bottomSmbSeries as LineGraphSeries<ScaledDataPoint>)
         addSeries(overviewData.bottomAcceWtSeries as LineGraphSeries<ScaledDataPoint>)
         addSeries(overviewData.bottomPpWtSeries as LineGraphSeries<ScaledDataPoint>)

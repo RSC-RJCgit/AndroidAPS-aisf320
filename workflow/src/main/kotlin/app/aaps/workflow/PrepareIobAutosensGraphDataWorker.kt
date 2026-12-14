@@ -46,9 +46,11 @@ import app.aaps.core.utils.receivers.DataWorkerStorage
 import kotlinx.coroutines.Dispatchers
 import javax.inject.Inject
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.round
 
 class PrepareIobAutosensGraphDataWorker(
     context: Context,
@@ -823,11 +825,12 @@ class PrepareIobAutosensGraphDataWorker(
             it.thickness = 3
         }
 
-        // Graph5 top-band lines, per AIV cycle: SMB delivery ratio, acce ISF weight, pp ISF weight, profile basal and insulinReq. Each
-        // has its own lane (0..4 from the bottom) and is stored as lane + 0.9 * position, where position is 0..1 between that
-        // line's own LOWEST and HIGHEST value over the last 24 hours (so each line always uses its full lane; a flat line sits
-        // mid-lane). GraphData.addTopBandLines() sets bottomHalfScale (shift + multiplier) so the five lanes fill graph5's
-        // top band without overlapping. The "lowest-highest" texts go to overviewData.topBandRangeLabels for the legend.
+        // Graph5 top-band lines, per AIV cycle: SMB delivery ratio, acce ISF weight, pp ISF weight, profile basal and insulinReq.
+        // Since 2026-12-15 (per explicit request, as in v4) there are no lanes: every line uses the whole band and is stored as
+        // 0.95 * position, where position is 0..1 between 0 and the line's top. The top is the line's HIGHEST value over the last
+        // 24 hours, rounded up (insReq: fixed 1 U). So 0 always sits on the band bottom and the distance from 0 can be read.
+        // GraphData.addTopBandLines() sets bottomHalfScale (shift + multiplier) so 0..1 fills graph5's top band. The "0-top"
+        // texts go to overviewData.topBandRangeLabels for the legend.
         // (Moved 2026-10-04 from graph4's bottom half; the Scale name is kept.) pp weight is not a persisted AIV field --
         // it is parsed from the nearest APSResult reason text (same source AutoIsfHistoryExporter.ppWeightStr uses).
         // Profile basal is the active profile's basal rate at each cycle (step-like).
@@ -849,34 +852,33 @@ class PrepareIobAutosensGraphDataWorker(
                     ppRaw.add(aiv.timestamp to ppPoints[pi].second)
                 profileFunction.getProfile(aiv.timestamp)?.getBasal(aiv.timestamp)?.let { basal -> basalRaw.add(aiv.timestamp to basal) }
             }
-            // Position inside the last-24-hour range (older points clip at the lane edges). If nothing is that recent, all points are used.
+            // The top is the last-24-hour highest (older points above it clip at the band top). If nothing is that recent, all points are used.
             val dayAgo = now.toLong() - 24 * 60 * 60 * 1000L
             val rangeLabels: MutableList<String> = ArrayList()
-            // fixedRange: the lane uses that lowest-highest range instead of the last-24-hour one (values outside clip at the edges).
-            fun lane(lane: Int, raw: List<Pair<Long, Double>>, fixedRange: Pair<Double, Double>? = null): MutableList<ScaledDataPoint> {
+            // step: the top is rounded up to this, and is never below it. fixedTop: that top instead of the last-24-hour one.
+            fun line(raw: List<Pair<Long, Double>>, step: Double, fixedTop: Double? = null): MutableList<ScaledDataPoint> {
                 val points: MutableList<ScaledDataPoint> = ArrayList()
                 if (raw.isEmpty()) {
                     rangeLabels.add("")
                     return points
                 }
                 val recent = raw.filter { it.first >= dayAgo }.ifEmpty { raw }
-                val lo = fixedRange?.first ?: recent.minOf { it.second }
-                val hi = fixedRange?.second ?: recent.maxOf { it.second }
+                val hi = fixedTop ?: maxOf(step, ceil(recent.maxOf { it.second } / step - 1e-9) * step)
                 raw.forEach { (time, value) ->
-                    val position = if (hi - lo < 1e-9) 0.5 else ((value - lo) / (hi - lo)).coerceIn(0.0, 1.0)
-                    points.add(ScaledDataPoint(time, lane + position * 0.9, bottomScale))
+                    val position = (value / hi).coerceIn(0.0, 1.0)
+                    points.add(ScaledDataPoint(time, position * 0.95, bottomScale))
                 }
-                fun tidy(v: Double) = (kotlin.math.round(v * 100.0) / 100.0).toString().removeSuffix(".0")
-                rangeLabels.add("${tidy(lo)}-${tidy(hi)}")
+                fun tidy(v: Double) = (round(v * 100.0) / 100.0).toString().removeSuffix(".0")
+                rangeLabels.add("0-${tidy(hi)}")
                 return points
             }
-            val smbArr = lane(0, smbRaw)
-            val acceWtArr = lane(1, acceRaw)
-            val ppWtArr = lane(2, ppRaw)
-            val profileBasalArr = lane(3, basalRaw)
-            // 2026-12-12, per explicit request: the loop's insulinReq on a fixed 0..2 U lane (a 24-hour range would flatten the day
-            // after one big value). Below 0 sits on the lane bottom, above 2 U on its top; the tap popup shows the real value.
-            val insReqArr = lane(4, insReqRaw, INS_REQ_LANE_MIN to INS_REQ_LANE_MAX)
+            val smbArr = line(smbRaw, TOP_BAND_ROUND_STEP)
+            val acceWtArr = line(acceRaw, TOP_BAND_ROUND_STEP)
+            val ppWtArr = line(ppRaw, TOP_BAND_ROUND_STEP)
+            val profileBasalArr = line(basalRaw, PROFILE_BASAL_BAND_ROUND_STEP)
+            // 2026-12-12, per explicit request: the loop's insulinReq on a fixed 0..1 U range (a 24-hour range would flatten the day
+            // after one big value). Below 0 sits on the band bottom, above 1 U on its top; the tap popup shows the real value.
+            val insReqArr = line(insReqRaw, TOP_BAND_ROUND_STEP, INS_REQ_TOP)
             data.overviewData.topBandRangeLabels = rangeLabels
             data.overviewData.topBandRawValues = listOf(smbRaw, acceRaw, ppRaw, basalRaw, insReqRaw)
             data.overviewData.bottomSmbSeries = LineGraphSeries(Array(smbArr.size) { i -> smbArr[i] }).also {
@@ -1013,6 +1015,11 @@ class PrepareIobAutosensGraphDataWorker(
     }
 }
 
-// Fixed range of graph5's insReq lane, in U (2026-12-12).
-private const val INS_REQ_LANE_MIN = 0.0
-private const val INS_REQ_LANE_MAX = 2.0
+// Fixed top of graph5's insReq line, in U (2026-12-12; 1 U since 2026-12-15, as in v4: night values of 0 to 0.5 U were too thin).
+private const val INS_REQ_TOP = 1.0
+
+// Graph5's SMBdel, aISFwt and ppISFwt tops are rounded up to this.
+private const val TOP_BAND_ROUND_STEP = 0.05
+
+// Graph5's profBasal top is rounded up to this, in U/h.
+private const val PROFILE_BASAL_BAND_ROUND_STEP = 0.1
