@@ -10579,7 +10579,8 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                     addCarePortalNote("NLo90Off")
                 }
             } else {
-                if (floorFrom.isNotBlank() || floorUntil != 0L) clearNightFloor()
+                // Kept while another timed switch (HnAM) runs on top of the floor, see nightFloorRecordExpired
+                if (nightFloorRecordExpired(floorFrom, floorUntil, now)) clearNightFloor()
                 val minutes = nightLowFloorMinutes(
                     minuteOfDay, dev, ladderIndexOf(running, lowRoleLadder),
                     plainPermanent100 = !reductionStillRuns(),

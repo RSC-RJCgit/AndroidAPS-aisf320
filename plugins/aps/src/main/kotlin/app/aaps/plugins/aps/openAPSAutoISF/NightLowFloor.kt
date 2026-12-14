@@ -50,3 +50,12 @@ internal fun nightFloorShouldEnd(minutesRunning: Long, deviationMgdl: Double?, b
  */
 internal fun nightFloorRoleName(running: String, floorTarget: String, floorFrom: String, floorUntilMs: Long, nowMs: Long): String =
     if (floorFrom.isNotBlank() && floorTarget.isNotBlank() && running == floorTarget && nowMs < floorUntilMs) floorFrom else running
+
+/**
+ * 2026-12-15, per explicit request: whether the night floor record (the profile it replaced and its end time) can be
+ * cleared. Only once its end time has passed. 15 Dec Live: at 03:42 HnAM put Profile110 on top of the floor for 30 min.
+ * The floor saw "not my profile" and cleared its record, so when Profile90 came back at 04:12 nothing ended it early:
+ * it ran to 06:00 while BG fell from 6.8 to 4.9 with Dev negative, with neutral 0.6 U/h temps at 05:14 and 06:02.
+ */
+internal fun nightFloorRecordExpired(floorFrom: String, floorUntilMs: Long, nowMs: Long): Boolean =
+    (floorFrom.isNotBlank() || floorUntilMs != 0L) && nowMs >= floorUntilMs

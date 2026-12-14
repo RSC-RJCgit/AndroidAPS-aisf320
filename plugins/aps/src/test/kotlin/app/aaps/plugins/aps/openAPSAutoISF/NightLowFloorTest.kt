@@ -49,4 +49,16 @@ class NightLowFloorTest {
         assertThat(nightFloorRoleName("Profile80", "Profile90", "Profile70", until, until - 1)).isEqualTo("Profile80")
         assertThat(nightFloorRoleName("Profile90", "Profile90", "", until, until - 1)).isEqualTo("Profile90")
     }
+
+    // 15 Dec Live: HnAM put Profile110 on top of the floor from 03:42 to 04:12. The record must survive that, so the floor
+    // can still end early when Profile90 comes back.
+    @Test fun recordIsKeptUntilItsEndTime() {
+        val until = 1_000_000L
+        assertThat(nightFloorRecordExpired("Profile70", until, until - 1)).isFalse()
+        assertThat(nightFloorRecordExpired("Profile70", until, until)).isTrue()
+        assertThat(nightFloorRecordExpired("", 0L, until)).isFalse() // nothing saved, nothing to clear
+        // While Profile110 runs on top, the tier rules see Profile110; once Profile90 is back, the replaced profile again
+        assertThat(nightFloorRoleName("Profile110", "Profile90", "Profile70", until, until - 60_000L)).isEqualTo("Profile110")
+        assertThat(nightFloorRoleName("Profile90", "Profile90", "Profile70", until, until - 30_000L)).isEqualTo("Profile70")
+    }
 }
