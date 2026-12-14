@@ -258,6 +258,33 @@ class AfterFastRiseSmbTest {
         assertEquals(0.75, afterFastRiseSmb(boost).microBolus, 0.001)
     }
 
+    @Test
+    fun theFirstUamBoostOfARiseSkipsBothCapsAndGetsTheFastRiseCutsBack() {
+        // 14 Dec 12:40: 0.9 U already in the 30 min cap of 1.79 U and 0.5 U in the 10 min cap
+        val input = quiet(microBolus = 1.1).copy(
+            uncappedMicroBolus = 1.5,
+            smbSum30 = 0.9,
+            smbSum10 = 0.5,
+            cap30 = 1.79,
+            uamBoostThisCycle = true,
+            firstRiseBoost = true,
+        )
+        val first = afterFastRiseSmb(input)
+        assertEquals(1.5, first.microBolus, 0.001)
+        assertEquals("Boost restore SMB 1.5.  UamBst1st: 30/10min caps not applied ", first.reason)
+        // Any later boost keeps both caps
+        val later = afterFastRiseSmb(input.copy(firstRiseBoost = false))
+        assertEquals(0.85, later.microBolus, 0.001)
+    }
+
+    @Test
+    fun theFirstUamBoostOfARiseStillKeepsTheUnderSevenAndAHalfPause() {
+        val result = afterFastRiseSmb(
+            quiet(microBolus = 1.5).copy(bg = 7.0 * 18.0, sub75Cooldown = true, uamBoostThisCycle = true, firstRiseBoost = true)
+        )
+        assertEquals(0.0, result.microBolus, 0.001)
+    }
+
     private fun quiet(
         tier: FastRiseSizeTier = FastRiseSizeTier.None,
         microBolus: Double = 1.0,

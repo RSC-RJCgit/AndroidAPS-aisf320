@@ -46,6 +46,42 @@ class Tier3BoostTest {
     }
 
     @Test
+    fun theFirstBoostOfARiseUsesNinetyPercentOfInsReq() {
+        // 14 Dec 12:40 Live: InsReq 1.71 U, SMB delivery ratio 0.6 (unrestricted, so the ratio skip does not apply)
+        fun boost(firstRise: Boolean) = tier3BoostMicroBolus(
+            enabled = true, hour = 12, daytimeBypass = false, unrestricted = true, mildThisCycle = true, bg3ThisCycle = false,
+            uamBoostRecent = false, smbDeliveryRatio = 0.6, microBolus = 0.25, insulinReq = 1.71, basal = 0.4, maxBolusSetting = 2.5,
+            maxIob = 9.5, maxIobPercent = 45.0, scaleSetting = 1.0, profilePercent = 100, bg = 119.0, targetBg = 83.0,
+            targetBgOffsetMgdl = 97.0, iob = 1.58, cob = 0.0, delta = 6.5, longAvgDelta = 3.0, bgAcceleration = 0.0,
+            recentLowBg = 999.0, roundSmbTo = 20.0, firstRiseBoost = firstRise,
+        )
+        val first = boost(true)
+        assertEquals(1.5, first.microBolus, 0.001)
+        assertTrue(first.firstRise)
+        assertTrue(first.reason.contains("UamBst1st 90% InsReq 1.54U"), first.reason)
+        val usual = boost(false)
+        assertFalse(usual.firstRise)
+        assertTrue(usual.microBolus < 1.5, "${usual.microBolus}")
+        assertTrue(firstRiseBoostAllowed(Int.MAX_VALUE))
+        assertTrue(firstRiseBoostAllowed(60))
+        assertFalse(firstRiseBoostAllowed(59))
+    }
+
+    @Test
+    fun theFirstBoostOfARiseStillStopsAtTheIobCeiling() {
+        val result = tier3BoostMicroBolus(
+            enabled = true, hour = 12, daytimeBypass = false, unrestricted = false, mildThisCycle = true, bg3ThisCycle = false,
+            uamBoostRecent = false, smbDeliveryRatio = 0.5, microBolus = 0.1, insulinReq = 3.0, basal = 0.4, maxBolusSetting = 2.5,
+            maxIob = 9.5, maxIobPercent = 45.0, scaleSetting = 1.0, profilePercent = 100, bg = 140.0, targetBg = 100.0,
+            targetBgOffsetMgdl = 100.0, iob = 3.5, cob = 0.0, delta = 2.0, longAvgDelta = 1.0, bgAcceleration = 0.0,
+            recentLowBg = 999.0, roundSmbTo = 20.0, firstRiseBoost = true,
+        )
+        // 45% of 9.5 = 4.275 U ceiling, IOB 3.5: 0.775 U left, rounded down to 0.75
+        assertEquals(0.75, result.microBolus, 0.001)
+        assertEquals(0.775, result.finalIobAllowance!!, 0.001)
+    }
+
+    @Test
     fun theBlockedAndSkippedCasesKeepTheirNotesAndAddTheScriptDebugLine() {
         val night = tier3BoostMicroBolus(
             enabled = true, hour = 3, daytimeBypass = false, unrestricted = false, mildThisCycle = true, bg3ThisCycle = false,

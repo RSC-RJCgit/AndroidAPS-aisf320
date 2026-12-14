@@ -13,7 +13,21 @@ internal data class Tier3Result(
     val reason: String,
     /** Extra lines for the script debug, one per line. Empty when there is nothing to add. */
     val console: String = "",
+    /** True when this raise is the first UAM boost of a rise (see [FIRST_RISE_BOOST_GAP_MIN]). */
+    val firstRise: Boolean = false,
 )
+
+/**
+ * First UAM boost of a rise (2026-12-14, per explicit request, "A2", same as 3426): when no UAM boost was given in the last
+ * [FIRST_RISE_BOOST_GAP_MIN] minutes, the boost may be [FIRST_RISE_BOOST_SHARE] of InsReq. That boost is not cut by the
+ * stacking trim or the 30 and 10 min SMB caps; the IOB ceiling and the max bolus still apply, and it counts in the caps for
+ * the SMBs after it. 14 Dec Live 12:40: InsReq 1.71 U at BG 6.6 rising, the boost was cut to 0.85 U by the 30 min cap, and BG
+ * went on to 9.4. InsReq later in a rise ran about twice the real need, so only the first boost gets the larger share.
+ */
+internal const val FIRST_RISE_BOOST_SHARE = 0.9
+internal const val FIRST_RISE_BOOST_GAP_MIN = 60
+
+internal fun firstRiseBoostAllowed(uamBstMinutesAgo: Int): Boolean = uamBstMinutesAgo >= FIRST_RISE_BOOST_GAP_MIN
 
 // Raises the ordinary SMB when a mild or bg3 rise fired this cycle and the size checks pass.
 // A recent UamBst, or a live delivery ratio above 0.50, skips the raise unless the unrestricted switch is on.
@@ -46,6 +60,7 @@ internal fun tier3BoostMicroBolus(
     recentLowBg: Double,
     roundSmbTo: Double,
     riseHold: Boolean = false,
+    firstRiseBoost: Boolean = false,
 ): Tier3Result {
     val unchanged = Tier3Result(microBolus, false, null, false, "")
     if (!enabled) return unchanged
@@ -95,10 +110,11 @@ internal fun tier3BoostMicroBolus(
     val basalScaleCandidate = if (includeMultipliedUsual) min(1.2 * boostInsulinReq, boostMax) else boostInsulinReq
     val baselineRatioCandidate = min(insulinReq / insulinDivisor, boostMax)
     val boostedUsual = min(microBolus * scale, boostMax)
+    val firstRiseCandidate = if (firstRiseBoost) min(insulinReq * FIRST_RISE_BOOST_SHARE, boostMax) else 0.0
     val uncapped = if (includeMultipliedUsual) {
-        max(basalScaleCandidate, max(boostedUsual, baselineRatioCandidate))
+        max(firstRiseCandidate, max(basalScaleCandidate, max(boostedUsual, baselineRatioCandidate)))
     } else {
-        max(basalScaleCandidate, baselineRatioCandidate)
+        max(firstRiseCandidate, max(basalScaleCandidate, baselineRatioCandidate))
     }
     val capped = if (unrestricted || riseHold) uncapped else min(uncapped, allowance)
     val rounded = if (roundSmbTo > 0.0) floor(capped * roundSmbTo) / roundSmbTo else capped
@@ -110,6 +126,7 @@ internal fun tier3BoostMicroBolus(
         enhanced = true
         finalAllowance = if (unrestricted) null else allowance
         notes.append("UAM Boost candidate ${twoDec(microBolus)} -> ${twoDec(smb)}U; IOB ceiling ${oneDec(maxIobPercent)}%=${twoDec(boostMaxIob)}U; ")
+        if (firstRiseBoost) notes.append("UamBst1st ${(FIRST_RISE_BOOST_SHARE * 100).toInt()}% InsReq ${twoDec(firstRiseCandidate)}U, stack trim and 30/10min caps off; ")
         console.append(">>> TIER 3: UAM Boost candidate <<<\n")
         console.append("Tier 3 usual SMB ${twoDec(microBolus)}U x scale ${twoDec(scale)} = ${twoDec(boostedUsual)}U before Tier 3 ceilings\n")
         console.append(
@@ -142,7 +159,7 @@ internal fun tier3BoostMicroBolus(
             }
         }
     }
-    return Tier3Result(smb, enhanced, finalAllowance, fastCarb, notes.toString(), console.toString())
+    return Tier3Result(smb, enhanced, finalAllowance, fastCarb, notes.toString(), console.toString(), firstRise = enhanced && firstRiseBoost)
 }
 
 private fun twoDec(value: Double): Double = kotlin.math.round(value * 100.0) / 100.0

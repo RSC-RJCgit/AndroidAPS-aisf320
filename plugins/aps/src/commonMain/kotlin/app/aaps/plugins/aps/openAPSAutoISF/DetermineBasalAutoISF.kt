@@ -880,6 +880,8 @@ internal data class AfterFastRiseInput(
     val riseReliefActive: Boolean = false,
     /** A Tier 3 UAM boost won this cycle. HpBudget then never makes the SMB smaller than without HpBudget. */
     val uamBoostThisCycle: Boolean = false,
+    /** This cycle's boost is the first UAM boost of a rise: the FastRise cuts go back and the 30/10 min caps are off. */
+    val firstRiseBoost: Boolean = false,
 )
 
 /** HpBudget limit in U: what takes HP2 down to 5.5 mmol. 0 when HP2 or ISF is missing. */
@@ -940,7 +942,7 @@ internal fun afterFastRiseSmb(input: AfterFastRiseInput): SmbStepResult {
     val restored = fastRiseBoostRestore(
         microBolus = smb,
         uncappedMicroBolus = input.uncappedMicroBolus,
-        smbBoostRecent = input.smbBoostRecent,
+        smbBoostRecent = input.smbBoostRecent || input.firstRiseBoost,
         nightFrSkipActive = input.nightFrSkipActive,
         uamBoostRecent = input.uamBoostRecent,
         uamBstMinutesAgo = input.uamBstMinutesAgo,
@@ -980,6 +982,16 @@ internal fun afterFastRiseSmb(input: AfterFastRiseInput): SmbStepResult {
         )
         smb = taper.microBolus
         reason.append(taper.reason)
+    }
+    if (input.firstRiseBoost) {
+        // A2: the first UAM boost of a rise skips both caps; it still counts in them for the SMBs after it
+        reason.append(" UamBst1st: 30/10min caps not applied ")
+        val sub75 = sub75CooldownCut(smb, input.sub75Cooldown, input.bg)
+        smb = sub75.microBolus
+        reason.append(sub75.reason)
+        if (input.roundSmbTo > 0.0 && smb.isFinite()) smb = floor(smb * input.roundSmbTo) / input.roundSmbTo
+        if (!smb.isFinite() || smb <= 0.0) smb = 0.0
+        return SmbStepResult(smb, reason.toString(), console.toString(), stepCut)
     }
     if (input.highRiseCapRelease) reason.append(" HighRiseCapRelease (BG ${twoDecimals(input.bg / 18.0182)}, IOB ${twoDecimals(input.iob)}) ")
     val cap30Used = if (input.highRiseCapRelease) max(input.cap30, 3.2) else input.cap30
@@ -2417,6 +2429,7 @@ class DetermineBasalAutoISF(
                     recentLowBg = recentLowBg,
                     roundSmbTo = roundSMBTo,
                     riseHold = riseHold,
+                    firstRiseBoost = firstRiseBoostAllowed(uamBstMinutesAgo),
                 )
                 val tier3 = tier3At(uamBoostScale)
                 if (tier3WalkingFactor > 0.0 && tier3WalkingFactor < 1.0) {
@@ -2580,6 +2593,7 @@ class DetermineBasalAutoISF(
                             sensMgdl = sens,
                             riseReliefActive = riseReliefActive,
                             uamBoostThisCycle = tier3Enhanced,
+                            firstRiseBoost = tier3.firstRise,
                             smbBoostRecent = smbBoostRecent,
                             nightFrSkipActive = nightFrSkipActive,
                             uamBoostRecent = uamBoostRecent,
