@@ -550,8 +550,11 @@ class BolusWizard(
         val usualLeft = if (rapidFallForSplit) walkLeft else walkLeft + aboveMax
         val rapidLeft = if (rapidFallForSplit) aboveMax else 0.0
         return listOfNotNull(
-            rh.gs(InterfacesStrings.wizard_split_leftover, usualLeft, splitIntervalMinutes).takeIf { usualLeft >= step / 2.0 },
-            rh.gs(InterfacesStrings.wizard_split_leftover, rapidLeft, SPLIT_RAPID_FALL_INTERVAL_MINUTES).takeIf { rapidLeft >= step / 2.0 }
+            // 2026-12-14, per explicit request: the note says how long the split keeps trying, so it does not read as open-ended.
+            rh.gs(InterfacesStrings.wizard_split_leftover_window, usualLeft, splitIntervalMinutes, SPLIT_LEFTOVER_DEADLINE_MINUTES)
+                .takeIf { usualLeft >= step / 2.0 },
+            rh.gs(InterfacesStrings.wizard_split_leftover_window, rapidLeft, SPLIT_RAPID_FALL_INTERVAL_MINUTES, SPLIT_RAPID_FALL_DEADLINE_MINUTES)
+                .takeIf { rapidLeft >= step / 2.0 }
         )
     }
 
