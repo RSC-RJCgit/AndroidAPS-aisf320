@@ -158,8 +158,9 @@ class QuickWizardEntry(
             smallMeal = smallMeal(),
         )
         val bgMgdl = lastBG.value
-        val percentage = if (dropTrendCautionNow(bgMgdl, glucoseStatusProvider, preferences, iobCobCalculator, persistenceLayer, dateUtil))
-            min(extra.percentage, WizardDropTrendCaution.scaledWizPercent(extra.percentage))
+        val cautionScale = dropTrendCautionScaleNow(bgMgdl, glucoseStatusProvider, preferences, iobCobCalculator, persistenceLayer, dateUtil)
+        val percentage = if (cautionScale < 1.0)
+            min(extra.percentage, WizardDropTrendCaution.scaledWizPercent(extra.percentage, cautionScale))
         else extra.percentage
         val walking = when (walkingSoon()) {
             ALWAYS -> true

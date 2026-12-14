@@ -24,8 +24,11 @@ import kotlin.math.round
  * Path 5 is ActivityProf50%: the 6.8 mmol activity temp target running (15 minutes or longer, so not a short
  * post-bolus one), glucose at or under 8.5 mmol and delta at or below +0.10 mmol.
  *
- * Both the max bolus ([scaledMaxBolus], for this calculation and its commit) and the wizard percent are halved. The
- * fat and protein plan is left as it is. Later doses are left to their own checks.
+ * Both the max bolus ([scaledMaxBolus], for this calculation and its commit) and the wizard percent are cut by [scale].
+ * Paths 1, 3, 4 and 5 halve them. Path 2 is scaled (2026-12-14, per explicit request, see [path2Scale]): the cut grows
+ * with the insulin the rise does not explain, from none to half. Before, any IOB over 0.3 U at a flat BG under 5.5 halved
+ * the dose (14 Dec, 18:24: 0.5 U IOB at BG 5.5 halved a meal bolus to 1.25 U).
+ * The fat and protein plan is left as it is. Later doses are left to their own checks.
  */
 object WizardDropTrendCaution {
 
@@ -37,6 +40,11 @@ object WizardDropTrendCaution {
     const val DELTA_THRESHOLD_MGDL = -2.7
     const val SDELTA_THRESHOLD_MGDL = -1.8
     const val IOB_PER_MMOL_RISE = 3.0
+    // Path 2 is scaled (2026-12-14): no cut while IOB is at most this much over IOB_PER_MMOL_RISE x rise ...
+    const val PATH2_NO_CUT_EXCESS_U = 1.0
+    // ... and the full SCALE cut from this much over it. Linear in between, in steps of SCALE_STEP.
+    const val PATH2_FULL_CUT_EXCESS_U = 4.0
+    const val SCALE_STEP = 0.05
     private const val MMOL_TO_MGDL = 18.0182
 
     // Path 3 (prepare Set50% block 3)
@@ -65,7 +73,30 @@ object WizardDropTrendCaution {
         return iobUnits > riseMmol * IOB_PER_MMOL_RISE
     }
 
+    /** Path 2's factor (2026-12-14): 1.0 (no cut) while IOB is at most [PATH2_NO_CUT_EXCESS_U] over what the rise
+     *  explains, [SCALE] from [PATH2_FULL_CUT_EXCESS_U] over it, linear in between, rounded to [SCALE_STEP]. */
+    fun path2Scale(iobUnits: Double, bgRiseMgdl: Double): Double {
+        val riseMmol = (bgRiseMgdl / MMOL_TO_MGDL).coerceAtLeast(0.1)
+        val excess = iobUnits - riseMmol * IOB_PER_MMOL_RISE
+        val part = ((excess - PATH2_NO_CUT_EXCESS_U) / (PATH2_FULL_CUT_EXCESS_U - PATH2_NO_CUT_EXCESS_U)).coerceIn(0.0, 1.0)
+        val raw = 1.0 - (1.0 - SCALE) * part
+        return (round(raw / SCALE_STEP) * SCALE_STEP).coerceIn(SCALE, 1.0)
+    }
+
     fun applies(
+        delta: Double,
+        shortAvgDelta: Double,
+        bgMgdl: Double,
+        hp1Mmol: Double?,
+        iobUnits: Double,
+        bgRiseMgdl: Double,
+        minuteOfDay: Int? = null,
+        activityTempTarget: Boolean = false,
+    ): Boolean = scale(delta, shortAvgDelta, bgMgdl, hp1Mmol, iobUnits, bgRiseMgdl, minuteOfDay, activityTempTarget) < 1.0
+
+    /** The factor for this calculation: 1.0 = no caution, [SCALE] = the full cut. Paths 1, 3, 4 and 5 give [SCALE],
+     *  path 2 gives [path2Scale]; the lower one wins. */
+    fun scale(
         delta: Double,
         shortAvgDelta: Double,
         bgMgdl: Double,
@@ -75,25 +106,26 @@ object WizardDropTrendCaution {
         /** Minutes since local midnight; null skips path 4. */
         minuteOfDay: Int? = null,
         activityTempTarget: Boolean = false,
-    ): Boolean {
+    ): Double {
         val fastFall = delta <= DELTA_THRESHOLD_MGDL && shortAvgDelta <= SDELTA_THRESHOLD_MGDL
         val lowOrPredictedLow = bgMgdl < BGL_THRESHOLD_MGDL || (hp1Mmol != null && hp1Mmol < HP1_THRESHOLD_MMOL)
-        val insulinHighForRise = bgMgdl < HALF_ONLY_BELOW_MGDL && iobDisproportionateToRise(iobUnits, bgRiseMgdl)
         val lowAndFalling = bgMgdl < LOW_FALL_BG_MGDL && delta <= LOW_FALL_DELTA_MGDL
         val eveningFall = minuteOfDay != null && minuteOfDay >= EVENING_START_MINUTE &&
             bgMgdl <= EVENING_BG_MGDL && delta <= EVENING_DELTA_MGDL && shortAvgDelta <= EVENING_SDELTA_MGDL
         val activity = activityTempTarget && bgMgdl <= ACTIVITY_BG_MGDL && delta <= ACTIVITY_DELTA_MGDL
-        return (fastFall && lowOrPredictedLow) || insulinHighForRise || lowAndFalling || eveningFall || activity
+        val otherPaths = if ((fastFall && lowOrPredictedLow) || lowAndFalling || eveningFall || activity) SCALE else 1.0
+        val path2 = if (bgMgdl < HALF_ONLY_BELOW_MGDL) path2Scale(iobUnits, bgRiseMgdl) else 1.0
+        return min(otherPaths, path2)
     }
 
-    /** Half of [base], rounded down to the pump step, at least one step and never above [base]. */
-    fun scaledMaxBolus(base: Double, bolusStep: Double): Double {
+    /** [base] times [scale], rounded down to the pump step, at least one step and never above [base]. */
+    fun scaledMaxBolus(base: Double, bolusStep: Double, scale: Double = SCALE): Double {
         val step = if (bolusStep > 0.0) bolusStep else 0.05
-        val scaled = floor(base * SCALE / step + 1e-6) * step
+        val scaled = floor(base * scale / step + 1e-6) * step
         val rounded = round(scaled * 1000.0) / 1000.0
         return min(base, rounded.coerceAtLeast(min(base, step)))
     }
 
-    /** Half of [basePercent], at least 1. */
-    fun scaledWizPercent(basePercent: Int): Int = (basePercent * SCALE).toInt().coerceAtLeast(1)
+    /** [basePercent] times [scale], rounded down, at least 1. */
+    fun scaledWizPercent(basePercent: Int, scale: Double = SCALE): Int = (basePercent * scale + 1e-6).toInt().coerceAtLeast(1)
 }

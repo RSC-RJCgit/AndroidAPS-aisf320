@@ -48,7 +48,7 @@ import app.aaps.core.keys.IntKey
 import app.aaps.core.keys.StringNonKey
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.objects.wizard.walkingSoonStepCounts
-import app.aaps.core.objects.wizard.dropTrendCautionNow
+import app.aaps.core.objects.wizard.dropTrendCautionScaleNow
 import app.aaps.core.objects.constraints.ConstraintObject
 import app.aaps.core.objects.extensions.round
 import app.aaps.core.objects.extensions.valueToUnits
@@ -494,8 +494,8 @@ class WizardDialogViewModel(
         savedSafetyMaxBolus ?: preferences.get(DoubleKey.SafetyMaxBolus).also { savedSafetyMaxBolus = it }
 
     // Shared with QuickWizard (2026-10-21), see WizardLiveChecks
-    private suspend fun dropTrendCautionApplies(bgMgdl: Double): Boolean =
-        dropTrendCautionNow(bgMgdl, glucoseStatusProvider, preferences, iobCobCalculator, persistenceLayer, dateUtil)
+    private suspend fun dropTrendCautionScale(bgMgdl: Double): Double =
+        dropTrendCautionScaleNow(bgMgdl, glucoseStatusProvider, preferences, iobCobCalculator, persistenceLayer, dateUtil)
 
     private fun applyWizardMaxBolus(value: Double) {
         val saved = savedSafetyMaxBolus ?: return
@@ -730,8 +730,9 @@ class WizardDialogViewModel(
         val eCarbs = if (state.splitFpuBolus) 0 else extra.extendedCarbs
         val liveBg = glucoseStatusProvider.getGlucoseStatusData()?.glucose
         val bgMgdlForCaution = if (state.bg > 0.0) profileUtil.convertToMgdl(state.bg, state.units) else liveBg ?: 999.0
-        val percentForCalc = if (dropTrendCautionApplies(bgMgdlForCaution)) {
-            min(extra.percentage, WizardDropTrendCaution.scaledWizPercent(extra.percentage))
+        val cautionScale = dropTrendCautionScale(bgMgdlForCaution)
+        val percentForCalc = if (cautionScale < 1.0) {
+            min(extra.percentage, WizardDropTrendCaution.scaledWizPercent(extra.percentage, cautionScale))
         } else {
             extra.percentage
         }

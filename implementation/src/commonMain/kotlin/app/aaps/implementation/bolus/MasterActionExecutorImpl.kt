@@ -81,7 +81,7 @@ import kotlin.math.ceil
 import app.aaps.core.interfaces.iob.GlucoseStatusProvider
 import app.aaps.core.objects.wizard.SPLIT_LEFTOVER_INTERVAL_MINUTES
 import app.aaps.core.objects.wizard.WizardDropTrendCaution
-import app.aaps.core.objects.wizard.dropTrendCautionNow
+import app.aaps.core.objects.wizard.dropTrendCautionScaleNow
 import app.aaps.core.objects.wizard.DelayedBolusPlan
 import app.aaps.core.objects.wizard.WizardRecentEntry
 import app.aaps.core.keys.StringKey
@@ -370,9 +370,10 @@ class MasterActionExecutorImpl(
         val savedMaxBolus = preferences.get(DoubleKey.SafetyMaxBolus)
         // The button's own max bolus always counts; 0 uses the saved max bolus. As in the Bolus Wizard, unreliable SMBs only
         // fall back to the saved value when nothing was set for this bolus (2026-10-22, per explicit request).
-        // 2026-10-22, per explicit request: the falling-BG caution also halves the max bolus, for the calculation and the
-        // commit. The button works the caution out again inside doCalc with the same live data.
-        val caution = dropTrendCautionNow(actualBg.value, glucoseStatusProvider, preferences, iobCobCalculator, persistenceLayer, dateUtil)
+        // 2026-10-22, per explicit request: the falling-BG caution also cuts the max bolus, for the calculation and the
+        // commit. The button works the caution out again inside doCalc with the same live data. Scaled since 2026-12-14.
+        val cautionScale = dropTrendCautionScaleNow(actualBg.value, glucoseStatusProvider, preferences, iobCobCalculator, persistenceLayer, dateUtil)
+        val caution = cautionScale < 1.0
         val ownMax = entry.maxBolus().takeIf { it >= 0.1 }?.coerceAtMost(60.0)
         // From the 3426 app (2026-11-14, per explicit request): the low-BG recent-entry rule cuts this press's max bolus to 80%,
         // the lower one when the falling-BG caution also cuts it (WizardRecentEntry).
@@ -380,7 +381,7 @@ class MasterActionExecutorImpl(
         val baseMax = ownMax ?: savedMaxBolus
         val baseStep = pump.bolusStepSize(baseMax)
         var cutMax = baseMax
-        if (caution) cutMax = WizardDropTrendCaution.scaledMaxBolus(baseMax, baseStep)
+        if (caution) cutMax = WizardDropTrendCaution.scaledMaxBolus(baseMax, baseStep, cautionScale)
         if (recentEntry) cutMax = minOf(cutMax, WizardRecentEntry.scaledMaxBolus(baseMax, baseStep))
         val buttonMax = if (caution || recentEntry) cutMax else ownMax
         if (buttonMax != null) preferences.put(DoubleKey.SafetyMaxBolus, buttonMax)
@@ -499,15 +500,16 @@ class MasterActionExecutorImpl(
         val savedMaxBolus = preferences.get(DoubleKey.SafetyMaxBolus)
         // The falling-BG caution is applied here, on the master's live data (2026-10-22). The calculator only showed it:
         // its percent was sent un-halved, so the dose given was not reduced. The cut part is given later when asked.
-        // It halves the max bolus too (2026-10-22, per explicit request), for the calculation and the commit.
+        // It cuts the max bolus too (2026-10-22, per explicit request), for the calculation and the commit. Scaled since 2026-12-14.
         val bgMgdl = if (inputs.useBg && inputs.bg > 0.0) profileUtil.convertToMgdl(inputs.bg, profileFunction.getUnits())
         else glucoseStatusProvider.getGlucoseStatusData()?.glucose ?: 999.0
-        val caution = dropTrendCautionNow(bgMgdl, glucoseStatusProvider, preferences, iobCobCalculator, persistenceLayer, dateUtil)
+        val cautionScale = dropTrendCautionScaleNow(bgMgdl, glucoseStatusProvider, preferences, iobCobCalculator, persistenceLayer, dateUtil)
+        val caution = cautionScale < 1.0
         val ownMax = inputs.maxBolus?.coerceIn(0.1, 60.0)
-        val wizardMax = if (caution) WizardDropTrendCaution.scaledMaxBolus(ownMax ?: savedMaxBolus, pump.bolusStepSize(ownMax ?: savedMaxBolus))
+        val wizardMax = if (caution) WizardDropTrendCaution.scaledMaxBolus(ownMax ?: savedMaxBolus, pump.bolusStepSize(ownMax ?: savedMaxBolus), cautionScale)
         else ownMax
         if (wizardMax != null) preferences.put(DoubleKey.SafetyMaxBolus, wizardMax)
-        val percentForCalc = if (caution) min(inputs.percentage, WizardDropTrendCaution.scaledWizPercent(inputs.percentage))
+        val percentForCalc = if (caution) min(inputs.percentage, WizardDropTrendCaution.scaledWizPercent(inputs.percentage, cautionScale))
         else inputs.percentage
         var suggestedBcr: BCR? = null
         val wizard = try {

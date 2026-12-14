@@ -22,15 +22,15 @@ import app.aaps.core.objects.extensions.round
 private const val BG_RISE_WINDOW_MINUTES = 60L
 
 /** True when the falling-BG caution applies now ([WizardDropTrendCaution]): the wizard percent is then halved. */
-suspend fun dropTrendCautionNow(
+suspend fun dropTrendCautionScaleNow(
     bgMgdl: Double,
     glucoseStatusProvider: GlucoseStatusProvider,
     preferences: Preferences,
     iobCobCalculator: IobCobCalculator,
     persistenceLayer: PersistenceLayer,
     dateUtil: DateUtil,
-): Boolean {
-    val glucose = glucoseStatusProvider.getGlucoseStatusData() ?: return false
+): Double {
+    val glucose = glucoseStatusProvider.getGlucoseStatusData() ?: return 1.0
     val hp1Cached = preferences.get(LongNonKey.ApsAutoIsfLastCycleHp1MilliMmol)
     val hp1Mmol = if (hp1Cached != 0L) hp1Cached / 1000.0 else null
     val bolusIob = iobCobCalculator.calculateIobFromBolus().round().iob
@@ -38,7 +38,7 @@ suspend fun dropTrendCautionNow(
     val from = dateUtil.now() - T.mins(BG_RISE_WINDOW_MINUTES).msecs()
     val recentMin = persistenceLayer.getBgReadingsDataFromTimeToTime(from, dateUtil.now(), ascending = true).minOfOrNull { it.value }
     val tt = persistenceLayer.getTemporaryTargetActiveAt(dateUtil.now())
-    return WizardDropTrendCaution.applies(
+    return WizardDropTrendCaution.scale(
         delta = glucose.delta,
         shortAvgDelta = glucose.shortAvgDelta,
         bgMgdl = bgMgdl,

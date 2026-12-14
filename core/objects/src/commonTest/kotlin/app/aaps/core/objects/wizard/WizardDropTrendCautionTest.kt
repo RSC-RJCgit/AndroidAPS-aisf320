@@ -167,6 +167,32 @@ class WizardDropTrendCautionTest {
     }
 
     @Test
+    fun smallIobAtAFlatBgUnderFiveAndAHalfNoLongerCuts() {
+        // 14 Dec, 18:24: BG 5.46, flat for an hour, 0.52 U IOB. Before 2026-12-14 this halved the meal bolus and the max bolus.
+        assertEquals(1.0, WizardDropTrendCaution.scale(delta = -1.6, shortAvgDelta = -1.3, bgMgdl = 98.3, hp1Mmol = 5.2, iobUnits = 0.52, bgRiseMgdl = 0.0), 0.0001)
+    }
+
+    @Test
+    fun pathTwoCutGrowsWithTheIobTheRiseDoesNotExplain() {
+        // No rise counts as 0.1 mmol, so 0.3 U of IOB is explained. 1 U over that: no cut; 4 U over: half.
+        assertEquals(1.0, WizardDropTrendCaution.path2Scale(iobUnits = 1.3, bgRiseMgdl = 0.0), 0.0001)
+        assertEquals(0.75, WizardDropTrendCaution.path2Scale(iobUnits = 2.8, bgRiseMgdl = 0.0), 0.0001)
+        assertEquals(0.5, WizardDropTrendCaution.path2Scale(iobUnits = 4.3, bgRiseMgdl = 0.0), 0.0001)
+        // A 0.5 mmol rise explains 1.5 U: 4.2 U is 2.7 U over, a 0.72 factor, rounded to 0.70.
+        assertEquals(0.7, WizardDropTrendCaution.path2Scale(iobUnits = 4.2, bgRiseMgdl = 9.0), 0.0001)
+        // Path 2 needs BG under 5.5; another path still halves.
+        assertEquals(1.0, WizardDropTrendCaution.scale(delta = 0.0, shortAvgDelta = 0.0, bgMgdl = 100.0, hp1Mmol = 6.0, iobUnits = 8.0, bgRiseMgdl = 0.0), 0.0001)
+        assertEquals(0.5, WizardDropTrendCaution.scale(delta = -3.0, shortAvgDelta = -2.0, bgMgdl = 100.0, hp1Mmol = 6.0, iobUnits = 0.0, bgRiseMgdl = 0.0), 0.0001)
+    }
+
+    @Test
+    fun maxBolusAndPercentFollowTheScale() {
+        assertEquals(1.85, WizardDropTrendCaution.scaledMaxBolus(2.5, 0.05, 0.75), 0.0001)
+        assertEquals(75, WizardDropTrendCaution.scaledWizPercent(100, 0.75))
+        assertEquals(66, WizardDropTrendCaution.scaledWizPercent(95, 0.7))
+    }
+
+    @Test
     fun laterUnitsStartAThreeHourPlanAndAddOntoAnExistingOne() {
         // A part every 30 minutes since 2026-11-02, so a 3 hour plan has 6 parts
         val started = warsawPlanPlusUnits(null, 1.5)
