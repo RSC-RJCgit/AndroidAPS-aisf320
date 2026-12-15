@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.Looper
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.LayoutInflater
@@ -71,7 +72,11 @@ import javax.inject.Inject
 import javax.inject.Provider
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.max
 import kotlin.math.min
+
+/** The wizard calculates this long after the last change (see WizardDialog.calculateInsulin). */
+private const val CALC_DELAY_MS = 150L
 
 class WizardDialog : DaggerDialogFragment() {
 
@@ -156,6 +161,10 @@ class WizardDialog : DaggerDialogFragment() {
 
     // This property is only valid between onCreateView and onDestroyView.
     private val binding get() = _binding!!
+
+    // See calculateInsulin()
+    private val calcHandler = Handler(Looper.getMainLooper())
+    private val calcRunnable = Runnable { if (_binding != null) calculateInsulinNow() }
 
     private val textWatcher = object : TextWatcher {
         override fun afterTextChanged(s: Editable) {}
@@ -301,6 +310,22 @@ class WizardDialog : DaggerDialogFragment() {
             autoFillProteinFatFromCarbs()
             calculateInsulin()
         }
+        // Carb buttons (2026-12-15, per explicit request): the same steps as the Carbs dialog. Setting the value runs the carbs
+        // listener above, so protein, fat and the dose follow.
+        listOf(
+            binding.carbsPlus1 to IntKey.OverviewCarbsButtonIncrement1,
+            binding.carbsPlus2 to IntKey.OverviewCarbsButtonIncrement2,
+            binding.carbsPlus3 to IntKey.OverviewCarbsButtonIncrement3
+        ).forEach { (button, key) ->
+            val step = preferences.get(key)
+            val label = if (step > 0) "+$step" else step.toString()
+            button.text = label
+            button.contentDescription = rh.gs(R.string.wizard_carbs_button_description, label)
+            button.setOnClickListener {
+                binding.carbsInput.value = max(0.0, binding.carbsInput.value + step)
+                binding.carbsInput.announceValue()
+            }
+        }
         binding.proteinInput.setOnValueChangedListener {
             if (!applyingAutoFpu) {
                 proteinFatManuallyOverridden = true
@@ -437,7 +462,9 @@ class WizardDialog : DaggerDialogFragment() {
                 aapsLogger.debug(LTag.UI, "guarding: ok already clicked")
             } else {
                 okClicked = true
-                calculateInsulin()
+                // Always a fresh calculation here, as before the speed-up
+                calcHandler.removeCallbacks(calcRunnable)
+                calculateInsulinNow()
                 saveRememberedTicks()
                 wizard?.manualSplitBolusEnabled = binding.splitBolusCheckbox.isChecked
                 wizard?.manualSplitBolusIntervalMins = binding.splitBolusIntervalInput.value.toInt().coerceIn(1, 60)
@@ -660,6 +687,7 @@ class WizardDialog : DaggerDialogFragment() {
 
     override fun onDestroyView() {
         super.onDestroyView()
+        calcHandler.removeCallbacks(calcRunnable)
         _binding = null
         insulinOnlyControlStates.clear()
         insulinOnlyControlsReady = false
@@ -870,8 +898,18 @@ class WizardDialog : DaggerDialogFragment() {
     private fun dropTrendCautionScale(bgMgdl: Double): Double =
         WizardDropTrendCaution.scaleNow(bgMgdl, glucoseStatusProvider, preferences, iobCobCalculator, persistenceLayer, dateUtil)
 
-    @SuppressLint("SetTextI18n")
+    /**
+     * Speed-up (2026-12-15, per explicit request): one carb +/- tap changed the text, the value and the auto-filled protein
+     * and fat, and each change ran the whole calculation on the screen's thread, about 4 times per tap. Slow on an A15. Now a
+     * change asks for one calculation [CALC_DELAY_MS] after the last change. OK calculates at once.
+     */
     private fun calculateInsulin() {
+        calcHandler.removeCallbacks(calcRunnable)
+        calcHandler.postDelayed(calcRunnable, CALC_DELAY_MS)
+    }
+
+    @SuppressLint("SetTextI18n")
+    private fun calculateInsulinNow() {
         if (switchingToMealCalculator) return
         switchToMealCalculatorIfNeeded()
         val profileStore = activePlugin.activeProfileSource.profile ?: return // not initialized yet
@@ -954,10 +992,10 @@ class WizardDialog : DaggerDialogFragment() {
         // 2026-10-22, per explicit request: the caution cuts the max bolus too, for this calculation (by the same scale). The stepper keeps
         // its own value; the confirmation reads this one, and onDestroy puts the real setting back.
         val stepperMax = binding.maxBolusOverrideInput.value
-        preferences.put(
-            DoubleKey.SafetyMaxBolus,
+        // Written only when it changes (2026-12-15): every write told the preference listeners, on every calculation
+        val maxBolusForCalc =
             if (dropTrendCautionActive) WizardDropTrendCaution.scaledMaxBolus(stepperMax, bolusStep, dropTrendCautionScale) else stepperMax
-        )
+        if (preferences.get(DoubleKey.SafetyMaxBolus) != maxBolusForCalc) preferences.put(DoubleKey.SafetyMaxBolus, maxBolusForCalc)
         wizard = bolusWizardProvider.get().doCalc(
             specificProfile, profileName, tempTarget, carbsNow, cob, bg, correction, wizPercentForThisCalc,
             binding.bgCheckbox.isChecked,

@@ -513,6 +513,24 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     // Published text belongs to an invocation, never to a later NS update or UI refresh.
     @Volatile var stepsCalculationSummary: String = ""
         private set
+    /**
+     * Morning UAM boost cap (2026-12-15): true when no steps were counted since 03:00 today. With no step rows at all it is
+     * also true (the phone was not moved). On the Virtual pump with live steps the local step rows are not real, so false.
+     */
+    private fun noStepsSinceThreeAm(): Boolean {
+        if (useLiveStepsOnVirtual()) return false
+        val now = dateUtil.now()
+        val threeAm = AppTimeZone.calendar().apply {
+            timeInMillis = now
+            set(Calendar.HOUR_OF_DAY, 3)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        if (threeAm > now) return false
+        return persistenceLayer.getStepsCountFromTimeToTime(threeAm, now).none { it.steps5min > 0 }
+    }
+
     private fun useLiveStepsOnVirtual() =
         preferences.get(BooleanKey.ApsAutoIsfUseLiveStepsOnVirtual) && activePlugin.activePump is VirtualPump
 
@@ -6035,6 +6053,8 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         // Shower cap (2026-11-19, per explicit request): only in the 15 minutes after Shower12 fired, see DetermineBasalAutoISF
         determineBasalAutoISF.showerMinutesAgo = lastRunTimestamps["Shower12"]?.takeIf { it > 0L }
             ?.let { ((dateUtil.now() - it) / 60_000L).toInt().coerceAtLeast(0) }
+        // Morning UAM boost cap (2026-12-15, per explicit request): only read from 03:00 to 11:00, see morningBoostCapU
+        determineBasalAutoISF.noStepsSince3Am = isTimeBetween(3, 0, 11, 0) && noStepsSinceThreeAm()
         if (mcapOn) {
             // 2026-11-19, per explicit request: while the stuck-high Tier C rescue runs, its stronger profile is the rescue
             // itself, so it does not shrink the cap (Live 19 Nov 10:02-10:08: 186% gave a 1.13 U cap and every SMB was cut to 0).

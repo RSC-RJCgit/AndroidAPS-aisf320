@@ -370,6 +370,44 @@
 
             </TableRow>
 
+            <!-- Carb buttons (2026-12-15, per explicit request): the same +5 / +10 / +20 as the Carbs dialog and the v4 wizard. -->
+            <LinearLayout
+                android:id="@+id/carbs_buttons_row"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:paddingStart="5dp"
+                android:paddingEnd="5dp">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/carbs_plus1"
+                    style="@style/GrayButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="+5"
+                    tools:ignore="HardcodedText" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/carbs_plus2"
+                    style="@style/GrayButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="+10"
+                    tools:ignore="HardcodedText" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/carbs_plus3"
+                    style="@style/GrayButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="+20"
+                    tools:ignore="HardcodedText" />
+
+            </LinearLayout>
+
             <!-- Meal type (2026-11-05, per explicit request: v4's Bread / Cake / Pizza). -->
             <TableRow
                 android:id="@+id/carbs_type_row"

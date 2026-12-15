@@ -140,6 +140,10 @@ class DetermineBasalAutoISF @Inject constructor(
     // Shower cap (2026-11-19, per explicit request): minutes since the Shower12 automation fired (its Shwr12 note), set by
     // the plugin each cycle; null when it has not fired since the app started. See SHOWER / TWILIGHT AM PROTECTION.
     var showerMinutesAgo: Int? = null
+
+    // Morning UAM boost cap (2026-12-15, per explicit request): true when no steps were counted since 03:00 today, set by the
+    // plugin each cycle from 03:00 to 11:00 (false otherwise). See morningBoostCapU.
+    var noStepsSince3Am: Boolean = false
     // True when smbCap30ForCap is the halved walking cap (for the steps arrow)
     var smbCap30Walking: Boolean = false
     // What walking multiplied that cap by (0.5, or 0.75 on a confirmed rise, 2026-11-24), for the steps arrow
@@ -1797,7 +1801,13 @@ class DetermineBasalAutoISF @Inject constructor(
                     // 9.5 cap, the 20-min/SMBdel>0.50 cuts, and the percent IOB gate -- compare only.
                     val t3Unrestricted = preferences.get(BooleanKey.ApsAutoIsfUamBoostUnrestrictedEnabled)
                     if (t3Unrestricted) rT.reason.append("T3 unrestricted (compare); ")
-                    val boost_max = if (t3Unrestricted) profile.boost_max else min(profile.boost_max, profile.max_iob / 9.5)
+                    // Morning cap (2026-12-15, per explicit request): see morningBoostCapU. While it holds, the boost is at most that
+                    // share of max IOB, and boost_max and the boost IOB ceiling do not apply, also when they are lower.
+                    val tier3Local = Instant.ofEpochMilli(systemTime).atZone(AppTimeZone.current())
+                    val morningCap = morningBoostCapU(tier3Local.hour * 60 + tier3Local.minute, noStepsSince3Am, bg, profile.max_iob)
+                    if (morningCap != null) rT.reason.append("AMcap ${(MORNING_BOOST_MAX_IOB_SHARE * 100).toInt()}% max IOB ${round(morningCap, 2)}U (no steps since 03:00, BG <= 7.5); ")
+                    val boostCeilingsOff = t3Unrestricted || morningCap != null
+                    val boost_max = morningCap ?: if (t3Unrestricted) profile.boost_max else min(profile.boost_max, profile.max_iob / 9.5)
                     val boostMaxIOBPercent = profile.boostMaxIOBPercent
                     val boostMaxIOB = profile.max_iob * boostMaxIOBPercent / 100.0
                     val boostIobAllowance = (boostMaxIOB - iob_data.iob).coerceAtLeast(0.0)
@@ -1897,7 +1907,7 @@ class DetermineBasalAutoISF @Inject constructor(
                     // (MildOffsetZero off, no offset-band exemption), and their rise tests no longer count temp-basal IOB.
                     if (boostActive && (bmildBasicCriteriaMet || bg3BasicCriteriaMet) &&
                         boost_scale < 3 && bg >= targetBgOffset &&
-                        (riseHold || t3Unrestricted || (iob_data.iob < boostMaxIOB && boostIobAllowance > 0.0))) {
+                        (riseHold || boostCeilingsOff || (iob_data.iob < boostMaxIOB && boostIobAllowance > 0.0))) {
                         // 2026-09-21: T3-only skips. BMild/bg3 still run this cycle (SMBdel/TT unchanged).
                         // uamBoostRecent is false on the firing cycle (markRun is after determine_basal).
                         val liveSmbDel = profile.smb_delivery_ratio
@@ -1943,7 +1953,7 @@ class DetermineBasalAutoISF @Inject constructor(
                             max(firstRiseCandidate, max(basalScaleCandidate, max(boostedUsualSmbCandidate, baselineRatioCandidate)))
                         else
                             max(firstRiseCandidate, max(basalScaleCandidate, baselineRatioCandidate))
-                        val tier3Candidate = if (t3Unrestricted) tier3Uncapped else min(tier3Uncapped, boostIobAllowance)
+                        val tier3Candidate = if (boostCeilingsOff) tier3Uncapped else min(tier3Uncapped, boostIobAllowance)
                         val roundedTier3Candidate = Math.floor(tier3Candidate * roundSMBTo) / roundSMBTo
                         // Added 2026-08-25: unconditional diagnostic, logged every cycle this block runs
                         // (i.e. every BMild or bg3 firing whose safety numerics also passed) regardless of
@@ -1963,7 +1973,7 @@ class DetermineBasalAutoISF @Inject constructor(
                         if (roundedTier3Candidate > preBoostMicroBolus) {
                             microBolus = roundedTier3Candidate
                             uamBoostEnhancedCandidateThisCycle = true
-                            uamBoostFinalIobAllowanceThisCycle = if (t3Unrestricted) null else boostIobAllowance
+                            uamBoostFinalIobAllowanceThisCycle = if (boostCeilingsOff) null else boostIobAllowance
                             consoleError.add(">>> TIER 3: UAM Boost candidate <<<")
                             consoleError.add("Tier 3 usual SMB ${round(preBoostMicroBolus, 2)}U x scale ${round(boost_scale, 2)} = ${round(boostedUsualSmbCandidate, 2)}U before Tier 3 ceilings")
                             consoleError.add("Tier 3 SMB candidate ${round(microBolus, 2)}U vs ordinary ${round(preBoostMicroBolus, 2)}U; IOB ${round(iob_data.iob, 2)}U + allowance ${round(boostIobAllowance, 2)}U under ${round(boostMaxIOBPercent, 1)}% max_iob ceiling ${round(boostMaxIOB, 2)}U")
@@ -1988,7 +1998,7 @@ class DetermineBasalAutoISF @Inject constructor(
                             val altBasalScale = if (includeMultipliedUsual) min(1.2 * altBoostReq, boost_max) else altBoostReq
                             val altUncapped = if (includeMultipliedUsual) max(firstRiseCandidate, max(altBasalScale, max(altBoostedUsual, baselineRatioCandidate)))
                             else max(firstRiseCandidate, max(altBasalScale, baselineRatioCandidate))
-                            val altCandidate = Math.floor((if (t3Unrestricted) altUncapped else min(altUncapped, boostIobAllowance)) * roundSMBTo) / roundSMBTo
+                            val altCandidate = Math.floor((if (boostCeilingsOff) altUncapped else min(altUncapped, boostIobAllowance)) * roundSMBTo) / roundSMBTo
                             stepCutDirect += (altCandidate - max(roundedTier3Candidate, preBoostMicroBolus)).coerceAtLeast(0.0)
                         }
                         // Fast-carb rebound protection (ported 2026-08-24 from tier3BoostReferenceComparison(),
@@ -2980,6 +2990,21 @@ private const val TIER3_STEP_CUT_ABOVE_U = 1.0
  * the real need, so only the first boost gets the larger share.
  */
 internal const val FIRST_RISE_BOOST_SHARE = 0.9
+
+/**
+ * Morning UAM boost cap (2026-12-15, per explicit request): from 03:00 up to 11:00, with no steps since 03:00 and BG 7.5 or
+ * lower, a UAM boost is at most [MORNING_BOOST_MAX_IOB_SHARE] of max IOB. boost_max and the boost IOB ceiling do not apply
+ * then, also when they are lower. The rise may be a shower spike. 15 Dec Live 09:11: a 1.5 U first-rise boost at BG 7.0 with
+ * no steps since 03:00. Returns the cap in U, or null when the rule does not hold.
+ */
+internal const val MORNING_BOOST_MAX_IOB_SHARE = 0.15
+
+internal fun morningBoostCapU(localMinuteOfDay: Int, noStepsSince3Am: Boolean, bgMgdl: Double, maxIob: Double): Double? {
+    if (localMinuteOfDay !in 3 * 60 until 11 * 60 || !noStepsSince3Am) return null
+    // BG as shown, to 0.1 mmol, so a displayed 7.5 counts
+    if (Math.round(bgMgdl / 18.0182 * 10.0) / 10.0 > 7.5) return null
+    return MORNING_BOOST_MAX_IOB_SHARE * maxIob
+}
 internal const val FIRST_RISE_BOOST_GAP_MIN = 60
 
 internal fun firstRiseBoostAllowed(uamBstMinutesAgo: Int): Boolean = uamBstMinutesAgo >= FIRST_RISE_BOOST_GAP_MIN
