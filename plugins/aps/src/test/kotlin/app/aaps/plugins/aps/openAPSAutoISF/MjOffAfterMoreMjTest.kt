@@ -49,4 +49,13 @@ class MjOffAfterMoreMjTest {
         assertThat(moreMjMj3AtFromNotes(listOf(moreMj to "MoreMJ2"))).isNull()
         assertThat(moreMjMj3AtFromNotes(listOf(moreMj to "BsUp"))).isNull()
     }
+
+    @Test
+    fun moreMjNeedsARealLow() {
+        // 15 Dec: lowest BG 4.3 (the 23:52 alarm was a fall prediction): no MJ3 now
+        assertThat(moreMjLowSeen(mgdl(4.3))).isFalse()
+        assertThat(moreMjLowSeen(mgdl(3.5))).isFalse()
+        assertThat(moreMjLowSeen(mgdl(3.4))).isTrue()
+        assertThat(moreMjLowSeen(null)).isFalse()
+    }
 }

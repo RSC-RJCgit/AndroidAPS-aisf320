@@ -37,3 +37,9 @@ internal fun moreMjMj3AtFromNotes(notes: List<Pair<Long, String>>): Long? {
         .maxByOrNull { it.first } ?: return null
     return if (newest.second.trim() == "MoreMJ") newest.first else null
 }
+
+/**
+ * MoreMJ's MJ3 path needs a real low in the last 24 hours (2026-12-16, per explicit request): [low24hMgdl] (the lowest BG, null
+ * when there are no readings) shown as 3.4 or lower. Before, any hypo alarm counted, also a silent fall prediction at night.
+ */
+internal fun moreMjLowSeen(low24hMgdl: Double?): Boolean = low24hMgdl != null && shownMmol(low24hMgdl) < 3.5
