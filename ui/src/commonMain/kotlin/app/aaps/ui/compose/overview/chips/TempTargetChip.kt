@@ -109,6 +109,8 @@ fun TempTargetChip(
                 )
                 // One line, like the profile chip: a second line did not fit the chip's height. A text that does not fit scrolls by
                 // itself, like the sensitivity chip (2026-12-15, per explicit request; it was cut off with "...").
+                // It starts at once and does not stop (2026-12-15, per explicit request): the default waits 1.2 s and stops after
+                // 3 rounds, and the time left changes every minute, which started the wait again.
                 Text(
                     text = targetText,
                     style = chipValueTextStyle,
@@ -117,7 +119,7 @@ fun TempTargetChip(
                     modifier = Modifier
                         .weight(1f, fill = false)
                         .padding(start = AapsSpacing.medium)
-                        .basicMarquee()
+                        .basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 0)
                 )
             }
         }

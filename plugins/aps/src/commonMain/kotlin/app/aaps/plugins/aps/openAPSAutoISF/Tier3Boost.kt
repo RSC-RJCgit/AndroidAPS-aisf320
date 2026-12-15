@@ -4,6 +4,7 @@ import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.round
 
 internal data class Tier3Result(
     val microBolus: Double,
@@ -28,6 +29,21 @@ internal const val FIRST_RISE_BOOST_SHARE = 0.9
 internal const val FIRST_RISE_BOOST_GAP_MIN = 60
 
 internal fun firstRiseBoostAllowed(uamBstMinutesAgo: Int): Boolean = uamBstMinutesAgo >= FIRST_RISE_BOOST_GAP_MIN
+
+/**
+ * Morning UAM boost cap (2026-12-15, per explicit request, same as 3426): from 03:00 up to 11:00, with no steps since 03:00 and
+ * BG 7.5 or lower, a UAM boost is at most [MORNING_BOOST_MAX_IOB_SHARE] of max IOB. The boost max and the boost IOB ceiling do
+ * not apply then, also when they are lower. The rise may be a shower spike. 15 Dec Live 09:11: a 1.5 U first-rise boost at BG
+ * 7.0 with no steps since 03:00. Returns the cap in U, or null when the rule does not hold.
+ */
+internal const val MORNING_BOOST_MAX_IOB_SHARE = 0.15
+
+internal fun morningBoostCapU(localMinuteOfDay: Int, noStepsSince3Am: Boolean, bgMgdl: Double, maxIob: Double): Double? {
+    if (localMinuteOfDay !in 3 * 60 until 11 * 60 || !noStepsSince3Am) return null
+    // BG as shown, to 0.1 mmol, so a displayed 7.5 counts
+    if (round(bgMgdl / 18.0182 * 10.0) / 10.0 > 7.5) return null
+    return MORNING_BOOST_MAX_IOB_SHARE * maxIob
+}
 
 // Raises the ordinary SMB when a mild or bg3 rise fired this cycle and the size checks pass.
 // A recent UamBst, or a live delivery ratio above 0.50, skips the raise unless the unrestricted switch is on.
@@ -61,6 +77,8 @@ internal fun tier3BoostMicroBolus(
     roundSmbTo: Double,
     riseHold: Boolean = false,
     firstRiseBoost: Boolean = false,
+    /** The morning cap in U (see [morningBoostCapU]), or null. */
+    morningCapU: Double? = null,
 ): Tier3Result {
     val unchanged = Tier3Result(microBolus, false, null, false, "")
     if (!enabled) return unchanged
@@ -82,8 +100,11 @@ internal fun tier3BoostMicroBolus(
         console.append("Tier 3 UAM Boost day window bypassed (pod <2h and BG > 9.0, or recent Usual2forTH rise)\n")
     }
     if (unrestricted) notes.append("T3 unrestricted (compare); ")
+    if (morningCapU != null) notes.append("AMcap ${(MORNING_BOOST_MAX_IOB_SHARE * 100).toInt()}% max IOB ${twoDec(morningCapU)}U (no steps since 03:00, BG <= 7.5); ")
+    // While the morning cap holds, it replaces the boost max and the IOB ceiling
+    val ceilingsOff = unrestricted || morningCapU != null
 
-    val boostMax = if (unrestricted) maxBolusSetting else min(maxBolusSetting, maxIob / 9.5)
+    val boostMax = morningCapU ?: if (unrestricted) maxBolusSetting else min(maxBolusSetting, maxIob / 9.5)
     val boostMaxIob = maxIob * maxIobPercent / 100.0
     val allowance = (boostMaxIob - iob).coerceAtLeast(0.0)
     val scale = scaleSetting * (profilePercent / 100.0)
@@ -91,7 +112,7 @@ internal fun tier3BoostMicroBolus(
     // was added and withdrawn the same day. BMild and Tier 3 respect the offset like every other SMB, and the rise tests no longer
     // count temp-basal IOB.
     if (scale >= 3.0 || bg < targetBgOffsetMgdl) return unchanged
-    if (!riseHold && !unrestricted && (iob >= boostMaxIob || allowance <= 0.0)) return unchanged
+    if (!riseHold && !ceilingsOff && (iob >= boostMaxIob || allowance <= 0.0)) return unchanged
     if (!riseHold && !unrestricted && uamBoostRecent) {
         console.append("Tier 3 UAM Boost skipped: last UamBst <20 min")
         return Tier3Result(microBolus, false, null, false, notes.toString() + "T3skip<20min; ", console.toString())
@@ -116,7 +137,7 @@ internal fun tier3BoostMicroBolus(
     } else {
         max(firstRiseCandidate, max(basalScaleCandidate, baselineRatioCandidate))
     }
-    val capped = if (unrestricted || riseHold) uncapped else min(uncapped, allowance)
+    val capped = if (ceilingsOff || riseHold) uncapped else min(uncapped, allowance)
     val rounded = if (roundSmbTo > 0.0) floor(capped * roundSmbTo) / roundSmbTo else capped
     var smb = microBolus
     var enhanced = false
@@ -124,7 +145,7 @@ internal fun tier3BoostMicroBolus(
     if (rounded > microBolus) {
         smb = rounded
         enhanced = true
-        finalAllowance = if (unrestricted) null else allowance
+        finalAllowance = if (ceilingsOff) null else allowance
         notes.append("UAM Boost candidate ${twoDec(microBolus)} -> ${twoDec(smb)}U; IOB ceiling ${oneDec(maxIobPercent)}%=${twoDec(boostMaxIob)}U; ")
         if (firstRiseBoost) notes.append("UamBst1st ${(FIRST_RISE_BOOST_SHARE * 100).toInt()}% InsReq ${twoDec(firstRiseCandidate)}U, stack trim and 30/10min caps off; ")
         console.append(">>> TIER 3: UAM Boost candidate <<<\n")

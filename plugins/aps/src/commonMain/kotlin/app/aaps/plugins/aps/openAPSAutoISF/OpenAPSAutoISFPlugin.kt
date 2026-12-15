@@ -115,7 +115,10 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.datetime.Instant
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import app.aaps.core.interfaces.rx.events.EventAutoIsfDirectTtCode
 import dev.zacsweers.metro.Provider
@@ -2045,6 +2048,18 @@ open class OpenAPSAutoISFPlugin(
     private suspend fun storePhoneSteps(now: Long) {
         if (config.AAPSCLIENT || usesLiveSteps() || !preferences.get(BooleanKey.ApsAutoIsfStepsFromPhone)) return
         PhoneSteps.row(now)?.let { persistenceLayer.insertOrUpdateStepsCounts(listOf(it)) }
+    }
+
+    /**
+     * Morning UAM boost cap (2026-12-15): true from 03:00 to 11:00 when no steps were counted since 03:00 today, from any step
+     * row (own or copied from the live phone). With no step rows at all it is also true (the phone was not moved).
+     */
+    private suspend fun noStepsSinceThreeAm(now: Long): Boolean {
+        val tz = AppTimeZone.current()
+        val local = Instant.fromEpochMilliseconds(now).toLocalDateTime(tz)
+        if (local.hour !in 3 until 11) return false
+        val threeAm = LocalDateTime(local.date, LocalTime(3, 0)).toInstant(tz).toEpochMilliseconds()
+        return persistenceLayer.getStepsCountFromTimeToTime(threeAm, now).none { it.steps5min > 0 }
     }
 
     /** No own step record (phone or watch) in the last 20 minutes. Rows copied from another phone do not count. */
@@ -5356,6 +5371,8 @@ open class OpenAPSAutoISFPlugin(
         val mcapOn = preferences.get(BooleanKey.ApsAutoIsfMealBolusInSmbCap)
         determineBasalAutoISF.bolusSum30ForCap = if (mcapOn) normalBolusSum(now, 30 * 60 * 1000L) else 0.0
         determineBasalAutoISF.showerMinutesAgo = runMarks.minutesAgo(RunMark.SHOWER12, now)
+        // Morning UAM boost cap (2026-12-15, per explicit request): only read from 03:00 to 11:00, see morningBoostCapU
+        determineBasalAutoISF.noStepsSince3Am = noStepsSinceThreeAm(now)
         if (mcapOn) {
             // 2026-11-19, per explicit request: while the stuck-high Tier C rescue runs, its stronger profile is the rescue
             // itself, so it does not shrink the cap (Live 19 Nov 10:02-10:08: 186% gave a 1.13 U cap and every SMB was cut to 0).

@@ -68,6 +68,32 @@ class Tier3BoostTest {
     }
 
     @Test
+    fun aMorningBoostWithNoStepsIsAtMostFifteenPercentOfMaxIob() {
+        // 15 Dec 09:11 Live: InsReq 1.73 U at BG 7.0, IOB 0.88, no steps since 03:00. The cap is 15% of 9.5 = 1.425 U, and the
+        // boost max (1.0 U here) and the 45% IOB ceiling do not apply.
+        val cap = morningBoostCapU(9 * 60 + 11, noStepsSince3Am = true, bgMgdl = 126.0, maxIob = 9.5)
+        assertEquals(1.425, cap!!, 0.001)
+        fun boost(morningCap: Double?) = tier3BoostMicroBolus(
+            enabled = true, hour = 9, daytimeBypass = false, unrestricted = false, mildThisCycle = true, bg3ThisCycle = false,
+            uamBoostRecent = false, smbDeliveryRatio = 0.3, microBolus = 0.2, insulinReq = 1.73, basal = 0.6, maxBolusSetting = 1.0,
+            maxIob = 9.5, maxIobPercent = 10.0, scaleSetting = 1.0, profilePercent = 100, bg = 126.0, targetBg = 97.0,
+            targetBgOffsetMgdl = 97.0, iob = 0.88, cob = 0.0, delta = 9.4, longAvgDelta = 3.0, bgAcceleration = 0.0,
+            recentLowBg = 999.0, roundSmbTo = 20.0, firstRiseBoost = true, morningCapU = morningCap,
+        )
+        val capped = boost(cap)
+        assertEquals(1.4, capped.microBolus, 0.001)
+        assertTrue(capped.reason.contains("AMcap 15% max IOB 1.43U"), capped.reason)
+        // Without the morning rule the 10% ceiling (0.95 U) minus IOB 0.88 leaves no boost
+        assertFalse(boost(null).enhanced)
+        // The rule: 03:00 up to 11:00, no steps, BG shown as 7.5 or lower
+        assertEquals(null, morningBoostCapU(11 * 60, true, 126.0, 9.5))
+        assertEquals(null, morningBoostCapU(2 * 60 + 59, true, 126.0, 9.5))
+        assertEquals(null, morningBoostCapU(9 * 60, false, 126.0, 9.5))
+        assertTrue(morningBoostCapU(9 * 60, true, 7.5 * 18.0182, 9.5) != null)
+        assertEquals(null, morningBoostCapU(9 * 60, true, 7.6 * 18.0182, 9.5))
+    }
+
+    @Test
     fun theFirstBoostOfARiseStillStopsAtTheIobCeiling() {
         val result = tier3BoostMicroBolus(
             enabled = true, hour = 12, daytimeBypass = false, unrestricted = false, mildThisCycle = true, bg3ThisCycle = false,

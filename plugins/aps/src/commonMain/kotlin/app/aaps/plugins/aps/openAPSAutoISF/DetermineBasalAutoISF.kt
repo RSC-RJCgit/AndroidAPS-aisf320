@@ -1083,6 +1083,10 @@ class DetermineBasalAutoISF(
     // cycle; null when it has not fired since the app started. See showerTwilightSmb.
     var showerMinutesAgo: Int? = null
 
+    // Morning UAM boost cap (2026-12-15, per explicit request): true when no steps were counted since 03:00 today, set by the
+    // plugin each cycle from 03:00 to 11:00 (false otherwise). See morningBoostCapU.
+    var noStepsSince3Am: Boolean = false
+
     // Rule A (2026-10-26, per explicit request): no SMB while HP2 is below this, in mmol. 0 = off. Set by the plugin each
     // loop from DoubleKey.ApsAutoIsfHp2NoSmbBelow; see hp2BlocksSmb.
     var hp2NoSmbBelowMmol: Double = 5.0
@@ -2401,6 +2405,10 @@ class DetermineBasalAutoISF(
                 )
                 val tier3Hour = if (hour in 0..23) hour
                 else Instant.fromEpochMilliseconds(currentTime).toLocalDateTime(AppTimeZone.current()).hour
+                // Minute of the day for the morning cap; a test that fixes the hour gets minute 0 of that hour
+                val tier3MinuteOfDay = if (hour in 0..23) tier3Hour * 60
+                else Instant.fromEpochMilliseconds(currentTime).toLocalDateTime(AppTimeZone.current()).let { it.hour * 60 + it.minute }
+                val morningCapU = morningBoostCapU(tier3MinuteOfDay, noStepsSince3Am, bg, profile.max_iob)
                 fun tier3At(scale: Double) = tier3BoostMicroBolus(
                     enabled = uamBoostEnabled,
                     hour = tier3Hour,
@@ -2430,6 +2438,7 @@ class DetermineBasalAutoISF(
                     roundSmbTo = roundSMBTo,
                     riseHold = riseHold,
                     firstRiseBoost = firstRiseBoostAllowed(uamBstMinutesAgo),
+                    morningCapU = morningCapU,
                 )
                 val tier3 = tier3At(uamBoostScale)
                 if (tier3WalkingFactor > 0.0 && tier3WalkingFactor < 1.0) {
