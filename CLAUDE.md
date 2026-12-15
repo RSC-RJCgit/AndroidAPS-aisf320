@@ -60,9 +60,15 @@ machine you are on. On macOS these rules replace the Windows ones:
   already has the exec bit.
 - **Use the scratchpad directory for screenshots and temporary files**, not `%TEMP%`.
 - The pipe-hides-the-exit-code warning still holds. Redirect to a log file and grep it.
-- Do not install Xcode, Homebrew or CocoaPods. The Mac is already set up (Xcode 27, iOS SDK and
+- Do not install Xcode, Homebrew or CocoaPods. The Mac is already set up (Xcode, iOS SDK and
   simulator runtime, JDK 21, Android SDK, Kotlin/Native in `~/.konan`). No module uses a
   `cocoapods` block, so CocoaPods is not needed at all.
+- **Check which Mac you are on: `xcodebuild -version` and `sysctl -n machdep.cpu.brand_string`.**
+  There are two Macs. The development Mac is an **Intel** Mac with **Xcode 26** (26.4.1 on
+  2026-12-15). The TestFlight runner Mac has an Apple chip and Xcode 27. Xcode 27 (27.0 to 27.3)
+  needs macOS 26.6 or later **on Apple silicon**, so it cannot run on the Intel Mac - do not try
+  to install it there. The Intel Mac can upload to TestFlight only until Apple requires the iOS 27
+  SDK for uploads (usually from about April). After that, only the runner Mac can.
 - Xcode updates itself. After an update every build fails until the new licence is accepted by
   hand (`sudo xcodebuild -license accept`). That is a user action - ask the user, do not work
   around it.

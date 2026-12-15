@@ -593,8 +593,20 @@ class BolusWizard(
         if (loop.runningMode() == RM.Mode.SUPER_BOLUS) return
         val profile = profileFunction.getProfile() ?: return
         if (!warsawPercentOk(profileSwitchPercent(profile), allowProfile50)) return
+        // 2026-12-15, per explicit request (same as 3426): doses of the last series still waiting are added to this series instead
+        // of being cancelled (3426 Live 15 Dec 16:58: 6 g with protein/fat cancelled 1.20 U of the 15:40 meal's doses)
+        val oldToken = WarsawScheduleGate.current()
+        val waiting = if (oldToken > 0L) PendingFollowUps.waitingFpuParts(preferences, oldToken) else emptyList()
+        val leftover = waiting.sumOf { it["planned"]?.jsonPrimitive?.doubleOrNull ?: 0.0 } + (if (oldToken > 0L) WarsawCarryOver.take(oldToken) else 0.0)
+        if (leftover > 0.0) {
+            WarsawMovedTokens.add(oldToken)
+            PendingFollowUps.removeFpuParts(preferences, oldToken)
+        }
         val token = WarsawScheduleGate.next()
         val scheduledAt = dateUtil.now()
+        if (leftover > 0.0) movedWarsawNote(leftover, waiting, source)
+        val plan = if (leftover <= 0.0) plan
+        else plan.copy(perDoseInsulin = (plan.totalInsulin + leftover) / plan.numDoses, totalInsulin = plan.totalInsulin + leftover)
         fpuSizingIc = plan.sizingIc
         fpuSizingProfile = plan.sizingProfile
         aapsLogger.info(
@@ -658,6 +670,11 @@ class BolusWizard(
             })
             // Wait for the due time in steps of at most 2 minutes, so a newer confirm cancels this dose at once.
             while (true) {
+                if (!WarsawScheduleGate.isCurrent(token) && WarsawMovedTokens.contains(token)) {
+                    // Its units went to the newer series, which wrote the note
+                    aapsLogger.info(LTag.CORE, "Warsaw dose $label: $planned U moved to the newer series")
+                    return
+                }
                 if (!WarsawScheduleGate.isCurrent(token)) {
                     // Only the note. A newer entry replacing the waiting series is not a dose that was calculated and
                     // dropped, so it gets no 0 U bolus row and no calculator record on the graph or in Treatments.
@@ -983,6 +1000,50 @@ class BolusWizard(
     private fun splitCancelWhat(amount: Double): String = "Carb split of ${ofBolus()}: all ${warsawNoteAmount(amount)} U still to come"
 
     private fun fpuWhat(label: String, dose: Double): String = "Protein/fat $label of ${ofBolus()}: ${warsawNoteAmount(dose)} U"
+
+    /**
+     * Protein/fat doses still waiting that a newer series took on (2026-12-15): what [waitingFpuParts] would show for this confirm.
+     * Null when none wait. Shown in the confirmation; [scheduleWarsawDoses] adds the same units.
+     */
+    fun waitingFpuLeftover(): Pair<Double, Long>? {
+        val token = WarsawScheduleGate.current()
+        if (token <= 0L) return null
+        val parts = PendingFollowUps.waitingFpuParts(preferences, token)
+        val units = parts.sumOf { it["planned"]?.jsonPrimitive?.doubleOrNull ?: 0.0 }
+        if (units <= 0.0) return null
+        return units to (parts.first()["bolusTime"]?.jsonPrimitive?.longOrNull ?: 0L)
+    }
+
+    // One note for the doses moved to this series, "M1.20", in place of a "cancelled" note per dose (2026-12-15)
+    private suspend fun movedWarsawNote(units: Double, parts: List<JsonObject>, source: Sources) {
+        val timestamp = max(dateUtil.now(), lastWarsawNoteAt + 1)
+        lastWarsawNoteAt = timestamp
+        val labels = parts.map { it["label"]?.jsonPrimitive?.contentOrNull ?: "" }.filter { it.isNotEmpty() }
+        val which = when (labels.size) {
+            0 -> "doses"
+            1 -> labels.first()
+            else -> "${labels.first()} to ${labels.last()}"
+        }
+        val bolusTime = parts.firstOrNull()?.get("bolusTime")?.jsonPrimitive?.longOrNull ?: 0L
+        val what = "Protein/fat $which of the ${dateUtil.timeString(bolusTime)} bolus: ${warsawNoteAmount(units)} U"
+        val label = "M${warsawNoteAmount(units)}"
+        runCatching {
+            persistenceLayer.insertPumpTherapyEventIfNewByTimestamp(
+                therapyEvent = TE(
+                    timestamp = timestamp,
+                    type = TE.Type.NOTE,
+                    note = "$label $what, added to the parts of ${ofBolus()}",
+                    duration = 60_000L,
+                    glucoseUnit = profileFunction.getUnits(),
+                ),
+                timestamp = timestamp,
+                action = Action.CAREPORTAL,
+                source = source,
+                note = "$what. Not given yet, so added to the protein/fat parts of ${ofBolus()}",
+                listValues = listOf(ValueWithUnit.SimpleString(label)),
+            )
+        }.onFailure { aapsLogger.error(LTag.CORE, "Warsaw: could not record the moved doses", it) }
+    }
 
     /**
      * A one minute care portal note, "D1.30" for a deferred dose or "C1.30" for a dropped one. The graph shows only those
@@ -1685,6 +1746,9 @@ class BolusWizard(
                     ConfirmationRole.INFO,
                     rh.gs(InterfacesStrings.wizard_warsaw_plan, plan.totalInsulin, plan.numDoses, plan.durationMinutes / 60)
                 )
+                waitingFpuLeftover()?.let { (units, bolusTime) ->
+                    line(ConfirmationRole.INFO, rh.gs(InterfacesStrings.wizard_warsaw_leftover, units, dateUtil.timeString(bolusTime)))
+                }
             }
             splitLeftoverTexts().forEach { line(ConfirmationRole.INFO, it) }
         }

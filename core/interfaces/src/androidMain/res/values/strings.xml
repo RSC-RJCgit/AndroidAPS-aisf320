@@ -181,6 +181,7 @@
     <string name="wizard_fat">Fat</string>
     <string name="wizard_warsaw_dose">Protein and fat</string>
     <string name="wizard_warsaw_plan" comment="%1$.2f = total units, %2$d = number of doses, %3$d = hours. Example: Protein and fat: 2.40 U in 5 doses over 5 h">Protein and fat: %1$.2f U in %2$d doses over %3$d h</string>
+    <string name="wizard_warsaw_leftover" comment="%1$.2f = units, %2$s = time of the earlier bolus. Example: Plus 1.20 U of protein and fat of the 3:40 PM bolus not given yet, added to these doses">Plus %1$.2f U of protein and fat of the %2$s bolus not given yet, added to these doses</string>
     <string name="wizard_split_leftover" comment="%1$.2f = units still to come, %2$d = minutes between parts. Example: Remaining 3.00 U, one part every 7 min">Remaining %1$.2f U, one part every %2$d min</string>
     <string name="wizard_split_leftover_window" comment="%1$.2f = units still to come, %2$d = minutes between parts, %3$d = minutes it keeps trying. Example: Remaining 3.00 U, one part every 7 min for up to 150 min">Remaining %1$.2f U, one part every %2$d min for up to %3$d min</string>
     <string name="wizard_given_now_max_bolus" comment="Line in the bolus calculation note when the dose was more than max bolus. %1$.2f = units given at once. Example: Given now 2.50 U (max bolus)">Given now %1$.2f U (max bolus)</string>

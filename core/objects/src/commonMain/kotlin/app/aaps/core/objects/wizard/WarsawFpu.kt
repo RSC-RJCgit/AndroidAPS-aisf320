@@ -162,6 +162,9 @@ internal object WarsawScheduleGate {
 
     fun isCurrent(token: Long): Boolean = generation.load() == token
 
+    /** The newest token: the series of the last confirm (2026-12-15, see BolusWizard.scheduleWarsawDoses). */
+    fun current(): Long = generation.load()
+
     /** At app start: carry on from the token saved before the restart. Does nothing once a token was handed out since. */
     fun restore(saved: Long): Boolean = saved > 0 && generation.compareAndSet(0, saved)
 }
@@ -180,4 +183,17 @@ internal object WarsawCarryOver {
     }
 
     suspend fun take(token: Long): Double = mutex.withLock { carry.remove(token) ?: 0.0 }
+}
+
+/**
+ * 2026-12-15, per explicit request (same as 3426): series whose waiting doses went to a newer series (see
+ * BolusWizard.scheduleWarsawDoses). Their coroutines then stop with no "cancelled" note. In memory only.
+ */
+internal object WarsawMovedTokens {
+    private val mutex = kotlinx.coroutines.sync.Mutex()
+    private val moved = HashSet<Long>()
+
+    suspend fun add(token: Long) = mutex.withLock { moved.add(token) }
+
+    suspend fun contains(token: Long): Boolean = mutex.withLock { token in moved }
 }

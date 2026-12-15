@@ -70,6 +70,18 @@ object PendingFollowUps {
         return entries.size
     }
 
+    /** The protein/fat doses of [token] still waiting, first due first (2026-12-15, see BolusWizard.scheduleWarsawDoses). */
+    fun waitingFpuParts(preferences: Preferences, token: Long): List<JsonObject> =
+        read(preferences).values.filter { kindOf(it) == "fpu" && tokenOf(it) == token }
+            .sortedBy { it["dueAt"]?.jsonPrimitive?.longOrNull ?: 0L }
+
+    /** Takes the protein/fat doses of [token] off the saved list, so a restart does not bring them back. */
+    suspend fun removeFpuParts(preferences: Preferences, token: Long) = mutex.withLock {
+        val all = read(preferences)
+        val left = all.filterValues { !(kindOf(it) == "fpu" && tokenOf(it) == token) }
+        if (left.size != all.size) write(preferences, left)
+    }
+
     /** The kind of a saved check, for the log. */
     fun kindOf(entry: JsonObject): String = entry["kind"]?.jsonPrimitive?.contentOrNull ?: "?"
 
