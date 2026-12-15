@@ -37,4 +37,16 @@ class MjOffAfterMoreMjTest {
         assertThat(isMjNight(12 * 60)).isFalse()
         assertThat(isMjNight(21 * 60 + 59)).isFalse()
     }
+
+    @Test
+    fun mj3StartFromTheMoreMjNote() {
+        // 15 Dec: MoreMJ at 06:00 on the old build, then only other notes
+        val moreMj = start
+        assertThat(moreMjMj3AtFromNotes(listOf(moreMj to "MoreMJ", moreMj + hour to "MJrec", moreMj + 2 * hour to "BsUp"))).isEqualTo(moreMj)
+        // A later MJ change: not MoreMJ's MJ3
+        assertThat(moreMjMj3AtFromNotes(listOf(moreMj to "MoreMJ", moreMj + hour to "MJsNO", moreMj + 2 * hour to "MJs3"))).isNull()
+        assertThat(moreMjMj3AtFromNotes(listOf(moreMj to "MoreMJ", moreMj + hour to "MJoff-1"))).isNull()
+        assertThat(moreMjMj3AtFromNotes(listOf(moreMj to "MoreMJ2"))).isNull()
+        assertThat(moreMjMj3AtFromNotes(listOf(moreMj to "BsUp"))).isNull()
+    }
 }

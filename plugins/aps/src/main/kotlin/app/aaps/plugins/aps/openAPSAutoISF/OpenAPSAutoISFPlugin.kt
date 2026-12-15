@@ -5844,6 +5844,12 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         checkLiveLowStorage()
         // MJoff-3 and the tier A switch back only use these while MJ stays on
         if (!checkAutomationState("MJ", "MJ3")) preferences.put(LongNonKey.ApsAutoIsfMoreMjMj3At, 0L)
+        else if (preferences.get(LongNonKey.ApsAutoIsfMoreMjMj3At) == 0L) {
+            // Not saved (MJ3 from before the update): the "MoreMJ" note of the last 12 hours, if no other MJ note came after it
+            val notes = persistenceLayer.getTherapyEventDataFromTime(dateUtil.now() - T.hours(12).msecs(), TE.Type.NOTE, true)
+                .filter { it.isValid }.map { it.timestamp to it.note.orEmpty() }
+            moreMjMj3AtFromNotes(notes)?.let { preferences.put(LongNonKey.ApsAutoIsfMoreMjMj3At, it) }
+        }
         if (!mjTierLimitOn()) preferences.put(LongNonKey.ApsAutoIsfMjStandardSwitchAt, 0L)
         applyMjStandardTierA()
         val stepsCapturedAt = dateUtil.now()

@@ -24,3 +24,16 @@ internal fun mjOffAfterMoreMjDue(now: Long, moreMjMj3At: Long, low6hMgdl: Double
 
 /** 22:00 up to 06:00, the night of the evening and night rules. When MJ ends then, the running profile stays as it is. */
 internal fun isMjNight(minuteOfDay: Int): Boolean = minuteOfDay >= 22 * 60 || minuteOfDay < 6 * 60
+
+// The notes that change the MJ state (button, List 1 codes, MJ2old/MJ3old, MJoff, MoreMJ). "MJrec" and "MJtA" do not.
+private val MJ_STATE_NOTES = setOf("MJ active", "NOMJremains", "MJ2", "MJ3", "MJs2", "MJs3", "MJsAc", "MJsNO", "MoreMJ", "MoreMJ2")
+
+/**
+ * 2026-12-15, per explicit request: when MJ3 runs but its start time is not saved (MoreMJ ran on an older build, 15 Dec 06:00),
+ * the time of the newest MJ state note of [notes] (time, text) if that note is "MoreMJ". Null when a later note changed MJ.
+ */
+internal fun moreMjMj3AtFromNotes(notes: List<Pair<Long, String>>): Long? {
+    val newest = notes.filter { (_, text) -> text.trim() in MJ_STATE_NOTES || text.trim().startsWith("MJoff-") }
+        .maxByOrNull { it.first } ?: return null
+    return if (newest.second.trim() == "MoreMJ") newest.first else null
+}
