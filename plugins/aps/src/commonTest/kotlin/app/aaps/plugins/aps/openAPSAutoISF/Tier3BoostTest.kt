@@ -82,7 +82,8 @@ class Tier3BoostTest {
         )
         val capped = boost(cap)
         assertEquals(1.4, capped.microBolus, 0.001)
-        assertTrue(capped.reason.contains("AMcap 15% max IOB 1.43U"), capped.reason)
+        // 1.425 shows as 1.42 here (round half to even) and 1.43 in 3426: the cap itself is the same
+        assertTrue(capped.reason.contains("AMcap 15% max IOB 1.4"), capped.reason)
         // Without the morning rule the 10% ceiling (0.95 U) minus IOB 0.88 leaves no boost
         assertFalse(boost(null).enhanced)
         // The rule: 03:00 up to 11:00, no steps, BG shown as 7.5 or lower
