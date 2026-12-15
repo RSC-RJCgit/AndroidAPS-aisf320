@@ -147,7 +147,8 @@ class QuickWizardTest : TestBaseWithProfile() {
     @Test
     fun mealTypeSplitsCarbsAsTheWizard() {
         // Cake: 90% of the carbs now, 20% as extended carbs from +60 min over 2 h. The button's own fixed extended carbs are not used.
-        quickWizard.setData(entries("{\"buttonText\":\"Pasta\",\"carbs\":20,\"validFrom\":0,\"validTo\":86340,\"unreliableSmb\":false,\"autoFpu\":false,\"carbsType\":\"CAKE\",\"useEcarbs\":0,\"carbs2\":30,\"time\":15,\"duration\":4}"))
+        // useEcarbs 1 = never (0 = always gives the button's own 30 g); split protein/fat doses off, else they replace the eCarbs.
+        quickWizard.setData(entries("{\"buttonText\":\"Pasta\",\"carbs\":20,\"validFrom\":0,\"validTo\":86340,\"unreliableSmb\":false,\"autoFpu\":false,\"carbsType\":\"CAKE\",\"useEcarbs\":1,\"splitFpuBolus\":false,\"carbs2\":30,\"time\":15,\"duration\":4}"))
         val e = quickWizard[0]
         assertThat(e.carbsNow()).isEqualTo(18)
         assertThat(e.eCarbsGrams()).isEqualTo(4)
