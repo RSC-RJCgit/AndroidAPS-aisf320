@@ -1163,7 +1163,9 @@ class WizardDialog : DaggerDialogFragment() {
                 // is still just what the input above is currently set to, and changing it recalculates.
                 binding.proteinFatDelayInfo.text =
                     "Protein+Fat ${decimalFormatter.to2Decimal(fpuPlan.totalInsulin)}U over ${decimalFormatter.to2Decimal(hours)}h " +
-                        "unless setting changed above (${fpuPlan.numDoses}x, Warsaw FPU=${decimalFormatter.to2Decimal(fpuPlan.fpu)})$cappedNote, capped by insulinReq"
+                        "unless setting changed above (${fpuPlan.numDoses}x, Warsaw FPU=${decimalFormatter.to2Decimal(fpuPlan.fpu)})$cappedNote, capped by insulinReq" +
+                        // 2026-12-15: the last meal's protein/fat parts not given yet are added, not cancelled
+                        (wizard.fpuLeftover()?.let { ". Includes ${decimalFormatter.to2Decimal(it.units)}U not given yet of the ${dateUtil.timeString(it.bolusTime)} bolus" } ?: "")
                 binding.proteinFatDelayInfo.visibility = android.view.View.VISIBLE
             } else {
                 binding.proteinFatDelayInfo.visibility = android.view.View.GONE

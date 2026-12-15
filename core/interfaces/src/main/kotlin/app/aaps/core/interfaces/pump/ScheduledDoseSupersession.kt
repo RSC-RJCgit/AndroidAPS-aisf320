@@ -35,4 +35,7 @@ object ScheduledDoseSupersession {
     /** True if [claimedToken] (captured via [bump] at scheduling time) still matches the current token —
      *  i.e. nothing newer has been recorded since. */
     fun isCurrent(claimedToken: Long): Boolean = token.get() == claimedToken
+
+    /** The newest token: the schedule of the last recorded entry (2026-12-15, see BolusWizard's protein/fat leftover). */
+    fun current(): Long = token.get()
 }

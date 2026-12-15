@@ -62,6 +62,26 @@ object PendingFollowUps {
         return entries.size
     }
 
+    /** The protein/fat (FPU) parts of [token] still waiting, oldest due first (2026-12-15, see BolusWizard's FPU leftover). */
+    fun waitingFpuParts(preferences: Preferences, token: Long): List<JSONObject> = synchronized(lock) {
+        val all = read(preferences)
+        all.keys().asSequence().mapNotNull { all.optJSONObject(it) }
+            .filter { it.optString("kind") == "fpu" && it.optLong("token") == token }
+            .sortedBy { it.optLong("deliverAt") }.toList()
+    }
+
+    /** Takes the protein/fat parts of [token] off the saved list, so a restart does not bring them back. */
+    fun removeFpuParts(preferences: Preferences, token: Long) = synchronized(lock) {
+        val all = read(preferences)
+        val keys = all.keys().asSequence().filter { k ->
+            all.optJSONObject(k)?.let { it.optString("kind") == "fpu" && it.optLong("token") == token } == true
+        }.toList()
+        if (keys.isNotEmpty()) {
+            keys.forEach { all.remove(it) }
+            preferences.put(StringNonKey.ApsAutoIsfPendingFollowUpDoses, all.toString())
+        }
+    }
+
     private fun read(preferences: Preferences): JSONObject =
         runCatching { JSONObject(preferences.get(StringNonKey.ApsAutoIsfPendingFollowUpDoses)) }.getOrElse { JSONObject() }
 }

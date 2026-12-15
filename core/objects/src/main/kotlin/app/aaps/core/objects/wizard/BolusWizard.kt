@@ -677,6 +677,9 @@ class BolusWizard @Inject constructor(
                     else "first in $gap min, then every $gap min, each only if BG and IOB allow") +
                     (if (schedulingPct == 50 && notScheduled == null) ", sized at the Standard (100%) IC, not the 50% profile's" else "") + cappedNote
             )
+            fpuLeftover()?.let { left ->
+                parts.add("Includes ${decimalFormatter.to2Decimal(left.units)}U of protein/fat parts of the ${dateUtil.timeString(left.bolusTime)} bolus not given yet")
+            }
             // Give rest later (2026-11-12): say how much of this series the falling-BG caution held back
             if (heldBackUnits > 0.0) parts.add("Includes ${decimalFormatter.to2Decimal(heldBackUnits)}U held back by the falling BG caution")
         }
@@ -905,6 +908,11 @@ class BolusWizard @Inject constructor(
             if (heldBackUnits > 0.0)
                 actions.add("Given later: ${decimalFormatter.to2Decimal(heldBackUnits)}U held back by the falling BG caution"
                     .formatColor(context, rh, app.aaps.core.ui.R.attr.infoColor))
+            fpuLeftover()?.let { left ->
+                actions.add(("Includes ${decimalFormatter.to2Decimal(left.units)}U of protein/fat parts of the " +
+                    "${dateUtil.timeString(left.bolusTime)} bolus not given yet (added, not cancelled)")
+                    .formatColor(context, rh, app.aaps.core.ui.R.attr.infoColor))
+            }
         }
         if (config.AAPSCLIENT && insulinAfterConstraints > 0)
             actions.add(rh.gs(app.aaps.core.ui.R.string.bolus_recorded_only).formatColor(context, rh, app.aaps.core.ui.R.attr.warningColor))
@@ -1342,9 +1350,32 @@ class BolusWizard @Inject constructor(
     // The last part stays at the duration cap when it falls between full-hour boundaries.
     // Give rest later (2026-11-12, per explicit request, as in v4): the held-back insulin rides on the protein/fat series,
     // or, with no protein or fat, becomes its own 3 hour series of 6 parts every 30 min. Each part keeps the usual checks.
+    /**
+     * 2026-12-15, per explicit request: protein/fat (FPU) parts of the last entry that are still waiting when this entry has its
+     * own protein/fat. They are added to this entry's parts instead of being cancelled (15 Dec 16:58: 6 g with protein/fat
+     * cancelled 1.20 U of the 15:40 meal's parts). [token] is that entry's schedule, [bolusTime] its time, [labels] the parts.
+     */
+    data class FpuLeftover(val token: Long, val units: Double, val bolusTime: Long, val labels: List<String>)
+
+    // Fixed when this entry schedules its parts: after that the waiting parts are this entry's own
+    private var fpuLeftoverFixed: FpuLeftover? = null
+    private var fpuLeftoverIsFixed = false
+
+    /** The leftover this entry takes on, see [FpuLeftover]. Null when this entry has no protein/fat or nothing waits. */
+    fun fpuLeftover(): FpuLeftover? {
+        if (fpuLeftoverIsFixed) return fpuLeftoverFixed
+        if (proteinFatPlan() == null) return null
+        val token = ScheduledDoseSupersession.current()
+        if (token <= 0L) return null
+        val parts = PendingFollowUps.waitingFpuParts(preferences, token)
+        val units = parts.sumOf { it.optDouble("dose", 0.0) } + FpuCarryOver.peek(token)
+        if (units <= 0.0) return null
+        return FpuLeftover(token, units, parts.firstOrNull()?.optLong("bolusTime") ?: 0L, parts.map { it.optString("label") })
+    }
+
     fun warsawFpuPlan(): WarsawFpuPlan? {
         val plan = proteinFatPlan()
-        val held = heldBackUnits
+        val held = heldBackUnits + (fpuLeftover()?.units ?: 0.0)
         if (held <= 0.0) return plan
         if (plan == null) return WarsawFpuPlan(0.0, 3 * 60, 6, held / 6, held, held, capped = false, intervalMinutes = 30)
         val total = plan.totalInsulin + held
@@ -1414,7 +1445,17 @@ class BolusWizard @Inject constructor(
         // comment. Bumping here (rather than only reading it) means THIS confirmation also retires any
         // earlier still-pending schedule (from a previous wizard confirm, a manual bolus via InsulinDialog,
         // or carbs entered via CarbsDialog), not just the reverse.
+        // 2026-12-15: the last entry's waiting protein/fat parts join this entry's parts (see FpuLeftover), read before the bump
+        val leftover = if (!superBolusActive && warsawAllowedAt(schedulingPct)) fpuLeftover() else null
+        fpuLeftoverFixed = leftover
+        fpuLeftoverIsFixed = true
+        if (leftover != null) {
+            FpuMovedTokens.add(leftover.token)
+            FpuCarryOver.take(leftover.token)
+            PendingFollowUps.removeFpuParts(preferences, leftover.token)
+        }
         val myScheduleToken = ScheduledDoseSupersession.bump()
+        if (leftover != null) movedFpuNote(leftover)
         // A new meal: nothing of its carb split is dealt with yet (see LongKey.ApsAutoIsfSplitHandledMilliU)
         preferences.put(LongKey.ApsAutoIsfSplitHandledMilliU, 0L)
         // IOB right before THIS (the first/immediate) dose, from doCalc()'s own fields.
@@ -1511,7 +1552,8 @@ class BolusWizard @Inject constructor(
                 totalProjectedFutureSplitDoses += scheduledTotal
                 noteDetails.add(
                     "protein+fat ${decimalFormatter.to2Decimal(plan.totalInsulin)}U over ${plan.durationMinutes}min " +
-                        "(${plan.numDoses}x, Warsaw FPU=${decimalFormatter.to2Decimal(plan.fpu)})"
+                        "(${plan.numDoses}x, Warsaw FPU=${decimalFormatter.to2Decimal(plan.fpu)})" +
+                        (leftover?.let { ", incl. ${decimalFormatter.to2Decimal(it.units)}U left from the ${dateUtil.timeString(it.bolusTime)} bolus" } ?: "")
                 )
             }
         }
@@ -1731,6 +1773,28 @@ class BolusWizard @Inject constructor(
 
     private fun fpuWhat(label: String, dose: Double): String =
         "Protein/fat $label of ${ofBolus()}: ${decimalFormatter.to2Decimal(dose)} U"
+
+    // One note for the parts moved to this entry (2026-12-15, see FpuLeftover), in place of a "cancelled" note per part
+    private fun movedFpuNote(leftover: FpuLeftover) {
+        val parts = if (leftover.labels.size == 1) leftover.labels.first() else "${leftover.labels.first()} to ${leftover.labels.last()}"
+        val what = "Protein/fat $parts of the ${dateUtil.timeString(leftover.bolusTime)} bolus: ${decimalFormatter.to2Decimal(leftover.units)} U"
+        runCatching {
+            persistenceLayer.insertPumpTherapyEventIfNewByTimestamp(
+                therapyEvent = TE(
+                    timestamp = NoteTimestampAllocator.next(dateUtil.now()),
+                    type = TE.Type.NOTE,
+                    glucoseUnit = profileFunction.getUnits()
+                ).also {
+                    it.note = "M${decimalFormatter.to2Decimal(leftover.units)} $what, added to the parts of ${ofBolus()}"
+                    it.duration = T.mins(1).msecs()
+                },
+                action = Action.CAREPORTAL,
+                source = if (quickWizard) Sources.QuickWizard else Sources.WizardDialog,
+                note = "$what. Not given yet, so added to the protein/fat parts of ${ofBolus()}",
+                listValues = listOf()
+            ).blockingGet()
+        }.onFailure { aapsLogger.error(LTag.CORE, "DelayedDose: could not record the moved protein/fat parts", it) }
+    }
 
     private fun deferDoseNote(what: String, amount: Double, reason: String, retryMinutes: Int = 10) {
         persistenceLayer.insertPumpTherapyEventIfNewByTimestamp(
@@ -2198,6 +2262,11 @@ class BolusWizard @Inject constructor(
                 decrementWarsawPendingRemaining(dose)
                 return@postDelayed
             }
+            if (!ScheduledDoseSupersession.isCurrent(myScheduleToken) && FpuMovedTokens.contains(myScheduleToken)) {
+                // Its units went to the newer entry's parts (see FpuLeftover), which wrote the note
+                aapsLogger.info(LTag.CORE, "DelayedDose($label): ${dose}U moved to the newer entry's protein/fat parts")
+                return@postDelayed
+            }
             if (!ScheduledDoseSupersession.isCurrent(myScheduleToken)) {
                 aapsLogger.info(LTag.CORE, "DelayedDose($label): superseded by a newer bolus/carbs entry — cancelling ${dose}U")
                 // Replaced by a newer entry: the note only, with no 0 U bolus row and no calculator record.
@@ -2524,6 +2593,18 @@ internal object FpuCarryOver {
     }
 
     @Synchronized fun take(token: Long): Double = carry.remove(token) ?: 0.0
+
+    @Synchronized fun peek(token: Long): Double = carry[token] ?: 0.0
+}
+
+/** Schedules whose waiting protein/fat parts went to a newer entry (2026-12-15, see BolusWizard.FpuLeftover). In memory only. */
+internal object FpuMovedTokens {
+
+    private val moved = HashSet<Long>()
+
+    @Synchronized fun add(token: Long) { moved.add(token) }
+
+    @Synchronized fun contains(token: Long): Boolean = token in moved
 }
 
 /** How long a carb split keeps trying to give its parts, from the first bolus (raised from 60 to 150 min on 15 Sep). */
