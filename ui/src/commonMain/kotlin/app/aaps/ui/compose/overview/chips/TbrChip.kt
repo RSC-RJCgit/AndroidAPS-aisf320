@@ -36,6 +36,7 @@ import app.aaps.core.ui.compose.icons.IcTbrLow
 import app.aaps.core.ui.compose.navigation.label
 import app.aaps.core.ui.compose.stringResource
 import app.aaps.core.ui.compose.stringResourceOrNull
+import app.aaps.ui.compose.overview.LocalOverviewWideLandscape
 
 /**
  * @see TbrChipHighPreview
@@ -81,6 +82,9 @@ fun TbrChip(
                 )
                 .semantics { stateDescription = tbrState }
         ) {
+            // 2026-12-16, per explicit request: the basal rate and percent keep the normal size in large mode, except in wide landscape
+            val wideLandscape = LocalOverviewWideLandscape.current?.value == true
+            val valueStyle = if (wideLandscape) chipValueTextStyle else MaterialTheme.typography.titleMedium
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
@@ -90,7 +94,7 @@ fun TbrChip(
                 if (rate != null) Text(
                     text = formatBasalRate(rate),
                     color = iconColor,
-                    style = chipValueTextStyle,
+                    style = valueStyle,
                     maxLines = 1
                 ) else Icon(
                     imageVector = state.toIcon(),
@@ -101,7 +105,7 @@ fun TbrChip(
                 if (text.isNotEmpty()) {
                     Text(
                         text = text,
-                        style = chipValueTextStyle,
+                        style = valueStyle,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         modifier = Modifier.padding(start = AapsSpacing.small)

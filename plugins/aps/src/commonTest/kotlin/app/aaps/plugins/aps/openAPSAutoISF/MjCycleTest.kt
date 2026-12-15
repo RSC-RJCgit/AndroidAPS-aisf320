@@ -25,20 +25,20 @@ class MjCycleTest {
 
     @Test
     fun moreMjNoHighPathSetsMj3() {
-        assertEquals("MJ3", moreMj(alarmRecent = false, noRecentHigh = true, bg = 140.0, profilePercent = 100, hypoAlarmWithin24h = true))
+        assertEquals("MJ3", moreMj(alarmRecent = false, noRecentHigh = true, bg = 140.0, profilePercent = 100, realLowWithin24h = true))
     }
 
     @Test
-    fun moreMjNoHighPathNeedsAHypoAlarmInTheLastDay() {
+    fun moreMjNoHighPathNeedsARealLowInTheLastDay() {
         // 2026-10-21: before this it set MJ3 at 06:00 every day
         assertNull(moreMj(minuteOfDay = 6 * 60, alarmRecent = false, noRecentHigh = true, bg = 140.0, profilePercent = 100))
     }
 
     @Test
     fun moreMjNoHighPathNeedsFewSteps() {
-        assertNull(moreMj(alarmRecent = false, noRecentHigh = true, bg = 140.0, profilePercent = 100, hypoAlarmWithin24h = true, steps60 = 50))
-        assertNull(moreMj(alarmRecent = false, noRecentHigh = true, bg = 140.0, profilePercent = 100, hypoAlarmWithin24h = true, steps180 = 500))
-        assertEquals("MJ3", moreMj(alarmRecent = false, noRecentHigh = true, bg = 140.0, profilePercent = 100, hypoAlarmWithin24h = true, steps60 = 49, steps180 = 499))
+        assertNull(moreMj(alarmRecent = false, noRecentHigh = true, bg = 140.0, profilePercent = 100, realLowWithin24h = true, steps60 = 50))
+        assertNull(moreMj(alarmRecent = false, noRecentHigh = true, bg = 140.0, profilePercent = 100, realLowWithin24h = true, steps180 = 500))
+        assertEquals("MJ3", moreMj(alarmRecent = false, noRecentHigh = true, bg = 140.0, profilePercent = 100, realLowWithin24h = true, steps60 = 49, steps180 = 499))
     }
 
     @Test
@@ -107,7 +107,7 @@ class MjCycleTest {
         noRecentHigh: Boolean = false,
         bg: Double = 90.0,
         profilePercent: Int = 50,
-        hypoAlarmWithin24h: Boolean = false,
+        realLowWithin24h: Boolean = false,
         steps60: Int = 0,
         steps180: Int = 0,
     ): String? =
@@ -126,7 +126,7 @@ class MjCycleTest {
             alarmRecent = alarmRecent,
             iob = 0.4,
             noRecentHigh = noRecentHigh,
-            hypoAlarmWithin24h = hypoAlarmWithin24h,
+            realLowWithin24h = realLowWithin24h,
         )
 
     private fun morning(
@@ -147,4 +147,13 @@ class MjCycleTest {
             sourceIndex = sourceIndex,
             ladderSize = 3,
         )
+
+    @Test
+    fun aRealLowIsBgUnder3point5() {
+        // 3426 Live 15 Dec: lowest BG 4.3 (the 23:52 alarm was a fall prediction): no MJ3 now
+        assertFalse(moreMjLowSeen(4.3 * 18.0182))
+        assertFalse(moreMjLowSeen(3.5 * 18.0182))
+        assertTrue(moreMjLowSeen(3.4 * 18.0182))
+        assertFalse(moreMjLowSeen(null))
+    }
 }
