@@ -6056,11 +6056,14 @@ open class OpenAPSAutoISFPlugin(
             mj3 = statesOn && store.inState("MJ", "MJ3"),
             minuteOfDay = minuteOfDay,
             bg = bg,
+            afterMoreMj = mjOffAfterMoreMjDue(now, preferences.get(LongNonKey.ApsAutoIsfMoreMjMj3At), lowBgMgdlWithin(now, 360), bg),
         )
         if (mjOff != null && statesOn && store.hasStateValues("MJ")) {
             store.setState("MJ", "NOMJremains")
             runMarks.mark(RunMark.MJ_OFF, now)
             aapsLogger.debug(LTag.APS, "MJoff block $mjOff")
+            preferences.put(LongNonKey.ApsAutoIsfMoreMjMj3At, 0L)
+            mjEndedSwitchBack(now, minuteOfDay, "MJoff-$mjOff")
         }
         val cannula = persistenceLayer.getLastTherapyRecordUpToNow(TE.Type.CANNULA_CHANGE)
         val cannulaHours = if (cannula == null) null else (now - cannula.timestamp) / 3_600_000.0
@@ -6106,6 +6109,7 @@ open class OpenAPSAutoISFPlugin(
         )
         if (more != null && statesOn && store.hasStateValues("MJ")) {
             store.setState("MJ", more)
+            if (more == "MJ3") preferences.put(LongNonKey.ApsAutoIsfMoreMjMj3At, now)
             runMarks.mark(RunMark.MORE_MJ, now)
             aapsLogger.debug(LTag.APS, "MoreMJ -> $more")
         }
@@ -7202,8 +7206,34 @@ open class OpenAPSAutoISFPlugin(
         val target = if (toLow) newLow else newStandard
         // The same base name may still be at 50/120% or have a pending expiry; those still switch. When it already runs permanently at
         // 100% it switches only if the role names change, since the effective-profile event writes them (2026-11-22).
-        return switchToStandardFor(target, minutes, now, note, reassertSame = newLow != lowCurrent || newStandard != standardCurrent)
+        val switched = switchToStandardFor(target, minutes, now, note, reassertSame = newLow != lowCurrent || newStandard != standardCurrent)
+        // 2026-12-15: a switch to MJ's Standard tier A profile goes back to the usual one when MJ ends in the day (see mjEndedSwitchBack)
+        if (switched && !toLow && index == 0 && minutes == 0 && mjTierLimitOn())
+            preferences.put(LongNonKey.ApsAutoIsfMjStandardSwitchAt, now)
+        return switched
     }
+
+    /**
+     * 2026-12-15, per explicit request (same as 3426): MJ ended outside the night ([isMjNight]). If the running profile is still the
+     * one a Standard switch put on while MJ was on (MJ's Standard tier A, the Low tier C profile), Standard tier A is put back and the
+     * running profile switches to it, with no end time. Call it right after MJ is set to NOMJremains.
+     */
+    private suspend fun mjEndedSwitchBack(now: Long, minuteOfDay: Int, automation: String) {
+        val switchAt = preferences.get(LongNonKey.ApsAutoIsfMjStandardSwitchAt)
+        preferences.put(LongNonKey.ApsAutoIsfMjStandardSwitchAt, 0L)
+        if (switchAt <= 0L || isMjNight(minuteOfDay)) return
+        val mjTierA = preferences.get(StringKey.ApsAutoIsfStandard100ProfileName).trim()
+        val running = persistenceLayer.getProfileSwitchActiveAt(now) ?: return
+        if (running.profileName != mjTierA || abs(running.timestamp - switchAt) > 60_000L) return
+        applyMjStandardTierA()   // MJ is off now: Standard tier A goes back to the usual profile
+        if (preferences.get(StringKey.ApsAutoIsfStandard100ProfileName).trim() == mjTierA) return
+        if (switchToRoleAtSharedTier(now, toLow = false, note = "AutoISF: $automation back to Standard tier A"))
+            aapsLogger.info(LTag.APS, "$automation: back to Standard tier A")
+    }
+
+    /** The lowest BG of the last [minutes], or null when there are no readings. */
+    private suspend fun lowBgMgdlWithin(now: Long, minutes: Int): Double? =
+        persistenceLayer.getBgReadingsDataFromTimeToTime(now - minutes * 60_000L, now, ascending = false).minOfOrNull { it.value }
 
     // Standard and Low role writes stay on Steroids Off. This does not turn steroids on.
     // 2026-11-27, per explicit request (same as 3426): except while a Steroid profile runs - the roles are still written, the state stays ON.
@@ -7984,6 +8014,10 @@ open class OpenAPSAutoISFPlugin(
      * Moved out of invoke() on 2026-11-26: invoke() had reached the JVM 64 KB method limit ("Method too large" on Android).
      */
     private suspend fun updateHp1AndStepBrakes(now: Long, glucoseStatus: GlucoseStatus, iob: Double, cob: Double): Double? {
+        // MJoff block 3 and the tier A switch back only use these while MJ stays on (2026-12-15)
+        if (!preferences.get(BooleanKey.AutomationStatesEnabled) || !states().inState("MJ", "MJ3"))
+            preferences.put(LongNonKey.ApsAutoIsfMoreMjMj3At, 0L)
+        if (!mjTierLimitOn()) preferences.put(LongNonKey.ApsAutoIsfMjStandardSwitchAt, 0L)
         applyMjStandardTierA()   // before the steroid check, which reads Standard tier A
         syncSteroidTierC()   // 2026-12-05: Steroids use tier C
         steroidTierProfileRunning()   // 2026-11-27: refreshes steroidProfileRunningNow once a loop, outside invoke() (JVM method size)

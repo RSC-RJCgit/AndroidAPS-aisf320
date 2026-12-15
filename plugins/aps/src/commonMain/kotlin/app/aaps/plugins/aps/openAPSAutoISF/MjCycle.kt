@@ -10,16 +10,33 @@ internal fun mj5ShouldClear(ready: Boolean, mj5: Boolean): Boolean = ready && mj
 
 // Leaves MJ3. Block 1 is 12:00 until 21:04 when glucose is at least 10.5 mmol.
 // Block 2 is midnight until 01:00 with no glucose check. Returns the block name, or null.
-internal fun mjOffBlock(ready: Boolean, mj3: Boolean, minuteOfDay: Int, bg: Double): String? {
+internal fun mjOffBlock(ready: Boolean, mj3: Boolean, minuteOfDay: Int, bg: Double, afterMoreMj: Boolean = false): String? {
     if (!ready || !mj3) return null
     val daytime = minuteInWindow(minuteOfDay, 12 * 60, 21 * 60 + 4) && bg >= 189.2
     val midnight = minuteInWindow(minuteOfDay, 0, 60)
     return when {
         daytime -> "1"
         midnight -> "2"
+        afterMoreMj -> "3"
         else -> null
     }
 }
+
+// Block 3 (2026-12-15, per explicit request, same as 3426): MoreMJ set MJ3 (from NOMJremains) more than 6 and at most 12 hours
+// ago, BG did not go below 4.0 in the last 6 hours ([low6hMgdl], null = no readings = not safe), and BG is over 6.5 now.
+internal fun mjOffAfterMoreMjDue(now: Long, moreMjMj3At: Long, low6hMgdl: Double?, bgMgdl: Double): Boolean {
+    if (moreMjMj3At <= 0L) return false
+    val age = now - moreMjMj3At
+    if (age <= 6 * 3_600_000L || age > 12 * 3_600_000L) return false
+    val low = low6hMgdl ?: return false
+    if (shownMmol(low) < 4.0) return false
+    return shownMmol(bgMgdl) > 6.5
+}
+
+private fun shownMmol(mgdl: Double): Double = (mgdl / 18.0182 * 10.0).roundToInt() / 10.0
+
+// 22:00 up to 06:00, the night of the evening and night rules. When MJ ends then, the running profile stays as it is.
+internal fun isMjNight(minuteOfDay: Int): Boolean = minuteOfDay >= 22 * 60 || minuteOfDay < 6 * 60
 
 // Advances MJ from "MJ active" to MJ2 between 02:10 and 03:10.
 internal fun mj2OldShouldFire(ready: Boolean, mjActive: Boolean, minuteOfDay: Int): Boolean =

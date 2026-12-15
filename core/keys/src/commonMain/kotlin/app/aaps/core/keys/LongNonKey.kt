@@ -74,6 +74,10 @@ enum class LongNonKey(
     ApsAutoIsfRawSpikeAt("autoisf_raw_spike_at", 0L, exportable = false),
     // When the newest raw Libre dip (outside 22:30-07:30) bottomed (2026-10-29). Only opens the sensor-age slope tier for 6 h.
     ApsAutoIsfRawDipAt("autoisf_raw_dip_at", 0L, exportable = false),
+    // When MoreMJ set MJ3 from NOMJremains (2026-12-15, for MJoff block 3), and when a Standard switch put MJ's Standard tier A
+    // profile on (it goes back to the usual tier A profile when MJ ends in the day). 0 when MJ is not MJ3 / not on.
+    ApsAutoIsfMoreMjMj3At("autoisf_more_mj_mj3_at", 0L, exportable = false),
+    ApsAutoIsfMjStandardSwitchAt("autoisf_mj_standard_switch_at", 0L, exportable = false),
 
     // Epoch millis of the temp target HiBrkTwilight wrote. 0 means none. Local only.
     ApsAutoIsfHiBrkTwilightTtAt("autoisf_hibrk_twilight_tt_at", 0L, exportable = false),
