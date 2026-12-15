@@ -140,6 +140,7 @@ import io.reactivex.rxjava3.kotlin.plusAssign
 import io.reactivex.rxjava3.schedulers.Schedulers
 import rikka.shizuku.Shizuku
 import org.json.JSONObject
+import java.time.Instant
 import java.time.LocalDateTime
 import java.util.Locale
 import java.util.concurrent.TimeUnit
@@ -1616,7 +1617,33 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         val idx = sourceRoleRung()
         if (idx < 0) return
         val target = preferences.get(standardRoleLadder[idx]).trim()
-        if (target.isNotBlank()) switchProfileIfNeeded(target, durationInMinutes, automation = automation)
+        if (target.isBlank()) return
+        val switched = switchProfileIfNeeded(target, durationInMinutes, automation = automation)
+        // 2026-12-15: a switch to MJ's Standard tier A profile goes back to the usual one when MJ ends in the day (see mjEndedSwitchBack)
+        if (switched && idx == 0 && durationInMinutes == 0 && mjTierLimitOn())
+            preferences.put(LongNonKey.ApsAutoIsfMjStandardSwitchAt, dateUtil.now())
+    }
+
+    /**
+     * 2026-12-15, per explicit request: MJ ended outside the night (see [isMjNight]). If the running profile is still the one a
+     * Standard switch put on while MJ was on (MJ's Standard tier A, the Low tier C profile), switch to the usual Standard tier A
+     * profile, with no end time. Call it after MJ is set to NOMJremains and before the next loop run puts the slot back.
+     */
+    private fun mjEndedSwitchBack(automation: String) {
+        val switchAt = preferences.get(LongNonKey.ApsAutoIsfMjStandardSwitchAt)
+        preferences.put(LongNonKey.ApsAutoIsfMjStandardSwitchAt, 0L)
+        val local = Instant.ofEpochMilli(dateUtil.now()).atZone(AppTimeZone.current())
+        if (switchAt <= 0L || isMjNight(local.hour * 60 + local.minute)) return
+        val saved = preferences.get(StringNonKey.ApsAutoIsfStandardTierAOwnName)
+        if (!saved.startsWith("=")) return
+        val own = saved.removePrefix("=").trim()
+        val running = persistenceLayer.getProfileSwitchActiveAt(dateUtil.now()) ?: return
+        val mjTierA = preferences.get(StringKey.ApsAutoIsfStandard100ProfileName).trim()
+        if (own.isEmpty() || running.profileName != mjTierA || abs(running.timestamp - switchAt) > 60_000L) return
+        if (switchProfileIfNeeded(own, automation = automation)) {
+            sendSms("$automation: back to Standard tier A $own", noteTag = true)
+            addCarePortalNote("MJtA", smsText = lastSmsText)
+        }
     }
 
     /**
@@ -5815,6 +5842,9 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
 
     override fun invoke(initiator: String, tempBasalFallback: Boolean) {
         checkLiveLowStorage()
+        // MJoff-3 and the tier A switch back only use these while MJ stays on
+        if (!checkAutomationState("MJ", "MJ3")) preferences.put(LongNonKey.ApsAutoIsfMoreMjMj3At, 0L)
+        if (!mjTierLimitOn()) preferences.put(LongNonKey.ApsAutoIsfMjStandardSwitchAt, 0L)
         applyMjStandardTierA()
         val stepsCapturedAt = dateUtil.now()
         liveStepsForCycle = if (useLiveStepsOnVirtual()) liveStepsMirror.at(stepsCapturedAt) else null
@@ -6796,12 +6826,16 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             val g = glucoseStatus.glucose
             val mjB1 = isTimeBetween(12, 0, 21, 4) && g >= 189.2   // 10.5 mmol
             val mjB2 = isTimeBetween(0, 0, 1, 0)
-            val mjBlock = when { mjB1 -> "1"; mjB2 -> "2"; else -> null }
+            // Block 3 (2026-12-15, per explicit request): MJ3 from MoreMJ 6 to 12 hours ago, no BG below 4.0 in 6 hours, BG over 6.5
+            val mjB3 = mjOffAfterMoreMjDue(dateUtil.now(), preferences.get(LongNonKey.ApsAutoIsfMoreMjMj3At), recentLowBgMgdl(360), g)
+            val mjBlock = when { mjB1 -> "1"; mjB2 -> "2"; mjB3 -> "3"; else -> null }
             if (mjBlock != null) {
                 sendSms("MJoff [b$mjBlock]: g=${String.format("%.1f", g / 18.016)}", noteTag = true)
                 setAutomationState("MJ", "NOMJremains")
                 addCarePortalNote("MJoff-$mjBlock", smsText = lastSmsText)
                 markRun("MJoff")
+                preferences.put(LongNonKey.ApsAutoIsfMoreMjMj3At, 0L)
+                mjEndedSwitchBack("MJoff-$mjBlock")
             }
         }
 
@@ -9694,7 +9728,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 markRun("MoreMJ")
             } else if (noRecentHighTrigger) {
                 sendSms("MoreMJ", noteTag = true)
-                setAutomationState("MJ", "MJ3")
+                if (setAutomationState("MJ", "MJ3")) preferences.put(LongNonKey.ApsAutoIsfMoreMjMj3At, dateUtil.now())
                 addCarePortalNote("MoreMJ", smsText = lastSmsText)
                 markRun("MoreMJ")
             }
