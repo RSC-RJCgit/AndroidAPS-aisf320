@@ -56,6 +56,7 @@ import app.aaps.core.objects.wizard.WizardActivitySteps
 import app.aaps.core.objects.wizard.CarbTimeFromRise
 import app.aaps.core.objects.wizard.WizardRecentEntry
 import app.aaps.core.objects.wizard.MealFpuFromCarbs
+import app.aaps.core.objects.wizard.WizardBgBand
 import app.aaps.core.objects.wizard.WizardDropTrendCaution
 import app.aaps.core.objects.utils.StepCountSource
 import app.aaps.core.ui.extensions.runOnUiThread
@@ -981,14 +982,24 @@ class WizardDialog : DaggerDialogFragment() {
         // unreliableSmbsCheckbox auto-sets wiz% to 90 for THIS calculation only (per explicit request) --
         // does not touch the standing IntKey.OverviewBolusPercentage preference, so every other dose is
         // unaffected.
-        var wizPercentForThisCalc = if (binding.unreliableSmbsCheckbox.isChecked) MealFpuFromCarbs.UNRELIABLE_WIZ_PERCENT else preferences.get(IntKey.OverviewBolusPercentage)
+        val unreliableSmbs = binding.unreliableSmbsCheckbox.isChecked
+        val standingPercent = if (unreliableSmbs) MealFpuFromCarbs.UNRELIABLE_WIZ_PERCENT else preferences.get(IntKey.OverviewBolusPercentage)
+        // BG band percent (2026-12-17, per explicit request, see WizardBgBand): replaces the standing percent; with Unreliable
+        // SMBs it can only lower it.
+        val ruleBgMgdl = lowBgRuleMgdl(bg)
+        val bgBandPercent = WizardBgBand.percentNow(ruleBgMgdl, glucoseStatusProvider, iobCobCalculator)
+        var wizPercentForThisCalc = WizardBgBand.startPercent(standingPercent, bgBandPercent, onlyLower = unreliableSmbs)
         // WizardDropTrendCaution (2026-09-30): same calc-scoped-only override, takes whichever of the two
         // is MORE conservative (lower) rather than replacing the checkbox's own value.
-        val dropTrendCautionScale = dropTrendCautionScale(lowBgRuleMgdl(bg))
+        // 2026-12-17: worked out from the standing percent, not the band's, so the two cuts do not stack (the lower one wins).
+        val dropTrendCautionScale = dropTrendCautionScale(ruleBgMgdl)
         val dropTrendCautionActive = dropTrendCautionScale < 1.0
-        val percentBeforeCaution = wizPercentForThisCalc
+        // The percent without any cut: the band's when it raised it, else the standing one. What the band or the caution cut
+        // below it is given later ("Give rest later").
+        val percentBeforeCaution = max(wizPercentForThisCalc, standingPercent)
         if (dropTrendCautionActive)
-            wizPercentForThisCalc = min(wizPercentForThisCalc, WizardDropTrendCaution.scaledWizPercent(wizPercentForThisCalc, dropTrendCautionScale))
+            wizPercentForThisCalc = min(wizPercentForThisCalc, WizardDropTrendCaution.scaledWizPercent(standingPercent, dropTrendCautionScale))
+        val percentCutActive = dropTrendCautionActive || wizPercentForThisCalc < percentBeforeCaution
         // 2026-10-22, per explicit request: the caution cuts the max bolus too, for this calculation (by the same scale). The stepper keeps
         // its own value; the confirmation reads this one, and onDestroy puts the real setting back.
         val stepperMax = binding.maxBolusOverrideInput.value
@@ -1018,7 +1029,7 @@ class WizardDialog : DaggerDialogFragment() {
         // Give rest later (2026-11-12, per explicit request, from v4): the part the falling-BG caution cut from this dose is
         // given later in the protein/fat series. Not in insulin-only mode, where the typed dose is what is given.
         // Only what the caution really removed: with the % box ticked the box's own % is used, so nothing is held back there.
-        if (dropTrendCautionActive && binding.giveRestLaterCheckbox.isChecked && fixedInsulin() == null) {
+        if (percentCutActive && binding.giveRestLaterCheckbox.isChecked && fixedInsulin() == null) {
             val standingWithoutCaution = if (usePercentage) percentageCorrection.toDouble() else percentBeforeCaution.toDouble()
             wizard?.let { w -> w.addLaterUnits(w.percentCutHeldBack(standingWithoutCaution)) }
         }

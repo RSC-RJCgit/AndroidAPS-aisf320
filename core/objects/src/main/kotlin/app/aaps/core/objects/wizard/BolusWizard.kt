@@ -243,8 +243,9 @@ class BolusWizard @Inject constructor(
      */
     private fun routeCautionHeldBack() {
         val held = heldBackUnits
-        if (held <= 0.0 || !dropTrendCautionApplied || !giveRestWithSplit) return
-        if (preferences.get(BooleanKey.WizardDelayedBolusEnabled)) {
+        if (held <= 0.0 || !giveRestWithSplit) return
+        // A cut by the BG band only (2026-12-17) does not start the delayed bolus, so it goes to the split or the series.
+        if (dropTrendCautionApplied && preferences.get(BooleanKey.WizardDelayedBolusEnabled)) {
             heldBackUnits = 0.0
             return
         }
@@ -681,7 +682,7 @@ class BolusWizard @Inject constructor(
                 parts.add("Includes ${decimalFormatter.to2Decimal(left.units)}U of protein/fat parts of the ${dateUtil.timeString(left.bolusTime)} bolus not given yet")
             }
             // Give rest later (2026-11-12): say how much of this series the falling-BG caution held back
-            if (heldBackUnits > 0.0) parts.add("Includes ${decimalFormatter.to2Decimal(heldBackUnits)}U held back by the falling BG caution")
+            if (heldBackUnits > 0.0) parts.add("Includes ${decimalFormatter.to2Decimal(heldBackUnits)}U held back by the wizard % cut (BG band or falling BG)")
         }
         if (parts.isEmpty()) return ""
         return parts.joinToString("\n") + "\nEach later part is capped by the loop's insulinReq"
@@ -906,7 +907,7 @@ class BolusWizard @Inject constructor(
                     .formatColor(context, rh, app.aaps.core.ui.R.attr.infoColor)
             )
             if (heldBackUnits > 0.0)
-                actions.add("Given later: ${decimalFormatter.to2Decimal(heldBackUnits)}U held back by the falling BG caution"
+                actions.add("Given later: ${decimalFormatter.to2Decimal(heldBackUnits)}U held back by the wizard % cut (BG band or falling BG)"
                     .formatColor(context, rh, app.aaps.core.ui.R.attr.infoColor))
             fpuLeftover()?.let { left ->
                 actions.add(("Includes ${decimalFormatter.to2Decimal(left.units)}U of protein/fat parts of the " +

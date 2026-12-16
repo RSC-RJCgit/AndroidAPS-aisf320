@@ -27,6 +27,7 @@ import org.json.JSONObject
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Provider
+import kotlin.math.max
 import kotlin.math.min
 
 class QuickWizardEntry @Inject constructor(
@@ -159,12 +160,18 @@ class QuickWizardEntry @Inject constructor(
         // 2026-10-22: same rules as the Bolus Wizard dialog. "Unreliable SMBs" caps wiz% at 90 for this calculation (never
         // raises a lower button %), and WizardDropTrendCaution cuts it while BG is falling or IOB is high for the rise.
         val basePercentage = if (usePercentage() == DEFAULT) preferences.get(IntKey.OverviewBolusPercentage) else percentage()
-        var percentage = if (unreliableSmb()) min(basePercentage, MealFpuFromCarbs.UNRELIABLE_WIZ_PERCENT) else basePercentage
+        val standingPercentage = if (unreliableSmb()) min(basePercentage, MealFpuFromCarbs.UNRELIABLE_WIZ_PERCENT) else basePercentage
+        // BG band percent (2026-12-17, per explicit request, see WizardBgBand): replaces the standing percent; with Unreliable
+        // SMBs or the button's own percent it can only lower it.
+        val bgBandPercent = WizardBgBand.percentNow(lastBG.value, glucoseStatusProvider, iobCobCalculator)
+        var percentage = WizardBgBand.startPercent(standingPercentage, bgBandPercent, onlyLower = unreliableSmb() || usePercentage() != DEFAULT)
         val dropTrendCautionScale =
             WizardDropTrendCaution.scaleNow(lastBG.value, glucoseStatusProvider, preferences, iobCobCalculator, persistenceLayer, dateUtil)
         val dropTrendCaution = dropTrendCautionScale < 1.0
-        val percentBeforeCaution = percentage
-        if (dropTrendCaution) percentage = min(percentage, WizardDropTrendCaution.scaledWizPercent(percentage, dropTrendCautionScale))
+        // The percent without any cut; the caution is worked out from the standing percent, so the two cuts do not stack.
+        val percentBeforeCaution = max(percentage, standingPercentage)
+        if (dropTrendCaution) percentage = min(percentage, WizardDropTrendCaution.scaledWizPercent(standingPercentage, dropTrendCautionScale))
+        val percentCut = dropTrendCaution || percentage < percentBeforeCaution
         // Auto fat/protein: only when the button has no protein or fat of its own (like a manual edit in the dialog).
         val (autoFat, autoProtein) =
             if (autoFpu() && protein() == 0 && fat() == 0)
@@ -236,7 +243,7 @@ class QuickWizardEntry @Inject constructor(
         wizard.giveRestWithSplit = preferences.get(BooleanKey.WizardGiveRestWithSplit)
         // Give rest later (2026-11-12, per explicit request, from v4): what the caution cut from the % is given later in the
         // protein/fat series, each part with the usual BG and IOB checks.
-        if (dropTrendCaution && giveRestLater()) wizard.addLaterUnits(wizard.percentCutHeldBack(percentBeforeCaution.toDouble()))
+        if (percentCut && giveRestLater()) wizard.addLaterUnits(wizard.percentCutHeldBack(percentBeforeCaution.toDouble()))
         // Meal type (2026-11-05): with eCarbs (split FPU off) the cake/pizza share is entered as extended carbs on OK.
         val type = carbsType()
         wizard.mealECarbs = if (splitFpuBolus()) 0 else type.eCarbs(carbs())
