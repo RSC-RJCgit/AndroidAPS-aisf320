@@ -49,6 +49,8 @@ import app.aaps.core.keys.StringNonKey
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.objects.wizard.walkingSoonStepCounts
 import app.aaps.core.objects.wizard.dropTrendCautionScaleNow
+import app.aaps.core.objects.wizard.WizardBgBand
+import app.aaps.core.objects.wizard.bgBandPercentNow
 import app.aaps.core.objects.constraints.ConstraintObject
 import app.aaps.core.objects.extensions.round
 import app.aaps.core.objects.extensions.valueToUnits
@@ -74,6 +76,7 @@ import dev.zacsweers.metrox.viewmodel.ViewModelAssistedFactory
 import dev.zacsweers.metrox.viewmodel.ViewModelAssistedFactoryKey
 import kotlin.math.abs
 import kotlin.math.min
+import kotlin.math.max
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -730,11 +733,19 @@ class WizardDialogViewModel(
         val eCarbs = if (state.splitFpuBolus) 0 else extra.extendedCarbs
         val liveBg = glucoseStatusProvider.getGlucoseStatusData()?.glucose
         val bgMgdlForCaution = if (state.bg > 0.0) profileUtil.convertToMgdl(state.bg, state.units) else liveBg ?: 999.0
+        // BG band percent (2026-12-17, per explicit request, same as 3426, see WizardBgBand): replaces the slider's percent when
+        // it is the saved one, else it can only lower it. The falling-BG caution is worked out from the slider's percent, so the
+        // two cuts do not stack. What either cuts is held for later below.
+        val bandStart = WizardBgBand.startPercent(
+            extra.percentage, bgBandPercentNow(bgMgdlForCaution, glucoseStatusProvider, iobCobCalculator),
+            onlyLower = extra.percentage != preferences.get(IntKey.OverviewBolusPercentage)
+        )
+        val standingPercent = max(bandStart, extra.percentage)
         val cautionScale = dropTrendCautionScale(bgMgdlForCaution)
         val percentForCalc = if (cautionScale < 1.0) {
-            min(extra.percentage, WizardDropTrendCaution.scaledWizPercent(extra.percentage, cautionScale))
+            min(bandStart, WizardDropTrendCaution.scaledWizPercent(extra.percentage, cautionScale))
         } else {
-            extra.percentage
+            bandStart
         }
         if (state.fat != extra.fatGrams || state.protein != extra.proteinGrams || state.percentage != extra.percentage) {
             _uiState.update {
@@ -781,9 +792,9 @@ class WizardDialogViewModel(
         // Same as the master's commit (2026-11-14): the held part goes with the split parts when the split runs
         w.splitOverMax = state.splitOverMax
         w.splitIntervalMinutes = state.splitIntervalMinutes.coerceIn(1, 60)
-        if (state.giveRestLater && extra.percentage > percentForCalc) {
+        if (state.giveRestLater && standingPercent > percentForCalc) {
             val scaled = w.insulinFromBG + w.insulinFromTrend + w.insulinFromCarbs + w.insulinFromCOB
-            val later = scaled * (extra.percentage - percentForCalc) / 100.0
+            val later = scaled * (standingPercent - percentForCalc) / 100.0
             w.holdForFollowUp(later, state.giveRestWithSplit)
         }
 

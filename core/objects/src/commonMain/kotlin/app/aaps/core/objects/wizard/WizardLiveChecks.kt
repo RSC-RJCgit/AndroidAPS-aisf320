@@ -51,6 +51,17 @@ suspend fun dropTrendCautionScaleNow(
 }
 
 /**
+ * The BG band percent now ([WizardBgBand.percent], 2026-12-17) with the live short average delta and IOB (bolus plus basal),
+ * as [dropTrendCautionScaleNow]. Null: no BG, the wizard percent is used as it is.
+ */
+suspend fun bgBandPercentNow(bgMgdl: Double, glucoseStatusProvider: GlucoseStatusProvider, iobCobCalculator: IobCobCalculator): Int? {
+    val sDelta = glucoseStatusProvider.getGlucoseStatusData()?.shortAvgDelta
+    val iobUnits = iobCobCalculator.calculateIobFromBolus().round().iob +
+        iobCobCalculator.calculateIobFromTempBasalsIncludingConvertedExtended().round().basaliob
+    return WizardBgBand.percent(bgMgdl, sDelta, iobUnits)
+}
+
+/**
  * Steps in the last 5, 30 and 15 minutes, for the walking-soon default. A Virtual master set to use the main master
  * looping phone's steps reads those; no fresh sample from it gives nulls (the box is left as it is). Otherwise this
  * phone's own latest steps, and none means not moving.

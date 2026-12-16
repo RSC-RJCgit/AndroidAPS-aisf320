@@ -76,16 +76,20 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import app.aaps.core.keys.IntKey
 import kotlin.math.abs
 import kotlin.math.ceil
 import app.aaps.core.interfaces.iob.GlucoseStatusProvider
 import app.aaps.core.objects.wizard.SPLIT_LEFTOVER_INTERVAL_MINUTES
 import app.aaps.core.objects.wizard.WizardDropTrendCaution
 import app.aaps.core.objects.wizard.dropTrendCautionScaleNow
+import app.aaps.core.objects.wizard.WizardBgBand
+import app.aaps.core.objects.wizard.bgBandPercentNow
 import app.aaps.core.objects.wizard.DelayedBolusPlan
 import app.aaps.core.objects.wizard.WizardRecentEntry
 import app.aaps.core.keys.StringKey
 import kotlin.math.min
+import kotlin.math.max
 
 /**
  * [MasterActionExecutor] implementation. The `BolusWizard`/`QuickWizardEntry` compute objects stay
@@ -509,8 +513,15 @@ class MasterActionExecutorImpl(
         val wizardMax = if (caution) WizardDropTrendCaution.scaledMaxBolus(ownMax ?: savedMaxBolus, pump.bolusStepSize(ownMax ?: savedMaxBolus), cautionScale)
         else ownMax
         if (wizardMax != null) preferences.put(DoubleKey.SafetyMaxBolus, wizardMax)
-        val percentForCalc = if (caution) min(inputs.percentage, WizardDropTrendCaution.scaledWizPercent(inputs.percentage, cautionScale))
-        else inputs.percentage
+        // BG band percent (2026-12-17, per explicit request, same as 3426, see WizardBgBand), on the master's live data like the
+        // caution. The caution is worked out from the sent percent, so the two cuts do not stack.
+        val bandStart = WizardBgBand.startPercent(
+            inputs.percentage, bgBandPercentNow(bgMgdl, glucoseStatusProvider, iobCobCalculator),
+            onlyLower = inputs.percentage != preferences.get(IntKey.OverviewBolusPercentage)
+        )
+        val standingPercent = max(bandStart, inputs.percentage)
+        val percentForCalc = if (caution) min(bandStart, WizardDropTrendCaution.scaledWizPercent(inputs.percentage, cautionScale))
+        else bandStart
         var suggestedBcr: BCR? = null
         val wizard = try {
             bolusWizardProvider().doCalc(
@@ -543,9 +554,9 @@ class MasterActionExecutorImpl(
         wizard.splitIntervalMinutes = inputs.splitIntervalMinutes.coerceIn(1, 60)
         // Nothing is added later to a typed dose: the user chose the amount. 2026-11-14: the held part goes with the split
         // parts (so the follow-up reaches the normal wizard percent) when the split runs, else to the later hourly doses.
-        if (inputs.fixedInsulin == null && inputs.giveRestLater && inputs.percentage > percentForCalc) {
+        if (inputs.fixedInsulin == null && inputs.giveRestLater && standingPercent > percentForCalc) {
             val scaled = wizard.insulinFromBG + wizard.insulinFromTrend + wizard.insulinFromCarbs + wizard.insulinFromCOB
-            wizard.holdForFollowUp(scaled * (inputs.percentage - percentForCalc) / 100.0, inputs.giveRestWithSplit)
+            wizard.holdForFollowUp(scaled * (standingPercent - percentForCalc) / 100.0, inputs.giveRestWithSplit)
         }
         // After useFixedInsulin: a typed dose holds nothing back (prepareDelayedBolus checks it)
         wizard.prepareDelayedBolus(standardProfileIcNow())

@@ -22,6 +22,7 @@ import app.aaps.core.keys.BooleanNonKey
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.objects.extensions.valueToUnits
 import kotlin.math.min
+import kotlin.math.max
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 import app.aaps.core.keys.IntKey
@@ -158,10 +159,17 @@ class QuickWizardEntry(
             smallMeal = smallMeal(),
         )
         val bgMgdl = lastBG.value
+        // BG band percent (2026-12-17, per explicit request, same as 3426, see WizardBgBand). The falling-BG caution is worked out
+        // from the button's percent, not the band's, so the two cuts do not stack. What either cuts is held for later below.
+        val bandStart = WizardBgBand.startPercent(
+            extra.percentage, bgBandPercentNow(bgMgdl, glucoseStatusProvider, iobCobCalculator),
+            onlyLower = extra.percentage != preferences.get(IntKey.OverviewBolusPercentage)
+        )
+        val standingPercent = max(bandStart, extra.percentage)
         val cautionScale = dropTrendCautionScaleNow(bgMgdl, glucoseStatusProvider, preferences, iobCobCalculator, persistenceLayer, dateUtil)
         val percentage = if (cautionScale < 1.0)
-            min(extra.percentage, WizardDropTrendCaution.scaledWizPercent(extra.percentage, cautionScale))
-        else extra.percentage
+            min(bandStart, WizardDropTrendCaution.scaledWizPercent(extra.percentage, cautionScale))
+        else bandStart
         val walking = when (walkingSoon()) {
             ALWAYS -> true
             NEVER  -> false
@@ -208,9 +216,9 @@ class QuickWizardEntry(
         // 2026-11-14, per explicit request: the held part goes with the split parts (follow-up up to the button's own
         // percent) when the split runs, else to the later hourly doses. splitOverMax first, holdForFollowUp reads it.
         wizard.splitOverMax = splitOverMax()
-        if (giveRestLater() && extra.percentage > percentage) {
+        if (giveRestLater() && standingPercent > percentage) {
             val scaled = wizard.insulinFromBG + wizard.insulinFromTrend + wizard.insulinFromCarbs + wizard.insulinFromCOB
-            wizard.holdForFollowUp(scaled * (extra.percentage - percentage) / 100.0, preferences.get(BooleanNonKey.WizardGiveRestWithSplit))
+            wizard.holdForFollowUp(scaled * (standingPercent - percentage) / 100.0, preferences.get(BooleanNonKey.WizardGiveRestWithSplit))
         }
         return wizard
     }

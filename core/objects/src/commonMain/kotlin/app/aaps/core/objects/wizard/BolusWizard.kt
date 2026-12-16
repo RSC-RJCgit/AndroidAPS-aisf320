@@ -826,7 +826,7 @@ class BolusWizard(
         val walkFactor = walkingFactorNow()
         val walkingPlanned = if (walkFactor < 1.0) Round.roundTo(sizedPlanned * walkFactor, step) else sizedPlanned
         // 2026-11-20, per explicit request: the full insulinReq cap, not half the gap; the rest is checked again (onCappedRemainder)
-        // 2026-11-26, per explicit request (same as 3426): no insulinReq cap at BG 7.5 or more with HP1 6.0 or more
+        // 2026-11-26, per explicit request (same as 3426): no insulinReq cap at BG 6.5 or more (7.5 until 27 Nov) with HP1 6.0 or more
         // 2026-11-29, per explicit request (same as 3426): the cap stays while Delta or SDelta is below zero (see fpuCapWaiverAllowed)
         val capWaived = followUpCapWaived() && fpuCapWaiverAllowed(status?.delta, status?.shortAvgDelta)
         val dose = if (capWaived) walkingPlanned else cappedFollowUpDose(walkingPlanned, step, halfReduction = false)
@@ -876,7 +876,7 @@ class BolusWizard(
     }
 
     /**
-     * See [insReqCapWaived]: BG 7.5 mmol or more and a fresh HP1 of 6.0 or more give a carb-split or protein/fat part without
+     * See [insReqCapWaived]: BG 6.5 mmol or more and a fresh HP1 of 6.0 or more give a carb-split or protein/fat part without
      * the insulinReq cap. For Trio its lowest prediction over the next hour stands in for HP1, as for the HP1 hold.
      */
     private fun followUpCapWaived(): Boolean {
@@ -1541,7 +1541,7 @@ class BolusWizard(
                     val walkFactor = if (walkingCutAllowed) splitWalkingFactorNow() else 1.0
                     val partDose = if (walkFactor < 1.0) Round.roundTo(budget.dose * walkFactor, step) else budget.dose
                     val walkingCut = Round.roundTo(max(0.0, budget.dose - partDose), 0.001)
-                    // 2026-11-26, per explicit request (same as 3426): no insulinReq cap at BG 7.5 or more with HP1 6.0 or more
+                    // 2026-11-26, per explicit request (same as 3426): no insulinReq cap at BG 6.5 or more (7.5 until 27 Nov) with HP1 6.0 or more
                     val cappedDose = if (followUpCapWaived()) partDose else cappedFollowUpDose(partDose, step)
                     val dose = cappedDose ?: 0.0
                     if (reducedRemaining < step / 2.0) return
