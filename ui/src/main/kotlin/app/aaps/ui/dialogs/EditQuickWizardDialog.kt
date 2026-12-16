@@ -102,11 +102,9 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
             binding.deviceWatchImage.visibility = View.GONE
         }
 
-        if (preferences.get(BooleanKey.OverviewUseSuperBolus)) {
-            binding.useSuperBolus.visibility = View.VISIBLE
-        } else {
-            binding.useSuperBolus.visibility = View.GONE
-        }
+        // 2026-12-17, per explicit request: superbolus is no longer an option (as in v4). Shown greyed out and unticked.
+        binding.useSuperBolus.visibility = View.VISIBLE
+        binding.useSuperBolus.isEnabled = false
 
         binding.okcancel.ok.setOnClickListener {
             val carbs = SafeParse.stringToInt(binding.carbsInput.text)
@@ -314,7 +312,7 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
         binding.useIob.isChecked = radioNumbersToCheckBox(entry.useIOB())
         binding.usePositiveIobOnly.isChecked = radioNumbersToCheckBox(entry.usePositiveIOBOnly())
         processIntToTrendSelection(entry.useTrend())
-        binding.useSuperBolus.isChecked = radioNumbersToCheckBox(entry.useSuperBolus())
+        binding.useSuperBolus.isChecked = false
         binding.useTempTarget.isChecked = radioNumbersToCheckBox(entry.useTempTarget())
 
         binding.useEcarbs.isChecked = radioNumbersToCheckBox(entry.storedUseEcarbs())

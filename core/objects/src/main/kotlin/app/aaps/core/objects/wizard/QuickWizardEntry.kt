@@ -3,8 +3,6 @@ package app.aaps.core.objects.wizard
 import app.aaps.annotations.OpenForTesting
 import app.aaps.core.data.iob.InMemoryGlucoseValue
 import app.aaps.core.data.model.CarbsType
-import app.aaps.core.data.model.RM
-import app.aaps.core.interfaces.aps.Loop
 import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.iob.GlucoseStatusProvider
 import app.aaps.core.interfaces.iob.IobCobCalculator
@@ -34,7 +32,6 @@ class QuickWizardEntry @Inject constructor(
     aapsLogger: AAPSLogger,
     private val preferences: Preferences,
     private val profileFunction: ProfileFunction,
-    private val loop: Loop,
     private val iobCobCalculator: IobCobCalculator,
     private val persistenceLayer: PersistenceLayer,
     private val dateUtil: DateUtil,
@@ -141,12 +138,8 @@ class QuickWizardEntry @Inject constructor(
         if (usePositiveIOBOnly() == YES) {
             uPositiveIOBOnly = true
         }
-        // SuperBolus
-        var superBolus = false
-        if (useSuperBolus() == YES && preferences.get(BooleanKey.OverviewUseSuperBolus)) {
-            superBolus = true
-        }
-        if (loop.runningMode == RM.Mode.SUPER_BOLUS) superBolus = false
+        // SuperBolus: no longer an option (2026-12-17, per explicit request, as in v4). A button saved with it gives none.
+        val superBolus = false
         // Trend
         val glucoseStatus = glucoseStatusProvider.glucoseStatusData
         var trend = false

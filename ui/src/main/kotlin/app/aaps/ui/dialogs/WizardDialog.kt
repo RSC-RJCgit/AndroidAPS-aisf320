@@ -241,9 +241,11 @@ class WizardDialog : DaggerDialogFragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         loadCheckedStates()
         processCobCheckBox()
-        val useSuperBolus = preferences.get(BooleanKey.OverviewUseSuperBolus)
-        binding.sbCheckbox.visibility = useSuperBolus.toVisibility()
-        binding.superBolusRow.visibility = useSuperBolus.toVisibility()
+        // 2026-12-17, per explicit request: superbolus is no longer an option (as in v4). The box shows greyed out and unticked.
+        binding.sbCheckbox.visibility = View.VISIBLE
+        binding.sbCheckbox.isEnabled = false
+        binding.sbCheckbox.isChecked = false
+        binding.superBolusRow.visibility = View.GONE
         binding.notesLayout.root.visibility = preferences.get(BooleanKey.OverviewShowNotesInDialogs).toVisibility()
 
         val maxCarbs = constraintChecker.getMaxCarbsAllowed().value()
@@ -583,7 +585,6 @@ class WizardDialog : DaggerDialogFragment() {
         if (fixedInsulin() != null) return
         preferences.put(BooleanKey.WizardIncludeBg, binding.bgCheckbox.isChecked)
         preferences.put(BooleanKey.WizardIncludeIob, binding.iobCheckbox.isChecked)
-        if (preferences.get(BooleanKey.OverviewUseSuperBolus)) preferences.put(BooleanKey.WizardIncludeSuperBolus, binding.sbCheckbox.isChecked)
         preferences.put(BooleanKey.WizardSplitFpuBolus, binding.splitFpuBolusCheckbox.isChecked)
         preferences.put(BooleanKey.WizardDelayFpuInsteadOfCancel, binding.delayFpuCheckbox.isChecked)
         preferences.put(BooleanKey.WizardGiveRestLater, binding.giveRestLaterCheckbox.isChecked)
@@ -750,7 +751,7 @@ class WizardDialog : DaggerDialogFragment() {
         // 2026-11-05: BG, IOB, superbolus and the FPU retry box start from the last OK, like trend and COB.
         binding.bgCheckbox.isChecked = preferences.get(BooleanKey.WizardIncludeBg)
         binding.iobCheckbox.isChecked = preferences.get(BooleanKey.WizardIncludeIob)
-        binding.sbCheckbox.isChecked = preferences.get(BooleanKey.OverviewUseSuperBolus) && preferences.get(BooleanKey.WizardIncludeSuperBolus)
+        binding.sbCheckbox.isChecked = false
         binding.delayFpuCheckbox.isChecked = preferences.get(BooleanKey.WizardDelayFpuInsteadOfCancel)
         binding.giveRestLaterCheckbox.isChecked = preferences.get(BooleanKey.WizardGiveRestLater)
         binding.giveRestWithSplitCheckbox.isChecked = preferences.get(BooleanKey.WizardGiveRestWithSplit)
@@ -1013,7 +1014,7 @@ class WizardDialog : DaggerDialogFragment() {
             binding.cobCheckbox.isChecked,
             binding.iobCheckbox.isChecked,
             binding.iobCheckbox.isChecked,
-            binding.sbCheckbox.isChecked,
+            false, // superbolus: no longer an option (2026-12-17)
             binding.ttCheckbox.isChecked,
             binding.bgTrendCheckbox.isChecked,
             binding.alarm.isChecked,
@@ -1063,7 +1064,7 @@ class WizardDialog : DaggerDialogFragment() {
             binding.correctionInsulin.text = rh.gs(app.aaps.core.ui.R.string.format_insulin_units, wizard.insulinFromCorrection)
 
             // Superbolus
-            binding.sb.text = if (binding.sbCheckbox.isChecked) rh.gs(R.string.two_hours) else ""
+            binding.sb.text = ""
             binding.sbInsulin.text = rh.gs(app.aaps.core.ui.R.string.format_insulin_units, wizard.insulinFromSuperBolus)
 
             // Trend
