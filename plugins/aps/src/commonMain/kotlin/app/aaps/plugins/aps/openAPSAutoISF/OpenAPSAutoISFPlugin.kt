@@ -150,6 +150,12 @@ private const val LOW_BG_TIER_A_LOOKBACK_MS = 3 * 3_600_000L
 /** How long after Shower12 the slow-rise blocks stay out (2026-12-17, per explicit request), the same 15 minutes the SMB cap uses. */
 private const val SHOWER_BLOCK_MINUTES = 15
 
+/** StuckRisingSlowly's timed percent switch (2026-12-17, per explicit request), the same pairing RecentPod already uses. */
+private const val SLOW_RISE_PERCENT = 130
+
+/** ... and how long it runs for. Kept apart from the StuckHighRescue pair so one can be tuned without the other. */
+private const val SLOW_RISE_PERCENT_MINUTES = 5
+
 /** StuckHighRescue's timed percent switch (2026-12-17, per explicit request): the running profile at this percent... */
 private const val STUCK_HIGH_PERCENT = 130
 
@@ -5924,6 +5930,11 @@ open class OpenAPSAutoISFPlugin(
                     putBoostSmbRatio(boosted)
                     smbBoostHoldUntil = now + 6 * 60_000L
                 }
+            }
+            // 2026-12-17, per explicit request (same as 3426): the running profile also goes to 130% for 5 minutes, the
+            // same pairing RecentPod already uses with its own 4.2 target. Only the percent changes, and it ends by itself.
+            if (writeProfilePercent(SLOW_RISE_PERCENT, SLOW_RISE_PERCENT_MINUTES, "StuckRisingSlowly")) {
+                carePortalNote("SR130")
             }
             sendAutoSms("StuckRisingSlowly Acce", noteTag = true)
             carePortalNote("SRSl", smsText = lastSmsText)
