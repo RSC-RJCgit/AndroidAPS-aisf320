@@ -7900,10 +7900,12 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                     if (!fuzzyEquals(smb_delivery_ratio, boosted)) {
                         setSmbDeliveryRatio(boosted)
                         smbBoostHoldUntilMs = dateUtil.now() + 30 * 60_000L
-                        startTempTargetIfNeeded(targetBg, 30)
+                        // 2026-12-17, per explicit request: startTempTargetIfNeeded does nothing while another target is
+                        // already running, even a 2 minute one, so the note must say whether the target was really set.
+                        val ttSet = startTempTargetIfNeeded(targetBg, 30)
                         escalateToStuckHighTierC()
                         sendSms("StuckHighRescue [ratio]: g=${round(g / 18.0182, 1)} HP2=${round(hp, 2)} SMBdel -> ${round(boosted, 2)}", noteTag = true)
-                        addCarePortalNote("SHRto", smsText = lastSmsText)
+                        addCarePortalNote(if (ttSet) "SHRto" else "SHRto-noTT", smsText = lastSmsText)
                         startStuckHighPercent()
                         markRun("StuckHighRescue")
                     }
@@ -7912,10 +7914,10 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                     // aggressive-correction TT floor HighDaytimeBrake/HighEveNightBrake already use
                     // elsewhere in this file), for 30 min.
                     val rescueTargetMgdl = (targetBg - 36.0 /* 2.0 mmol */).coerceAtLeast(72.1 /* 4.0 mmol */)
-                    startTempTargetIfNeeded(rescueTargetMgdl, 30)
+                    val ttSet = startTempTargetIfNeeded(rescueTargetMgdl, 30)
                     escalateToStuckHighTierC()
                     sendSms("StuckHighRescue [target]: g=${round(g / 18.0182, 1)} HP2=${round(hp, 2)} target=${round(targetMmol, 1)} -> ${round(rescueTargetMgdl / 18.0182, 1)}mmol 30min", noteTag = true)
-                    addCarePortalNote("SHTgt", smsText = lastSmsText)
+                    addCarePortalNote(if (ttSet) "SHTgt" else "SHTgt-noTT", smsText = lastSmsText)
                     startStuckHighPercent()
                     markRun("StuckHighRescue")
                 }
@@ -10605,10 +10607,10 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 if (g > 108.1 /* 6.0 mmol */ && slowSustainedRise &&
                     reArmAllowed("EarlyDawnSlowRise", totalIobAt(dateUtil.now()), 0.9)
                 ) {
-                    startTempTargetIfNeeded(4.4 * 18.0, 5)
+                    val ttSet = startTempTargetIfNeeded(4.4 * 18.0, 5)
                     noteReArm("EarlyDawnSlowRise")
                     sendSms("EarlyDawnSlowRise: TT 4.4mmol@5min, g=${convert_bg(g)}", noteTag = true)
-                    addCarePortalNote("EDSR", smsText = lastSmsText)
+                    addCarePortalNote(if (ttSet) "EDSR" else "EDSR-noTT", smsText = lastSmsText)
                     markRun("EarlyDawnSlowRise")
                 }
             }
