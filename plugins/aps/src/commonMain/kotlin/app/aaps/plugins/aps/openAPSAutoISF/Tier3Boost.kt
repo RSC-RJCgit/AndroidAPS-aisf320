@@ -28,6 +28,16 @@ internal data class Tier3Result(
 internal const val FIRST_RISE_BOOST_SHARE = 0.9
 internal const val FIRST_RISE_BOOST_GAP_MIN = 60
 
+/**
+ * Insulin need ceiling for a UAM boost (2026-12-17, per explicit request, "C", same as 3426): the boost may be at most
+ * [TIER3_INSULIN_REQ_MULTIPLE] times insulinReq. The boost size itself comes from scale x basal, which knows nothing about how
+ * much insulin is needed. 17 Dec Live 14:25: insulinReq 0.31 U gave a 1.25 U boost 32 minutes after a 1.15 U meal bolus, and BG
+ * ran from 8.7 down to 3.8. Over 8 to 17 Dec none of the eleven boosts with no carbs on board was above 1.2 x insulinReq, so the
+ * ceiling takes nothing away from a real unannounced rise. Where insulinReq is 0 or less the boost cannot raise the SMB at all,
+ * and the ordinary SMB stands.
+ */
+internal const val TIER3_INSULIN_REQ_MULTIPLE = 2.0
+
 internal fun firstRiseBoostAllowed(uamBstMinutesAgo: Int): Boolean = uamBstMinutesAgo >= FIRST_RISE_BOOST_GAP_MIN
 
 /**
@@ -137,7 +147,11 @@ internal fun tier3BoostMicroBolus(
     } else {
         max(firstRiseCandidate, max(basalScaleCandidate, baselineRatioCandidate))
     }
-    val capped = if (ceilingsOff || riseHold) uncapped else min(uncapped, allowance)
+    // The need ceiling applies always, also while the other ceilings are off, because it is the one check that reads the
+    // actual need. See TIER3_INSULIN_REQ_MULTIPLE.
+    val needCap = TIER3_INSULIN_REQ_MULTIPLE * insulinReq
+    val needCapped = min(uncapped, needCap)
+    val capped = if (ceilingsOff || riseHold) needCapped else min(needCapped, allowance)
     val rounded = if (roundSmbTo > 0.0) floor(capped * roundSmbTo) / roundSmbTo else capped
     var smb = microBolus
     var enhanced = false
@@ -147,6 +161,10 @@ internal fun tier3BoostMicroBolus(
         enhanced = true
         finalAllowance = if (ceilingsOff) null else allowance
         notes.append("UAM Boost candidate ${twoDec(microBolus)} -> ${twoDec(smb)}U; IOB ceiling ${oneDec(maxIobPercent)}%=${twoDec(boostMaxIob)}U; ")
+        if (needCap < uncapped) {
+            notes.append("T3 need cap ${TIER3_INSULIN_REQ_MULTIPLE.toInt()}x InsReq ${twoDec(needCap)}U; ")
+            console.append("Tier 3 need cap: ${twoDec(uncapped)}U -> ${twoDec(needCap)}U (${TIER3_INSULIN_REQ_MULTIPLE.toInt()}x insulinReq ${twoDec(insulinReq)}U)\n")
+        }
         if (firstRiseBoost) notes.append("UamBst1st ${(FIRST_RISE_BOOST_SHARE * 100).toInt()}% InsReq ${twoDec(firstRiseCandidate)}U, stack trim and 30/10min caps off; ")
         console.append(">>> TIER 3: UAM Boost candidate <<<\n")
         console.append("Tier 3 usual SMB ${twoDec(microBolus)}U x scale ${twoDec(scale)} = ${twoDec(boostedUsual)}U before Tier 3 ceilings\n")
