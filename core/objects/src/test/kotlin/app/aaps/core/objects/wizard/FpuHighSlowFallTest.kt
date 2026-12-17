@@ -44,8 +44,10 @@ class FpuHighSlowFallTest {
     fun capWaiverOnlyWhenNotFalling() {
         assertThat(fpuCapWaiverAllowed(0.0, 0.0)).isTrue()
         assertThat(fpuCapWaiverAllowed(0.5, 0.3)).isTrue()
-        assertThat(fpuCapWaiverAllowed(-0.01, 0.3)).isFalse()
-        assertThat(fpuCapWaiverAllowed(0.3, -0.01)).isFalse()
+        assertThat(fpuCapWaiverAllowed(-0.01, 0.3)).isTrue()  // noise, not a fall (2026-12-18)
+        assertThat(fpuCapWaiverAllowed(0.3, -1.7)).isTrue()
+        assertThat(fpuCapWaiverAllowed(-1.8, 0.3)).isFalse()  // -0.10 mmol per 5 min or lower: the cap stays
+        assertThat(fpuCapWaiverAllowed(0.3, -1.8)).isFalse()
         assertThat(fpuCapWaiverAllowed(null, 0.3)).isFalse()
     }
 }

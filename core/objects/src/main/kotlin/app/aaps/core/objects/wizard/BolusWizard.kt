@@ -1695,10 +1695,14 @@ class BolusWizard @Inject constructor(
         return profileFunction.getOriginalProfileName() to ic
     }
 
-    /** [profileIcResizeFactor] for a part sized at [sizingIc] on [sizingProfile], with its note text. */
-    private fun partIcResize(sizingProfile: String, sizingIc: Double): Pair<Double, String> {
+    /**
+     * [profileIcResizeFactor] for a part sized at [sizingIc] on [sizingProfile], with its note text. With [upOnly] a weaker
+     * running profile leaves the part alone (2026-12-18, per explicit request, for the protein/fat parts): those units are
+     * owed for food already eaten, so a basal change later in the meal should not take them away.
+     */
+    private fun partIcResize(sizingProfile: String, sizingIc: Double, upOnly: Boolean = false): Pair<Double, String> {
         val (running, runningIc) = runningProfileIc100() ?: return 1.0 to ""
-        val factor = profileIcResizeFactor(sizingProfile, sizingIc, running, runningIc)
+        val factor = profileIcResizeFactor(sizingProfile, sizingIc, running, runningIc, upOnly)
         if (factor != 1.0) aapsLogger.info(LTag.CORE, "Follow-up resize x$factor: sized at IC $sizingIc on $sizingProfile, running $running IC $runningIc")
         return factor to profileIcResizeNote(factor, sizingProfile, running)
     }
@@ -2397,7 +2401,7 @@ class BolusWizard @Inject constructor(
             // 2026-10-19, per explicit request: cut while walking; the cut part is dropped (capResidual below uses the cut dose).
             // 2026-11-28, per explicit request: [dose] stays in the units it was sized at; on another profile it is resized for
             // this part (see ProfileIcResize). What the cap leaves goes back in the sized units below.
-            val (icFactor, icNote) = partIcResize(fpuSizingProfile, fpuSizingIc)
+            val (icFactor, icNote) = partIcResize(fpuSizingProfile, fpuSizingIc, upOnly = true)
             // 2026-11-28, per explicit request: what an earlier part of this meal could not give in its own window comes on top
             val carried = FpuCarryOver.take(myScheduleToken)
             val partDose = dose + carried
