@@ -164,6 +164,9 @@ private const val MEAL_BOOST_CAP_MINUTES = 45
 /** EarlyDawnSlowRise / StuckRisingSlowly: most TTs per block in any rolling 30 minutes (2026-11-28, per explicit request). */
 private const val REARM_MAX = 3
 
+/** How long after Shower12 the slow-rise blocks stay out (2026-12-17, per explicit request), the same 15 minutes the SMB cap uses. */
+private const val SHOWER_BLOCK_MINUTES = 15L
+
 /** With BG replay on, Live steps missing this long: Virtual loops with 0 steps instead of skipping (2026-11-07, per explicit request) */
 private const val LIVE_STEPS_REPLAY_FALLBACK_MS = 2 * 60_000L
 
@@ -4518,6 +4521,41 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     }
 
     /**
+     * True in the [minutes] after the Shower12 automation fired (2026-12-17, per explicit request). Shower steam and warm skin
+     * make the sensor read a rise that is not real, so a rule that lowers the target on a rise must not act on it. The SMB cap
+     * in DetermineBasalAutoISF uses 15 minutes and the raw-spike window 2 hours; the callers here pass their own.
+     * Shower12's time is kept only while the app runs, so after a restart this is false and the rules behave as before.
+     */
+    /**
+     * The home UTC offset (2026-12-17, per explicit request): the one most glucose readings of the last
+     * [HOME_ZONE_WINDOW_DAYS] days carry. Worked out again at most every [HOME_ZONE_REFRESH_HOURS] hours, because reading
+     * 6 months of values is not cheap, and kept in a preference so a restart does not lose it. Null until there are records.
+     */
+    private fun homeUtcOffsetMs(): Long? {
+        val now = dateUtil.now()
+        val lastAt = preferences.get(LongNonKey.ApsAutoIsfHomeUtcOffsetAt)
+        if (lastAt != 0L && now - lastAt < T.hours(HOME_ZONE_REFRESH_HOURS).msecs()) {
+            return preferences.get(LongNonKey.ApsAutoIsfHomeUtcOffset)
+        }
+        val from = now - T.days(HOME_ZONE_WINDOW_DAYS).msecs()
+        val offsets = persistenceLayer.getBgReadingsDataFromTimeToTime(from, now, ascending = false).map { it.utcOffset }
+        val home = mostCommonUtcOffset(offsets) ?: return null
+        preferences.put(LongNonKey.ApsAutoIsfHomeUtcOffset, home)
+        preferences.put(LongNonKey.ApsAutoIsfHomeUtcOffsetAt, now)
+        aapsLogger.debug(LTag.APS, "home UTC offset: ${home / 3_600_000.0} h, from ${offsets.size} readings")
+        return home
+    }
+
+    /** True in the home time zone now (see [homeUtcOffsetMs]). An unknown home offset counts as home. */
+    private fun inHomeZoneNow(): Boolean =
+        inHomeZone(AppTimeZone.timeZone().getOffset(dateUtil.now()).toLong(), homeUtcOffsetMs())
+
+    private fun afterShower(minutes: Long): Boolean {
+        val showerAt = lastRunTimestamps["Shower12"] ?: 0L
+        return showerAt != 0L && dateUtil.now() - showerAt in 0L..T.mins(minutes).msecs()
+    }
+
+    /**
      * Remembers a new raw spike or dip in [readings] and says whether the 6 h raw-spike window is open. A spike in the 2 h after Shower12
      * (shower steam on the sensor, 05:30-08:30) does not count. Shower12's time is kept only while the app runs.
      */
@@ -7811,11 +7849,16 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             // IOB 3.75, S60 581 -- a low HP2 there is the fall itself, not a "falsely reassured" model.
             val notFalling = glucoseStatus.delta > 0.0 && glucoseStatus.shortAvgDelta >= 0.0
             val walking = recentSteps5Minutes > 20 || recentSteps30Minutes > 100 || recentSteps60Minutes > 300
-            val eligible = highEnough && iobRoomLeft && hp != null && notFalling && !walking
+            // 2026-12-17, per explicit request: Monday to Thursday only, and only in the home time zone (HomeTimeZone.kt).
+            // This rescue is built on home routine, so a travel day or a weekend should not get it. The steps test above is
+            // unchanged. An unknown home offset counts as home, so a fresh install still gets the rescue.
+            val homeRoutine = isMondayToThursday(AppTimeZone.calendar().get(Calendar.DAY_OF_WEEK)) && inHomeZoneNow()
+            val eligible = highEnough && iobRoomLeft && hp != null && notFalling && !walking && homeRoutine
             if (highEnough && hp != null && !eligible && readyToRun("StuckHighRescueBlockNote", 30)) {
                 val why = when {
                     !iobRoomLeft -> "iob"
                     !notFalling  -> "fall"
+                    !homeRoutine -> "away"
                     else         -> "steps"
                 }
                 aapsLogger.debug(LTag.APS, "StuckHighRescue blocked ($why): g=${round(g / 18.0182, 1)} iob=${round(iob, 2)} d=${round(glucoseStatus.delta / 18.0182, 2)} S30=$recentSteps30Minutes S60=$recentSteps60Minutes")
@@ -10457,8 +10500,10 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         // meal-event age (slowRiseWideBandsApply), not a delayed-bolus lookup. 40-59 min after a meal event the wider
         // 0.15-0.35mmol bands are accepted as well as the gentle test (all three deltas positive but under 0.15mmol);
         // from 60 min on only the gentle test applies. IOB floor 1.0U (was 1.2U, 2026-10-06).
+        // 2026-12-17, per explicit request: not in the 15 minutes after a shower (afterShower). The shower cap in
+        // DetermineBasalAutoISF only limits the SMB size; it does not stop this block lowering the target on a false rise.
         if (readyToRun("StuckRisingSlowly", 5) && isTimeBetween(8, 0, 1, 0)
-            && activeTtMgdl() == null && steroidsOffGate()
+            && activeTtMgdl() == null && steroidsOffGate() && !afterShower(SHOWER_BLOCK_MINUTES)
         ) {
             val mirroredSteps = if (useLiveStepsOnVirtual()) liveStepsMirror.at(dateUtil.now()) else null
             val steps60 = if (useLiveStepsOnVirtual()) mirroredSteps?.steps(60) else recentSteps60Minutes
@@ -10524,8 +10569,11 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         // re-armed only while the slow-rise test still holds and ends within ~5 min of the rise stopping (a 30-min TT
         // also blocked HiBrkTwilight's 4.2 for the whole 30 min, since that needs no active TT).
         run {
+            // 2026-12-17, per explicit request: not in the 15 minutes after a shower (afterShower). Shower12's own window
+            // (05:00-10:00) sits inside this one, and the 6.0 floor of the same day made this block reach the 6.0-6.5 band
+            // where a steam-driven false rise sits.
             if (readyToRun("EarlyDawnSlowRise", 5) && isTimeBetween(4, 30, 8, 0)
-                && activeTtMgdl() == null
+                && activeTtMgdl() == null && !afterShower(SHOWER_BLOCK_MINUTES)
             ) {
                 val g = glucoseStatus.glucose
                 val d = glucoseStatus.delta
