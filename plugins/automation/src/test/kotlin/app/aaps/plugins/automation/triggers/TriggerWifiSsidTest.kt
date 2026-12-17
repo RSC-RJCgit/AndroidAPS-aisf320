@@ -13,6 +13,8 @@ import org.skyscreamer.jsonassert.JSONAssert
 class TriggerWifiSsidTest : TriggerTestBase() {
 
     @Test fun shouldRunTest() {
+        // shouldRun() logs friendlyDescription(), which formats this template; an unstubbed one is null
+        whenever(rh.gs(R.string.wifissidcompared)).thenReturn("%1\$s %2\$s")
         val e = EventNetworkChange()
         whenever(receiverStatusStore.lastNetworkEvent).thenReturn(e)
         var t: TriggerWifiSsid = TriggerWifiSsid(injector).setValue("aSSID 1").comparator(Comparator.Compare.IS_EQUAL)
@@ -61,7 +63,10 @@ class TriggerWifiSsidTest : TriggerTestBase() {
         assertThat(TriggerWifiSsid(injector).friendlyName()).isEqualTo(app.aaps.core.ui.R.string.ns_wifi_ssids)
     }
 
+    // The description takes the comparator's own short symbol now, so it goes through the two-string
+    // overload of rh.gs, which formats the template and needs it stubbed
     @Test fun friendlyDescriptionTest() {
-        assertThat(TriggerWifiSsid(injector).friendlyDescription()).isNull() //not mocked
+        whenever(rh.gs(R.string.wifissidcompared)).thenReturn("SSID %1\$s %2\$s")
+        assertThat(TriggerWifiSsid(injector).friendlyDescription()).isEqualTo("SSID = ")
     }
 }

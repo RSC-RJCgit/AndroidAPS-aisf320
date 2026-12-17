@@ -16,6 +16,8 @@ class TriggerProfilePercentTest : TriggerTestBase() {
     }
 
     @Test fun shouldRunTest() {
+        // shouldRun() logs friendlyDescription(), which formats this template; an unstubbed one is null
+        whenever(rh.gs(R.string.percentagecompared)).thenReturn("%1\$s %2\$s")
         var t: TriggerProfilePercent = TriggerProfilePercent(injector).setValue(101.0).comparator(Comparator.Compare.IS_EQUAL)
         assertThat(t.shouldRun()).isFalse()
         t = TriggerProfilePercent(injector).setValue(100.0).comparator(Comparator.Compare.IS_EQUAL)

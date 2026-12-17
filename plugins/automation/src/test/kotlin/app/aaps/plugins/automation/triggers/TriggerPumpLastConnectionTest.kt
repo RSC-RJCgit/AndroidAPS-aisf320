@@ -12,6 +12,8 @@ class TriggerPumpLastConnectionTest : TriggerTestBase() {
 
     @Test
     fun shouldRunTest() {
+        // shouldRun() logs friendlyDescription(), which formats this template; an unstubbed one is null
+        whenever(rh.gs(R.string.automation_trigger_pump_last_connection_compared)).thenReturn("%1\$s %2\$s")
 //        System.currentTimeMillis() is always 0
 //        and so is every last connection time
         assertThat(testPumpPlugin.lastDataTime).isEqualTo(0L)

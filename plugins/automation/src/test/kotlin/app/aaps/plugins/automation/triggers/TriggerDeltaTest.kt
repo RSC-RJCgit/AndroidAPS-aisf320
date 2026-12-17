@@ -62,7 +62,7 @@ class TriggerDeltaTest : TriggerTestBase() {
         assertThat(t.comparator.value).isEqualTo(Comparator.Compare.IS_EQUAL_OR_LESSER)
     }
 
-    private var deltaJson = "{\"data\":{\"comparator\":\"IS_EQUAL\",\"deltaType\":\"DELTA\",\"units\":\"mg/dl\",\"value\":4.1},\"type\":\"TriggerDelta\"}"
+    private var deltaJson = "{\"data\":{\"comparator\":\"IS_EQUAL\",\"deltaType\":\"DELTA\",\"units\":\"mg/dl\",\"value\":4.1,\"deltaSource\":\"AAPS\"},\"type\":\"TriggerDelta\"}"
 
     @Test
     fun toJSONTest() {

@@ -21,8 +21,9 @@ class TriggerHeartRateTest : TriggerTestBase() {
     @Test
     fun friendlyDescription() {
         val t = TriggerHeartRate(injector)
-        whenever(rh.gs(Comparator.Compare.IS_EQUAL_OR_GREATER.stringRes)).thenReturn(">")
-        whenever(rh.gs(R.string.triggerHeartRateDesc, ">", 80.0)).thenReturn("test")
+        // The description takes the comparator's own short symbol, not a string resource, and the symbol of
+        // IS_EQUAL_OR_GREATER is ">="
+        whenever(rh.gs(R.string.triggerHeartRateDesc, ">=", 80.0)).thenReturn("test")
         assertThat(t.friendlyDescription()).isEqualTo("test")
     }
 

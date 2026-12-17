@@ -24,7 +24,8 @@ class ComparatorTest : TriggerTestBase() {
 
     @Test
     fun labelsTest() {
-        assertThat(Comparator.Compare.labels(rh)).hasSize(6)
+        // Seven since the fork added "is not equal" beside "is not available"
+        assertThat(Comparator.Compare.labels(rh)).hasSize(7)
     }
 
     @Test

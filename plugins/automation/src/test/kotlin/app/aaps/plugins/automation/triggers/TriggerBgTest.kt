@@ -56,7 +56,7 @@ class TriggerBgTest : TriggerTestBase() {
         assertThat(t.comparator.value).isEqualTo(Comparator.Compare.IS_EQUAL_OR_LESSER)
     }
 
-    private var bgJson = "{\"data\":{\"comparator\":\"IS_EQUAL\",\"bg\":4.1,\"units\":\"mmol\"},\"type\":\"TriggerBg\"}"
+    private var bgJson = "{\"data\":{\"comparator\":\"IS_EQUAL\",\"bg\":4.1,\"units\":\"mmol\",\"glucoseSource\":\"AAPS\"},\"type\":\"TriggerBg\"}"
 
     @Test
     fun toJSONTest() {

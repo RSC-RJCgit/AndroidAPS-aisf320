@@ -53,7 +53,7 @@ class AutomationEventTest : TestBase() {
 
         // export to json
         val eventJsonExpected =
-            "{\"userAction\":false,\"autoRemove\":false,\"readOnly\":false,\"trigger\":\"{\\\"data\\\":{\\\"connectorType\\\":\\\"AND\\\",\\\"triggerList\\\":[\\\"{\\\\\\\"data\\\\\\\":{\\\\\\\"connectorType\\\\\\\":\\\\\\\"AND\\\\\\\",\\\\\\\"triggerList\\\\\\\":[]},\\\\\\\"type\\\\\\\":\\\\\\\"TriggerConnector\\\\\\\"}\\\"]},\\\"type\\\":\\\"TriggerConnector\\\"}\",\"title\":\"Test\",\"systemAction\":false,\"actions\":[\"{\\\"data\\\":{\\\"smbState\\\":true},\\\"type\\\":\\\"ActionSMBChange\\\"}\"],\"enabled\":true}"
+            "{\"userAction\":false,\"autoRemove\":false,\"readOnly\":false,\"note\":\"\",\"repeatInterval\":5,\"trigger\":\"{\\\"data\\\":{\\\"connectorType\\\":\\\"AND\\\",\\\"triggerList\\\":[\\\"{\\\\\\\"data\\\\\\\":{\\\\\\\"connectorType\\\\\\\":\\\\\\\"AND\\\\\\\",\\\\\\\"triggerList\\\\\\\":[]},\\\\\\\"type\\\\\\\":\\\\\\\"TriggerConnector\\\\\\\"}\\\"]},\\\"type\\\":\\\"TriggerConnector\\\"}\",\"title\":\"Test\",\"systemAction\":false,\"actions\":[\"{\\\"data\\\":{\\\"smbState\\\":true},\\\"type\\\":\\\"ActionSMBChange\\\"}\"],\"enabled\":true}"
         JSONAssert.assertEquals(eventJsonExpected, event.toJSON(), true)
 
         // clone

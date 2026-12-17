@@ -1,6 +1,7 @@
 package app.aaps.plugins.automation.triggers
 
 import app.aaps.core.data.model.BS
+import app.aaps.plugins.automation.R
 import app.aaps.plugins.automation.elements.Comparator
 import com.google.common.truth.Truth.assertThat
 import org.json.JSONException
@@ -13,11 +14,14 @@ class TriggerBolusAgoTest : TriggerTestBase() {
 
     @Test
     fun shouldRunTest() {
+        // shouldRun() logs friendlyDescription(), which formats this template; an unstubbed one is null
+        whenever(rh.gs(R.string.lastboluscompared)).thenReturn("%1\$s %2\$s")
         // Set last bolus time to now
+        // Only a real bolus counts now: a 0 U marker (a cancelled bolus, a zero-dose wizard part) is not one
         whenever(persistenceLayer.getNewestBolusOfType(BS.Type.NORMAL)).thenReturn(
             BS(
                 timestamp = now,
-                amount = 0.0,
+                amount = 1.0,
                 type = BS.Type.NORMAL
             )
         )
