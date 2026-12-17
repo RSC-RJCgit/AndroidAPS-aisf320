@@ -58,8 +58,11 @@ class BolusWizardTest : TestBaseWithProfile() {
     private fun setupProfile(targetLow: Double, targetHigh: Double, insulinSensitivityFactor: Double, insulinToCarbRatio: Double): Profile {
         val profile: Profile = mock()
         whenever(profile.getTargetLowMgdl()).thenReturn(targetLow)
-        whenever(profile.getTargetLowMgdl()).thenReturn(targetHigh)
+        // Was a second stub of getTargetLowMgdl, so the high target stayed 0 and no correction was worked out
+        whenever(profile.getTargetHighMgdl()).thenReturn(targetHigh)
         whenever(profile.getIsfMgdlForCarbs(any(), any(), any(), any())).thenReturn(insulinSensitivityFactor)
+        // The correction uses the ISF of the time of day, not the average for carbs
+        whenever(profile.getIsfMgdlTimeFromMidnight(any())).thenReturn(insulinSensitivityFactor)
         whenever(profile.getIc()).thenReturn(insulinToCarbRatio)
         // recent50ShouldReduceWizard() converts the wizard's own BG with these units on every doCalc; an unstubbed
         // mock answers null and convertToMgdl's parameter is non-null

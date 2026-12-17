@@ -20,8 +20,11 @@ import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.implementation.alerts.keys.LocalAlertLongKey
 import app.aaps.shared.tests.TestBase
 import io.reactivex.rxjava3.core.Single
+import java.time.ZoneId
+import java.time.ZonedDateTime
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.mockito.ArgumentMatchers.anyInt
 import org.mockito.Mock
 import org.mockito.kotlin.any
 import org.mockito.kotlin.eq
@@ -29,8 +32,6 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
-import java.time.ZoneId
-import java.time.ZonedDateTime
 
 class LocalAlertUtilsImplTest : TestBase() {
 
@@ -68,6 +69,8 @@ class LocalAlertUtilsImplTest : TestBase() {
             dateUtil
         )
         whenever(dateUtil.now()).thenReturn(now)
+        // Notification takes a non-null text, and an unstubbed rh answers null
+        whenever(rh.gs(anyInt())).thenReturn("message")
         whenever(activePlugin.activePump).thenReturn(pump)
         whenever(pump.pumpDescription).thenReturn(pumpDescription)
         whenever(pumpDescription.hasCustomUnreachableAlertCheck).thenReturn(false)

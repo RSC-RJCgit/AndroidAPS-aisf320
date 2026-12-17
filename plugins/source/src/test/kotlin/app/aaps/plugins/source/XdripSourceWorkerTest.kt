@@ -7,6 +7,7 @@ import app.aaps.core.data.model.GV
 import app.aaps.core.data.model.SourceSensor
 import app.aaps.core.data.model.TrendArrow
 import app.aaps.core.data.ue.Sources
+import app.aaps.core.interfaces.automation.AutomationStateInterface
 import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.receivers.Intents
 import app.aaps.core.keys.BooleanKey
@@ -32,6 +33,7 @@ class XdripSourceWorkerTest : TestBaseWithProfile() {
     @Mock lateinit var persistenceLayer: PersistenceLayer
     @Mock lateinit var workerParameters: WorkerParameters
     @Mock lateinit var dataWorkerStorage: DataWorkerStorage
+    @Mock lateinit var automationStateService: AutomationStateInterface
 
     init {
         addInjector { injector ->
@@ -42,6 +44,12 @@ class XdripSourceWorkerTest : TestBaseWithProfile() {
                 injector.dataWorkerStorage = dataWorkerStorage
                 injector.dateUtil = dateUtil
                 injector.preferences = preferences
+                // The fork's worker also injects these; an unset lateinit throws on the first read
+                injector.profileUtil = profileUtil
+                injector.automationStateService = automationStateService
+                injector.activePlugin = activePlugin
+                injector.config = config
+                injector.rxBus = rxBus
             }
         }
     }
@@ -88,7 +96,8 @@ class XdripSourceWorkerTest : TestBaseWithProfile() {
                 timestamp = timestamp,
                 value = 150.0,
                 raw = 150.0,
-                noise = null,
+                // The fork carries the raw value in noise as well (XdripSourcePlugin)
+                noise = 150.0,
                 trendArrow = TrendArrow.FORTY_FIVE_DOWN,
                 sourceSensor = SourceSensor.DEXCOM_G6_NATIVE_XDRIP
             )
