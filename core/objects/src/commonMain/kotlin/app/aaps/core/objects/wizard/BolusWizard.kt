@@ -834,7 +834,9 @@ class BolusWizard(
         // 2026-10-19, per explicit request: cut while walking. The cut part is dropped: capRemaining below uses the cut dose.
         // 2026-11-28, per explicit request: [planned] stays in the units it was sized at; on another profile it is resized for
         // this dose (see ProfileIcResize). What the cap leaves goes back in the sized units.
-        val (icFactor, icNote) = partIcResize(fpuSizingProfile, fpuSizingIc)
+        // 2026-12-18, per explicit request (same as 3426): a weaker running profile leaves a protein/fat part alone. Those units
+        // are owed for food already eaten, so a basal change later in the meal should not take them away.
+        val (icFactor, icNote) = partIcResize(fpuSizingProfile, fpuSizingIc, upOnly = true)
         // 2026-11-28, per explicit request (same as 3426): what an earlier part of this meal could not give in its window comes on top
         val carried = WarsawCarryOver.take(token)
         val partPlanned = planned + carried

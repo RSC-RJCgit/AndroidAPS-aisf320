@@ -46,9 +46,13 @@ internal fun splitHpRisingFloor(glucoseMgdl: Double?, deltaMgdl: Double?, shortD
  * is 7.5 mmol or more and a fresh HP1 is 6.0 mmol or more. 26 Nov Live: a 1.30 U carb split waited at BG 12.6-12.8 and HP1
  * 8.3 because insulinReq read 0 right after a 5.80 U bolus. Below the BG limit, HP1 under 6.0, or HP1 missing or stale, the cap stays.
  * 2026-11-27, per explicit request (same as 3426): BG 6.5 mmol or more (was 7.5), and the delayed bolus checks use it too.
+ * 2026-12-18, per explicit request (same as 3426): from BG 7.0 mmol the HP1 limit drops to 5.0, because at that level the part
+ * is owed for food already eaten and HP1 sits near the target by design. 18 Dec Live 23:53 and 00:53: fpu3 and fpu5 were
+ * capped to one pump step at BG 6.9 and 7.4 with HP1 under 6.0, and BG went on from 6.7 to 8.2 by 02:50 on a target of 5.4.
  */
 fun insReqCapWaived(glucoseMgdl: Double?, hpMilliMmol: Long, measuredAt: Long, now: Long): Boolean {
     if (glucoseMgdl == null || measuredAt <= 0L || measuredAt > now || now - measuredAt > 300_000L) return false
+    if (glucoseMgdl >= 126.1 /* 7.0 mmol */ && hpMilliMmol >= 5_000L) return true
     return glucoseMgdl >= 117.1 /* 6.5 mmol */ && hpMilliMmol >= 6_000L
 }
 
@@ -87,9 +91,12 @@ fun fpuHighSlowFallAllows(glucoseMgdl: Double?, deltaMgdl: Double?, shortDeltaMg
 /**
  * 2026-11-29, per explicit request: a protein/fat part keeps the insulinReq cap while Delta or SDelta is below zero, also when
  * [insReqCapWaived] would skip it. A part given while BG falls then never goes over what the loop asks for.
+ * 2026-12-18, per explicit request (same as 3426): the floor is -0.10 mmol per 5 min, not zero, the same figure
+ * [fpuLowIobSlowFallAllows] uses. A wobble of that size is sensor noise, not a fall. 18 Dec Live: fpu7 at SDelta -0.03 and
+ * fpu8 at SDelta -0.02, both at BG 7.5 on a target of 5.4, were capped to 0.15 and 0.05 U.
  */
 fun fpuCapWaiverAllowed(deltaMgdl: Double?, shortDeltaMgdl: Double?): Boolean =
-    deltaMgdl != null && shortDeltaMgdl != null && deltaMgdl >= 0.0 && shortDeltaMgdl >= 0.0
+    deltaMgdl != null && shortDeltaMgdl != null && deltaMgdl > -1.8 /* -0.10 mmol */ && shortDeltaMgdl > -1.8 /* -0.10 mmol */
 
 /**
  * 2026-12-13, per explicit request: a protein/fat part may also go while BG is 6.0 mmol or more, Delta and SDelta are both

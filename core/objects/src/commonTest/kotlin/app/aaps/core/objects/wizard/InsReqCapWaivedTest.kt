@@ -18,7 +18,16 @@ class InsReqCapWaivedTest {
     @Test
     fun capStaysBelowBgOrHp1Limits() {
         assertFalse(insReqCapWaived(117.0, 8_000L, now, now))
-        assertFalse(insReqCapWaived(200.0, 5_999L, now, now))
+        assertFalse(insReqCapWaived(120.0, 5_999L, now, now)) // 6.7 mmol: under the 7.0 limit of the lower HP1 rule
+        assertFalse(insReqCapWaived(200.0, 4_999L, now, now)) // HP1 under 5.0
+    }
+
+    /** 2026-12-18: from BG 7.0 mmol an HP1 of 5.0 is enough, see [insReqCapWaived]. */
+    @Test
+    fun waivedFromBg7WithHp1From5() {
+        assertTrue(insReqCapWaived(126.1, 5_000L, now, now))
+        assertTrue(insReqCapWaived(200.0, 5_999L, now, now))
+        assertFalse(insReqCapWaived(126.0, 5_000L, now, now)) // just under 7.0, and HP1 under 6.0
     }
 
     @Test
