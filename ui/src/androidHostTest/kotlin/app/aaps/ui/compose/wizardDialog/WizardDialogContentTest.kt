@@ -119,6 +119,7 @@ class WizardDialogContentTest {
         var state by mutableStateOf(WizardDialogUiState())
         setWizard(uiState = { state })
         compose.runOnIdle { state = loaded(bgAgeMinutes = 2) }
+        openDetailedSettings()
         // Closed means the pencil is still offered, not that the row has no controls.
         compose.onNodeWithContentDescription(bgExpandButton).assertExists()
     }
@@ -151,6 +152,7 @@ class WizardDialogContentTest {
     fun profileRowOpensTheListAndOneTapPicksAProfile() {
         var picked = -1
         setWizard(uiState = { loaded().copy(profileNames = listOf(DAY, NIGHT)) }, onProfileSelect = { picked = it })
+        openDetailedSettings()
         // The row is one node with the current name in it. Closed, it offers to expand, which is
         // how a screen reader knows that the list is closed.
         compose.onNodeWithText(DAY)
@@ -189,6 +191,7 @@ class WizardDialogContentTest {
             uiState = { state },
             onDirectCorrectionChange = { state = state.copy(directCorrection = it) }
         )
+        openDetailedSettings()
         if (expanded) {
             val ctx: Context = RuntimeEnvironment.getApplication()
             compose.onNodeWithContentDescription(
@@ -261,6 +264,7 @@ class WizardDialogContentTest {
             loaded().copy(hasResult = true, calculationExpanded = true, totalInsulin = 1.0, showNotes = !atBottom, simpleMode = atBottom)
         )
         setWizard(uiState = { state }, onPercentageChange = { state = state.copy(percentage = it.toInt()) })
+        openDetailedSettings()
         if (expanded) {
             val ctx: Context = RuntimeEnvironment.getApplication()
             compose.onNodeWithContentDescription(
@@ -331,6 +335,17 @@ class WizardDialogContentTest {
             bgAgeMinutes = bgAgeMinutes,
             forcedRecordOnly = forcedRecordOnly
         )
+
+    /**
+     * Ticks "Detailed settings". Since the simple input of 2026-12, the BG, Correction, Use percentage and
+     * profile rows are drawn only in the detailed view, so a test about one of them has to open it first.
+     */
+    private fun openDetailedSettings() {
+        val ctx: Context = RuntimeEnvironment.getApplication()
+        val label = ctx.getString(UiR.string.wizard_detailed_settings)
+        compose.onNodeWithText(label).performScrollTo()
+        compose.onNodeWithText(label).performClick()
+    }
 
     /**
      * [uiState] is read inside the composition, so a test can change the state after the first frame.

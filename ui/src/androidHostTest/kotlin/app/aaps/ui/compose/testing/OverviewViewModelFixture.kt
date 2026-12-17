@@ -194,6 +194,8 @@ internal class OverviewViewModelFixture(private val screen: AapsScreenFixture) {
         whenever(persistenceLayer.observeChanges(EB::class)).thenReturn(emptyFlow())
         whenever(persistenceLayer.observeChanges(TB::class)).thenReturn(emptyFlow())
         whenever(persistenceLayer.databaseClearedFlow).thenReturn(emptyFlow())
+        // refreshTierChip() calls isBlank() on the running profile's name
+        runBlocking { whenever(profileFunction.getOriginalProfileName()).thenReturn("") }
         // The chips read the loop's own snapshot lists through this; the holder itself is non-null in the contract
         whenever(processedDeviceStatusData.openAPSData).thenReturn(ProcessedDeviceStatusData.OpenAPSData())
         // The sensitivity chip asks whether there is any AutoISF history; a mock answers null and the code counts it

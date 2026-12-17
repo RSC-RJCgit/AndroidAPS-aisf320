@@ -21,6 +21,7 @@ import app.aaps.core.keys.BooleanNonKey
 import app.aaps.core.keys.StringKey
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.ui.compose.AapsTheme
+import app.aaps.core.ui.compose.LocalConfig
 import app.aaps.core.ui.compose.LocalDateUtil
 import app.aaps.core.ui.compose.LocalPreferences
 import app.aaps.ui.UiStringIds
@@ -36,6 +37,7 @@ import org.mockito.kotlin.whenever
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import app.aaps.core.interfaces.configuration.Config as AapsConfig
 
 /**
  * A row of Treatments → Carbs & boluses on a normal phone. A long text in the row (the insulin label of an
@@ -53,6 +55,7 @@ class MealLinkItemTest {
     private val dateUtil: DateUtil = mock()
     private val preferences: Preferences = mock()
     private val profile: Profile = mock()
+    private val config: AapsConfig = mock()
 
     private val now = 1_700_000_000_000L
     private val activeInsulin = ICfg("Lyumjev 45m 7.5h U100", insulinEndTime = T.mins(450).msecs(), insulinPeakTime = T.mins(45).msecs())
@@ -102,7 +105,9 @@ class MealLinkItemTest {
         compose.setContent {
             CompositionLocalProvider(
                 LocalPreferences provides preferences,
-                LocalDateUtil provides dateUtil
+                LocalDateUtil provides dateUtil,
+                // editableWhenMaster() reads it, and LocalConfig has no default on purpose
+                LocalConfig provides config
             ) {
                 AapsTheme {
                     MealLinkItem(

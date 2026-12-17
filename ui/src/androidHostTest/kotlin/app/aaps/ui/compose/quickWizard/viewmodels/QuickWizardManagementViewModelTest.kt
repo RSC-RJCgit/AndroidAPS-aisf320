@@ -1,5 +1,6 @@
 package app.aaps.ui.compose.quickWizard.viewmodels
 
+import app.aaps.core.data.model.CarbsType
 import app.aaps.core.interfaces.constraints.ConstraintsChecker
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.rx.bus.RxBus
@@ -153,6 +154,9 @@ internal class QuickWizardManagementViewModelTest {
         whenever(it.guid()).thenReturn(guid)
         whenever(it.buttonText()).thenReturn(label)
         whenever(it.mode()).thenReturn(QuickWizardMode.WIZARD)
+        // loadData() puts the entry into the editor, and every object-typed accessor it reads must answer.
+        // A mock's null landed in a non-null field, loadData caught the NPE, and the list stayed empty.
+        whenever(it.carbsType()).thenReturn(CarbsType.BREAD)
     }
 
     private suspend fun TestScope.givenEntries(vararg guids: String) {

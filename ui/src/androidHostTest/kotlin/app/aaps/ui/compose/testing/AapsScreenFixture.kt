@@ -12,12 +12,17 @@ import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.interfaces.utils.DecimalFormatter
 import app.aaps.core.keys.BooleanNonKey
 import app.aaps.core.keys.StringKey
-import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.keys.interfaces.BooleanNonPreferenceKey
+import app.aaps.core.keys.interfaces.BooleanPreferenceKey
 import app.aaps.core.keys.interfaces.DoubleNonPreferenceKey
+import app.aaps.core.keys.interfaces.DoublePreferenceKey
 import app.aaps.core.keys.interfaces.IntNonPreferenceKey
+import app.aaps.core.keys.interfaces.IntPreferenceKey
 import app.aaps.core.keys.interfaces.LongNonPreferenceKey
+import app.aaps.core.keys.interfaces.LongPreferenceKey
+import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.keys.interfaces.StringNonPreferenceKey
+import app.aaps.core.keys.interfaces.StringPreferenceKey
 import app.aaps.core.ui.compose.AapsTheme
 import app.aaps.core.ui.compose.LocalConfig
 import app.aaps.core.ui.compose.LocalDateUtil
@@ -27,14 +32,14 @@ import app.aaps.core.ui.compose.LocalPreferences
 import app.aaps.core.ui.compose.LocalProfileUtil
 import app.aaps.shared.tests.stubTextRefResolution
 import app.aaps.ui.UiStringIds
+import kotlin.math.pow
+import kotlin.math.round
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.mockito.kotlin.any
 import org.mockito.kotlin.anyVararg
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 import org.robolectric.RuntimeEnvironment
-import kotlin.math.pow
-import kotlin.math.round
 
 /**
  * The ambient environment a `:ui` screen needs before it will render in a Robolectric test.
@@ -80,6 +85,13 @@ class AapsScreenFixture(
         whenever(preferences.get(any<LongNonPreferenceKey>())).thenAnswer { it.getArgument<LongNonPreferenceKey>(0).defaultValue }
         whenever(preferences.observe(any<LongNonPreferenceKey>())).thenAnswer { MutableStateFlow(it.getArgument<LongNonPreferenceKey>(0).defaultValue) }
         whenever(preferences.get(any<BooleanNonPreferenceKey>())).thenAnswer { it.getArgument<BooleanNonPreferenceKey>(0).defaultValue }
+        // get() has a separate overload per *PreferenceKey, and Kotlin picks it at the call site, so the
+        // stubs above do not cover a plain StringKey / IntKey / BooleanKey read.
+        whenever(preferences.get(any<StringPreferenceKey>())).thenAnswer { it.getArgument<StringPreferenceKey>(0).defaultValue }
+        whenever(preferences.get(any<IntPreferenceKey>())).thenAnswer { it.getArgument<IntPreferenceKey>(0).defaultValue }
+        whenever(preferences.get(any<DoublePreferenceKey>())).thenAnswer { it.getArgument<DoublePreferenceKey>(0).defaultValue }
+        whenever(preferences.get(any<LongPreferenceKey>())).thenAnswer { it.getArgument<LongPreferenceKey>(0).defaultValue }
+        whenever(preferences.get(any<BooleanPreferenceKey>())).thenAnswer { it.getArgument<BooleanPreferenceKey>(0).defaultValue }
         whenever(preferences.observe(any<BooleanNonPreferenceKey>())).thenAnswer { MutableStateFlow(it.getArgument<BooleanNonPreferenceKey>(0).defaultValue) }
         whenever(preferences.observe(StringKey.GeneralDarkMode)).thenReturn(MutableStateFlow("light"))
         whenever(preferences.observe(BooleanNonKey.QuickLaunchLargeButtons)).thenReturn(MutableStateFlow(false))
