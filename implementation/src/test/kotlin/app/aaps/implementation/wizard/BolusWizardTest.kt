@@ -1,5 +1,6 @@
 package app.aaps.implementation.wizard
 
+import app.aaps.core.data.model.GlucoseUnit
 import app.aaps.core.data.pump.defs.PumpDescription
 import app.aaps.core.interfaces.aps.AutosensDataStore
 import app.aaps.core.interfaces.aps.IobTotal
@@ -60,6 +61,9 @@ class BolusWizardTest : TestBaseWithProfile() {
         whenever(profile.getTargetLowMgdl()).thenReturn(targetHigh)
         whenever(profile.getIsfMgdlForCarbs(any(), any(), any(), any())).thenReturn(insulinSensitivityFactor)
         whenever(profile.getIc()).thenReturn(insulinToCarbRatio)
+        // recent50ShouldReduceWizard() converts the wizard's own BG with these units on every doCalc; an unstubbed
+        // mock answers null and convertToMgdl's parameter is non-null
+        whenever(profile.units).thenReturn(GlucoseUnit.MGDL)
 
         whenever(iobCobCalculator.calculateIobFromBolus()).thenReturn(IobTotal(System.currentTimeMillis()))
         whenever(iobCobCalculator.calculateIobFromTempBasalsIncludingConvertedExtended()).thenReturn(IobTotal(System.currentTimeMillis()))
