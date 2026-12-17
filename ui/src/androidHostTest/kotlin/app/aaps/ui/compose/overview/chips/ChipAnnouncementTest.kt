@@ -1,6 +1,5 @@
 package app.aaps.ui.compose.overview.chips
 
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -37,7 +36,7 @@ class ChipAnnouncementTest {
     @Test
     fun `iob chip is named IOB and says its value once`() {
         compose.setContent {
-            MaterialTheme {
+            ChipTestTheme {
                 IobChip(state = IobUiState(text = "1.20 U", iobTotal = 1.2), onClick = {})
             }
         }
@@ -49,7 +48,7 @@ class ChipAnnouncementTest {
     @Test
     fun `cob chip is named COB and says its value once`() {
         compose.setContent {
-            MaterialTheme {
+            ChipTestTheme {
                 CobChip(state = CobUiState(text = "45 g", carbsReq = 0, cobValue = 45.0))
             }
         }
@@ -64,7 +63,7 @@ class ChipAnnouncementTest {
     @Test
     fun `cob chip merges into a single node`() {
         compose.setContent {
-            MaterialTheme {
+            ChipTestTheme {
                 CobChip(state = CobUiState(text = "45 g", carbsReq = 0, cobValue = 45.0))
             }
         }

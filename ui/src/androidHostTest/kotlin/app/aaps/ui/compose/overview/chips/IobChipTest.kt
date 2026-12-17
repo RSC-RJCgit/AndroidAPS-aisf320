@@ -1,6 +1,5 @@
 package app.aaps.ui.compose.overview.chips
 
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
@@ -27,7 +26,7 @@ class IobChipTest {
     @Test
     fun showsIobText() {
         compose.setContent {
-            MaterialTheme {
+            ChipTestTheme {
                 IobChip(state = IobUiState(text = "1.25 U", iobTotal = 1.25), onClick = {})
             }
         }
@@ -38,7 +37,7 @@ class IobChipTest {
     @Test
     fun showsIobText_zeroValue() {
         compose.setContent {
-            MaterialTheme {
+            ChipTestTheme {
                 IobChip(state = IobUiState(text = "0.00 U", iobTotal = 0.0), onClick = {})
             }
         }
@@ -50,7 +49,7 @@ class IobChipTest {
     fun click_firesCallback() {
         var clicks = 0
         compose.setContent {
-            MaterialTheme {
+            ChipTestTheme {
                 IobChip(
                     state = IobUiState(text = "1.25 U", iobTotal = 1.25),
                     onClick = { clicks++ },

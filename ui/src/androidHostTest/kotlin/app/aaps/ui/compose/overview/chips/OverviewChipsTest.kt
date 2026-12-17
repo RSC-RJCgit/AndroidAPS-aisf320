@@ -13,7 +13,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import androidx.compose.material3.MaterialTheme
 
 /** Robolectric composable tests for the overview status chips: render the hoisted state text and fire
  *  the click callback — headless JVM, no emulator. */
@@ -32,7 +31,7 @@ class OverviewChipsTest {
     fun iobChipRendersTextAndFiresClick() {
         var clicked = false
         compose.setContent {
-            MaterialTheme { IobChip(state = IobUiState(text = "1.5U"), onClick = { clicked = true }) }
+            ChipTestTheme { IobChip(state = IobUiState(text = "1.5U"), onClick = { clicked = true }) }
         }
         compose.onNodeWithText("1.5U").assertIsDisplayed()
         compose.onNodeWithText("1.5U").performClick()
@@ -42,7 +41,7 @@ class OverviewChipsTest {
     @Test
     fun cobChipRendersText() {
         compose.setContent {
-            MaterialTheme { CobChip(state = CobUiState(text = "20g")) }
+            ChipTestTheme { CobChip(state = CobUiState(text = "20g")) }
         }
         compose.onNodeWithText("20g").assertIsDisplayed()
     }
@@ -51,7 +50,7 @@ class OverviewChipsTest {
     fun sensitivityChipRendersTextAndFiresClick() {
         var clicked = false
         compose.setContent {
-            MaterialTheme { SensitivityChip(state = SensitivityUiState(asText = "100%"), onClick = { clicked = true }) }
+            ChipTestTheme { SensitivityChip(state = SensitivityUiState(asText = "100%"), onClick = { clicked = true }) }
         }
         compose.onNodeWithText("100%").assertIsDisplayed()
         compose.onNodeWithText("100%").performClick()

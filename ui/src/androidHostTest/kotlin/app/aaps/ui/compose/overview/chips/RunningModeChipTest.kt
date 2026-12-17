@@ -1,6 +1,5 @@
 package app.aaps.ui.compose.overview.chips
 
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
@@ -28,7 +27,7 @@ class RunningModeChipTest {
     @Test
     fun showsRemainingText() {
         compose.setContent {
-            MaterialTheme {
+            ChipTestTheme {
                 RunningModeChip(
                     mode = RM.Mode.SUSPENDED_BY_USER,
                     text = "Suspended",
@@ -45,7 +44,7 @@ class RunningModeChipTest {
     fun click_firesCallback() {
         var clicks = 0
         compose.setContent {
-            MaterialTheme {
+            ChipTestTheme {
                 RunningModeChip(
                     mode = RM.Mode.CLOSED_LOOP,
                     text = "Closed Loop",
@@ -65,7 +64,7 @@ class RunningModeChipTest {
     fun disabled_doesNotFireCallback() {
         var clicks = 0
         compose.setContent {
-            MaterialTheme {
+            ChipTestTheme {
                 RunningModeChip(
                     mode = RM.Mode.CLOSED_LOOP,
                     text = "Closed Loop",

@@ -9,6 +9,7 @@ import app.aaps.core.interfaces.rx.bus.RxBus
 import app.aaps.core.interfaces.rx.events.Event
 import app.aaps.core.interfaces.rx.events.EventShowSnackbar
 import app.aaps.core.interfaces.ui.SnackbarHostPresence
+import app.aaps.core.keys.BooleanNonKey
 import app.aaps.core.keys.StringKey
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.ui.compose.AapsTheme
@@ -49,6 +50,9 @@ class GlobalSnackbarHostTest {
 
     private val preferences = mock<Preferences> {
         on { observe(StringKey.GeneralDarkMode) } doReturn MutableStateFlow("light")
+        // AapsTheme also observes these two (2026-12-06, 2026-12-03); an unstubbed mock answers null and collectAsState() cannot take it
+        on { observe(BooleanNonKey.QuickLaunchLargeButtons) } doReturn MutableStateFlow(false)
+        on { observe(StringKey.OverviewLandscapeLayout) } doReturn MutableStateFlow("auto")
     }
 
     private val presence = FakeSnackbarHostPresence()

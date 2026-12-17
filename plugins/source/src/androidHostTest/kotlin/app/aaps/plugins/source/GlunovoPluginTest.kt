@@ -2,6 +2,7 @@ package app.aaps.plugins.source
 
 import android.content.ContentResolver
 import android.database.Cursor
+import android.net.Uri
 import app.aaps.core.data.configuration.Constants
 import app.aaps.core.data.model.GV
 import app.aaps.core.data.model.GlucoseUnit
@@ -14,10 +15,13 @@ import app.aaps.plugins.source.keys.GlunovoLongKey
 import app.aaps.shared.tests.TestBaseWithProfile
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.Mock
+import org.mockito.MockedStatic
+import org.mockito.Mockito
 import org.mockito.kotlin.any
 import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.mock
@@ -31,10 +35,18 @@ class GlunovoPluginTest : TestBaseWithProfile() {
     @Mock lateinit var contentResolver: ContentResolver
     @Mock lateinit var cursor: Cursor
 
+    private lateinit var uriStatic: MockedStatic<Uri>
+
     private lateinit var glunovoPlugin: GlunovoPlugin
 
+    /**
+     * The plugin builds its content URI with Uri.parse, and the android.jar stub these tests run against answers null, which
+     * the non-null return of toUri() then rejects. The URI's value does not matter here: the query is stubbed with anyOrNull.
+     */
     @BeforeEach
     fun setup() {
+        uriStatic = Mockito.mockStatic(Uri::class.java)
+        uriStatic.`when`<Uri> { Uri.parse(anyOrNull()) }.thenReturn(mock())
         whenever(context.contentResolver).thenReturn(contentResolver)
         whenever(contentResolver.query(anyOrNull(), anyOrNull(), anyOrNull(), anyOrNull(), anyOrNull())).thenReturn(cursor)
         runTest {
@@ -46,6 +58,11 @@ class GlunovoPluginTest : TestBaseWithProfile() {
         // Default cursor to be empty
         whenever(cursor.isAfterLast).thenReturn(true)
         whenever(cursor.moveToFirst()).thenReturn(false)
+    }
+
+    @AfterEach
+    fun tearDown() {
+        uriStatic.close()
     }
 
     @Test

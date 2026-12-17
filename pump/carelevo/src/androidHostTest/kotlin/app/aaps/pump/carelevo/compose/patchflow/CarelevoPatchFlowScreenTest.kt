@@ -29,6 +29,7 @@ import app.aaps.core.interfaces.pump.ble.BleCentral
 import app.aaps.core.interfaces.queue.CommandQueue
 import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.IntKey
+import app.aaps.core.keys.BooleanNonKey
 import app.aaps.core.keys.StringKey
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.ui.compose.AapsTheme
@@ -190,6 +191,8 @@ class CarelevoPatchFlowScreenTest {
 
         // AapsTheme resolves the dark-mode preference; pin it so the colour scheme is deterministic.
         whenever(preferences.observe(StringKey.GeneralDarkMode)).thenReturn(MutableStateFlow("light"))
+        whenever(preferences.observe(BooleanNonKey.QuickLaunchLargeButtons)).thenReturn(MutableStateFlow(false))
+        whenever(preferences.observe(StringKey.OverviewLandscapeLayout)).thenReturn(MutableStateFlow("auto"))
         whenever(preferences.get(BooleanKey.GeneralInsulinConcentration)).thenReturn(false)
         whenever(preferences.get(BooleanKey.SiteRotationManagePump)).thenReturn(false)
         whenever(preferences.get(IntKey.SiteRotationUserProfile)).thenReturn(BodyType.MAN.value)

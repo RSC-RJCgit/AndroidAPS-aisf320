@@ -1,6 +1,5 @@
 package app.aaps.ui.compose.overview.chips
 
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
@@ -27,7 +26,7 @@ class ProfileChipTest {
     @Test
     fun showsProfileName() {
         compose.setContent {
-            MaterialTheme {
+            ChipTestTheme {
                 ProfileChip(profileName = "Default 5.6", isModified = false, progress = 0f, onClick = {})
             }
         }
@@ -39,7 +38,7 @@ class ProfileChipTest {
     fun click_firesCallback() {
         var clicks = 0
         compose.setContent {
-            MaterialTheme {
+            ChipTestTheme {
                 ProfileChip(
                     profileName = "Default 5.6",
                     isModified = true,
@@ -59,7 +58,7 @@ class ProfileChipTest {
     fun disabled_doesNotFireCallback() {
         var clicks = 0
         compose.setContent {
-            MaterialTheme {
+            ChipTestTheme {
                 ProfileChip(
                     profileName = "Default 5.6",
                     isModified = false,

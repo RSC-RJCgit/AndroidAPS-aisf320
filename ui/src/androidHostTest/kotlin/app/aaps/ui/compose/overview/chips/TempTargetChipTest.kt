@@ -1,6 +1,5 @@
 package app.aaps.ui.compose.overview.chips
 
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -36,7 +35,7 @@ class TempTargetChipTest {
     @Test
     fun showsTargetText_active() {
         compose.setContent {
-            MaterialTheme {
+            ChipTestTheme {
                 TempTargetChip(
                     targetText = "5.5 - 5.5 (30 min)",
                     state = TempTargetChipState.Active,
@@ -53,7 +52,7 @@ class TempTargetChipTest {
     @Test
     fun showsTargetText_none_withNullReason() {
         compose.setContent {
-            MaterialTheme {
+            ChipTestTheme {
                 TempTargetChip(
                     targetText = "5.0 - 7.0",
                     state = TempTargetChipState.None,
@@ -71,7 +70,7 @@ class TempTargetChipTest {
     fun click_firesCallback() {
         var clicks = 0
         compose.setContent {
-            MaterialTheme {
+            ChipTestTheme {
                 TempTargetChip(
                     targetText = "5.0 - 7.0",
                     state = TempTargetChipState.None,
@@ -94,7 +93,7 @@ class TempTargetChipTest {
         TextRefIdRegistry.register("ui") { name -> UiStringIds.idOf(name) }
         val expected = RuntimeEnvironment.getApplication().getString(UiR.string.a11y_tt_none)
         compose.setContent {
-            MaterialTheme {
+            ChipTestTheme {
                 TempTargetChip(
                     targetText = "5.0 - 7.0",
                     state = TempTargetChipState.None,

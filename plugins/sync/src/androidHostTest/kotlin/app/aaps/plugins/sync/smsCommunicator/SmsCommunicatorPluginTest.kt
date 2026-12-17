@@ -123,7 +123,7 @@ class SmsCommunicatorPluginTest : TestBaseWithProfile() {
         // Null-safe on purpose: a test that stubs these again calls the mock once with null matchers, which runs
         // these answers.
         runBlocking {
-            whenever(masterActionExecutor.prepareBatch(anyOrNull(), isNull())).thenAnswer { invocation ->
+            whenever(masterActionExecutor.prepareBatch(anyOrNull(), isNull(), eq(false))).thenAnswer { invocation ->
                 val actions = invocation.getArgument<List<BatchAction>?>(0).orEmpty()
                 if (actions.isNotEmpty()) batches += actions
                 val bolus = actions.filterIsInstance<BatchAction.Bolus>().firstOrNull()
@@ -735,7 +735,7 @@ class SmsCommunicatorPluginTest : TestBaseWithProfile() {
         // to the executor: the right profile, the 90 the user sent, and no duration or time shift. What the
         // executor then does with it is covered by its own tests.
         val batchCaptor = argumentCaptor<List<BatchAction>>()
-        verify(masterActionExecutor).prepareBatch(batchCaptor.capture(), isNull())
+        verify(masterActionExecutor).prepareBatch(batchCaptor.capture(), isNull(), eq(false))
         val switch = batchCaptor.firstValue.single() as BatchAction.ProfileSwitch
         assertThat(switch.profileName).isEqualTo(TESTPROFILENAME)
         assertThat(switch.percentage).isEqualTo(90)
@@ -756,7 +756,7 @@ class SmsCommunicatorPluginTest : TestBaseWithProfile() {
         whenever(preferences.get(BooleanKey.SmsAllowRemoteCommands)).thenReturn(true)
         whenever(profileRepository.profile).thenReturn(MutableStateFlow(getValidProfileStore()))
         whenever(profileFunction.getProfileName()).thenReturn(TESTPROFILENAME)
-        whenever(masterActionExecutor.prepareBatch(anyOrNull(), isNull()))
+        whenever(masterActionExecutor.prepareBatch(anyOrNull(), isNull(), eq(false)))
             .thenReturn(MasterActionExecutor.PrepareResult.Error("Cannot switch profile: no insulin is in use, and none was selected."))
 
         smsCommunicatorPlugin.messages = ArrayList()
@@ -1223,7 +1223,7 @@ class SmsCommunicatorPluginTest : TestBaseWithProfile() {
             ConfirmationLine(ConfirmationRole.PRIMARY, "Calibration: 100 mg/dL"),
             ConfirmationLine(ConfirmationRole.INFO, "Accept Calibrations must be on")
         )
-        whenever(masterActionExecutor.prepareBatch(anyOrNull(), isNull()))
+        whenever(masterActionExecutor.prepareBatch(anyOrNull(), isNull(), eq(false)))
             .thenReturn(MasterActionExecutor.PrepareResult.Preview(insulin = 0.0, carbs = 0, bolusId = 42L, lines = lines))
 
         smsCommunicatorPlugin.messages = ArrayList()
@@ -1237,7 +1237,7 @@ class SmsCommunicatorPluginTest : TestBaseWithProfile() {
     /** The master refuses it, for example the sensor is calibrated in its own app: the reason goes back, nothing is confirmed. */
     @Test fun processCalRefusedTest() = runTest {
         whenever(preferences.get(BooleanKey.SmsAllowRemoteCommands)).thenReturn(true)
-        whenever(masterActionExecutor.prepareBatch(anyOrNull(), isNull()))
+        whenever(masterActionExecutor.prepareBatch(anyOrNull(), isNull(), eq(false)))
             .thenReturn(MasterActionExecutor.PrepareResult.Error("Calibration not saved: this sensor is calibrated in its own app. Calibrate it there."))
 
         smsCommunicatorPlugin.messages = ArrayList()

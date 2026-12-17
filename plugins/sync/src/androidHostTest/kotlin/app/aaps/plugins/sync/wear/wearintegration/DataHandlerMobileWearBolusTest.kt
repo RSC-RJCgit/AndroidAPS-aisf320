@@ -163,7 +163,7 @@ class DataHandlerMobileWearBolusTest : TestBaseWithProfile() {
         assertThat(bolus.carbsDurationHours).isEqualTo(0)
         assertThat(bolus.recordOnly).isFalse()
         // Insulin no longer goes through the LOCAL executor — it relays.
-        verifyBlocking(masterActionExecutor, never()) { prepareBatch(any(), anyOrNull()) }
+        verifyBlocking(masterActionExecutor, never()) { prepareBatch(any(), anyOrNull(), eq(false)) }
         // The round-trip carries only the parked bolusId + the master's lines — no echoed amount, no concatenated message.
         assertThat(confirm.returnCommand).isEqualTo(EventData.ActionBolusConfirmed(4242L))
         assertThat(confirm.message).isEmpty()
@@ -185,7 +185,7 @@ class DataHandlerMobileWearBolusTest : TestBaseWithProfile() {
         val sent = capturedConfirm { sut.handleBolusPreCheck(EventData.ActionBolusPreCheck(insulin = 1.0, carbs = 0)) }
         // No blanket local refusal any more — the handler attempts the relay; it did NOT go to the local executor.
         verifyBlocking(batchExecutor) { prepare(any(), any(), any()) }
-        verifyBlocking(masterActionExecutor, never()) { prepareBatch(any(), anyOrNull()) }
+        verifyBlocking(masterActionExecutor, never()) { prepareBatch(any(), anyOrNull(), eq(false)) }
         assertThat(sent.returnCommand).isInstanceOf(EventData.Error::class.java)
     }
     @Test fun `carbs-only bolus also relays through the role-transparent executor`() = runTest {

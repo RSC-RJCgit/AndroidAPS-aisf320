@@ -1,6 +1,5 @@
 package app.aaps.ui.compose.overview.chips
 
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -22,7 +21,7 @@ class CobChipTest {
     @Test
     fun showsCobText() {
         compose.setContent {
-            MaterialTheme {
+            ChipTestTheme {
                 CobChip(state = CobUiState(text = "24g", cobValue = 24.0))
             }
         }
@@ -33,7 +32,7 @@ class CobChipTest {
     @Test
     fun showsCobText_zeroValue() {
         compose.setContent {
-            MaterialTheme {
+            ChipTestTheme {
                 CobChip(state = CobUiState(text = "0g", cobValue = 0.0))
             }
         }

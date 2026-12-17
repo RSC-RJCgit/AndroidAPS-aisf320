@@ -22,6 +22,7 @@ import app.aaps.core.interfaces.rx.bus.RxBus
 import app.aaps.core.interfaces.userEntry.UserEntryPresentationHelper
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.interfaces.utils.Translator
+import app.aaps.core.keys.BooleanNonKey
 import app.aaps.core.keys.StringKey
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.keys.interfaces.TextRef
@@ -114,6 +115,8 @@ class UserEntryScreenTest {
         whenever(rh.gs(any<TextRef>())).thenReturn("Export to CSV")
         // AapsTheme reads the dark mode preference; without it LocalPreferences errors out.
         whenever(preferences.observe(StringKey.GeneralDarkMode)).thenReturn(MutableStateFlow("light"))
+        whenever(preferences.observe(BooleanNonKey.QuickLaunchLargeButtons)).thenReturn(MutableStateFlow(false))
+        whenever(preferences.observe(StringKey.OverviewLandscapeLayout)).thenReturn(MutableStateFlow("auto"))
     }
 
     @After

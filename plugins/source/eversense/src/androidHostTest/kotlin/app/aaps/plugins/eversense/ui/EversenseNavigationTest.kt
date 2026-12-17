@@ -11,6 +11,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import app.aaps.core.interfaces.resources.TextRefIdRegistry
 import app.aaps.core.interfaces.source.CgmAttention
+import app.aaps.core.keys.BooleanNonKey
 import app.aaps.core.keys.StringKey
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.ui.CoreUiStringIds
@@ -63,6 +64,8 @@ class EversenseNavigationTest {
         onCalibrate: () -> Unit = {}
     ) {
         whenever(preferences.observe(StringKey.GeneralDarkMode)).thenReturn(mode)
+        whenever(preferences.observe(BooleanNonKey.QuickLaunchLargeButtons)).thenReturn(MutableStateFlow(false))
+        whenever(preferences.observe(StringKey.OverviewLandscapeLayout)).thenReturn(MutableStateFlow("auto"))
         compose.setContent {
             CompositionLocalProvider(LocalPreferences provides preferences) {
                 AapsTheme {
@@ -154,6 +157,8 @@ class EversenseNavigationTest {
 
     private fun showPlacement(state: EversensePlacementViewModel.UiState) {
         whenever(preferences.observe(StringKey.GeneralDarkMode)).thenReturn(mode)
+        whenever(preferences.observe(BooleanNonKey.QuickLaunchLargeButtons)).thenReturn(MutableStateFlow(false))
+        whenever(preferences.observe(StringKey.OverviewLandscapeLayout)).thenReturn(MutableStateFlow("auto"))
         compose.setContent {
             CompositionLocalProvider(LocalPreferences provides preferences) {
                 AapsTheme {

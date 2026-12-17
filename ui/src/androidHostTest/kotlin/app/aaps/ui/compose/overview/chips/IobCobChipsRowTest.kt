@@ -3,7 +3,6 @@ package app.aaps.ui.compose.overview.chips
 import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
@@ -73,7 +72,7 @@ class IobCobChipsRowTest {
 
     private fun setRow(carbsReq: Int) {
         compose.setContent {
-            MaterialTheme {
+            ChipTestTheme {
                 // Portrait next to the BG circle: wide enough for the texts, not for the icons as well.
                 Box(Modifier.width(NARROW_ROW)) {
                     IobCobChipsRow(

@@ -18,7 +18,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import androidx.compose.material3.MaterialTheme
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -31,7 +30,7 @@ class SensitivityChipTest {
     @Test
     fun showsSensitivityText() {
         compose.setContent {
-            MaterialTheme {
+            ChipTestTheme {
                 SensitivityChip(
                     state = SensitivityUiState(asText = "112%", ratio = 1.12, isEnabled = true, hasData = true),
                     onClick = {}
@@ -45,7 +44,7 @@ class SensitivityChipTest {
     @Test
     fun showsIsfRange() {
         compose.setContent {
-            MaterialTheme {
+            ChipTestTheme {
                 SensitivityChip(
                     state = SensitivityUiState(isfFrom = "5.5", isfTo = "6.8", isfStep = IsfStep.UP, ratio = 1.12, isEnabled = true, hasData = true),
                     onClick = {}
@@ -63,7 +62,7 @@ class SensitivityChipTest {
     @Test
     fun equalIsfValuesGetNoArrowDescription() {
         compose.setContent {
-            MaterialTheme {
+            ChipTestTheme {
                 SensitivityChip(
                     state = SensitivityUiState(isfFrom = "5.5", isfTo = "5.5", isfStep = IsfStep.SAME, ratio = 1.0, isEnabled = true, hasData = true),
                     onClick = {}
@@ -79,7 +78,7 @@ class SensitivityChipTest {
     fun click_firesCallback() {
         var clicks = 0
         compose.setContent {
-            MaterialTheme {
+            ChipTestTheme {
                 SensitivityChip(
                     state = SensitivityUiState(asText = "88%", ratio = 0.88, isEnabled = false, hasData = true),
                     onClick = { clicks++ },

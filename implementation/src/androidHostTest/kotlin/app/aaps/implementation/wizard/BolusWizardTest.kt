@@ -1,5 +1,6 @@
 package app.aaps.implementation.wizard
 
+import app.aaps.core.data.model.GlucoseUnit
 import app.aaps.core.data.pump.defs.PumpDescription
 import app.aaps.core.data.time.T
 import app.aaps.core.interfaces.alerts.EatReminder
@@ -15,6 +16,7 @@ import app.aaps.core.interfaces.iob.GlucoseStatusProvider
 import app.aaps.core.interfaces.logging.UserEntryLogger
 import app.aaps.core.interfaces.profile.Profile
 import app.aaps.core.interfaces.ui.UiInteraction
+import app.aaps.core.keys.StringNonKey
 import app.aaps.core.objects.constraints.ConstraintObject
 import app.aaps.core.objects.runningMode.RunningModeGuard
 import app.aaps.core.objects.wizard.BolusWizard
@@ -74,6 +76,10 @@ class BolusWizardTest : TestBaseWithProfile() {
         whenever(profile.getIsfMgdlTimeFromMidnight(any())).thenReturn(insulinSensitivityFactor)
         runBlocking { whenever(persistenceLayer.getLoopSensitivities(any(), any())).thenReturn(emptyList()) }
         whenever(profile.getIc()).thenReturn(insulinToCarbRatio)
+        // doCalc() reads these two on every run (the recent50 rules and the mg/dL conversion of the wizard's own BG);
+        // an unstubbed mock answers null and both parameters are non-null
+        whenever(profile.units).thenReturn(GlucoseUnit.MGDL)
+        whenever(preferences.get(StringNonKey.AutomationCurrentStates)).thenReturn("{}")
 
         val bolusIobTotal = IobTotal(System.currentTimeMillis()).also { it.iob = bolusIob }
         val basalIobTotal = IobTotal(System.currentTimeMillis()).also { it.basaliob = basalIob }

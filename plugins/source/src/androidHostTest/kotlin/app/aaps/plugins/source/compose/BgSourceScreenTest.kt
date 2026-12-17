@@ -13,6 +13,7 @@ import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.profile.ProfileUtil
 import app.aaps.core.interfaces.resources.ResourceHelper
 import app.aaps.core.interfaces.utils.DateUtil
+import app.aaps.core.keys.BooleanNonKey
 import app.aaps.core.keys.StringKey
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.keys.interfaces.TextRef
@@ -77,6 +78,8 @@ class BgSourceScreenTest {
         whenever(rh.gs(any<TextRef>())).thenReturn("label")
         whenever(rh.gs(any<TextRef>(), any())).thenReturn("selected")
         whenever(prefs.observe(StringKey.GeneralDarkMode)).thenReturn(MutableStateFlow("light"))
+        whenever(prefs.observe(BooleanNonKey.QuickLaunchLargeButtons)).thenReturn(MutableStateFlow(false))
+        whenever(prefs.observe(StringKey.OverviewLandscapeLayout)).thenReturn(MutableStateFlow("auto"))
         whenever(dateUtil.dateString(any())).thenReturn("2024-01-01")
         whenever(dateUtil.dateStringRelative(any(), any())).thenReturn("Today")
         whenever(dateUtil.timeStringWithSeconds(any())).thenReturn("12:00:00")

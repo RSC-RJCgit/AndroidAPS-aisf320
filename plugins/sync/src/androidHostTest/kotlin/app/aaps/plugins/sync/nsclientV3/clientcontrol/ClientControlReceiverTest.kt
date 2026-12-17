@@ -1082,7 +1082,7 @@ internal class ClientControlReceiverTest {
     fun batchPrepareAcksOkWithSignedPreviewPayload() = runTest {
         val (clientId, secret) = pair()
         authorizedRepository.markActive(clientId, counterReceived = 1L, now = now - 5_000L)
-        whenever(masterActionExecutor.prepareBatch(any(), anyOrNull())).thenReturn(
+        whenever(masterActionExecutor.prepareBatch(any(), anyOrNull(), eq(false))).thenReturn(
             MasterActionExecutor.PrepareResult.Preview(
                 insulin = 1.5, carbs = 0, bolusId = 99L,
                 lines = listOf(ConfirmationLine(ConfirmationRole.BOLUS, "1.5 U")),
@@ -1360,12 +1360,12 @@ internal class ClientControlReceiverTest {
     fun mealAssistantMayPrepareABolusAndItIsParkedForThatClient() = runTest {
         val (clientId, secret) = activeClient(ClientRole.MealAssistant)
         captureAcks(clientId)
-        whenever(masterActionExecutor.prepareBatch(any(), anyOrNull())).thenReturn(MasterActionExecutor.PrepareResult.NoAction)
+        whenever(masterActionExecutor.prepareBatch(any(), anyOrNull(), eq(false))).thenReturn(MasterActionExecutor.PrepareResult.NoAction)
 
         sendBatch(clientId, secret, listOf(bolusAction))
 
         // The caller travels with the prepare, so only this client can commit it, and with its role re-checked.
-        verify(masterActionExecutor).prepareBatch(any(), eq(RemoteCaller(clientId, ClientRole.MealAssistant)))
+        verify(masterActionExecutor).prepareBatch(any(), eq(RemoteCaller(clientId, ClientRole.MealAssistant)), eq(false))
     }
 
     @Test
@@ -1376,14 +1376,14 @@ internal class ClientControlReceiverTest {
         sendBatch(clientId, secret, listOf(bolusAction, tempTargetAction))
 
         assertThat(acks.last().reason).isEqualTo(FailureReason.NotAllowedForRole.name)
-        verify(masterActionExecutor, never()).prepareBatch(any(), anyOrNull())
+        verify(masterActionExecutor, never()).prepareBatch(any(), anyOrNull(), eq(false))
     }
 
     @Test
     fun caregiverMayUseEverythingButNotChangeSettings() = runTest {
         val (clientId, secret) = activeClient(ClientRole.Caregiver)
         captureAcks(clientId)
-        whenever(masterActionExecutor.prepareBatch(any(), anyOrNull())).thenReturn(MasterActionExecutor.PrepareResult.NoAction)
+        whenever(masterActionExecutor.prepareBatch(any(), anyOrNull(), eq(false))).thenReturn(MasterActionExecutor.PrepareResult.NoAction)
         whenever(preferences.get(concentrationKey)).thenReturn(BooleanKey.GeneralInsulinConcentration)
         whenever(preferences.get(LongComposedKey.SyncedPrefModified, concentrationKey)).thenReturn(1_000L)
 
@@ -1391,7 +1391,7 @@ internal class ClientControlReceiverTest {
         // The same update, with the same stubs, is written for an admin in preferencesUpdateAppliesStrictlyNewerBidirectionalKey.
         sendPreferencesUpdate(clientId, secret, mapOf(concentrationKey to PrefEntry("true", 2_000L)), counter = 6L)
 
-        verify(masterActionExecutor).prepareBatch(any(), anyOrNull())
+        verify(masterActionExecutor).prepareBatch(any(), anyOrNull(), eq(false))
         verify(preferences, never()).putRemote(any<BooleanNonPreferenceKey>(), any(), any())
     }
 
