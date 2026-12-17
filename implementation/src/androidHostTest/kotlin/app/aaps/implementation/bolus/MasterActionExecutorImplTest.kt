@@ -4,6 +4,8 @@ import app.aaps.core.data.configuration.Constants
 import app.aaps.core.data.iob.CobInfo
 import app.aaps.core.data.model.ActiveSceneState
 import app.aaps.core.data.model.BCR
+import app.aaps.core.interfaces.aps.IobTotal
+import app.aaps.core.data.model.CarbsType
 import app.aaps.core.data.model.BS
 import app.aaps.core.data.model.GlucoseUnit
 import app.aaps.core.data.model.ICfg
@@ -544,12 +546,23 @@ class MasterActionExecutorImplTest : TestBaseWithProfile() {
         return create().prepareBatch(listOf(bolus)) as MasterActionExecutor.PrepareResult.Preview
     }
 
+    /**
+     * The live IOB the BG band percent reads (2026-12-17, see bgBandPercentNow). Mockito answers an unstubbed
+     * calculateIobFromBolus() with null, and the production code's receiver is not nullable, so every wizard prepare
+     * threw a NullPointerException before this.
+     */
+    private suspend fun stubLiveIob() {
+        whenever(iobCobCalculator.calculateIobFromBolus()).thenReturn(IobTotal(0L))
+        whenever(iobCobCalculator.calculateIobFromTempBasalsIncludingConvertedExtended()).thenReturn(IobTotal(0L))
+    }
+
     /** A QuickWizard that calculates [calculated] U, of which the constraints leave [afterConstraints] U. */
     private suspend fun preparedQuickWizardOnA01StepPump(calculated: Double, afterConstraints: Double): MasterActionExecutor.PrepareResult {
         whenever(config.appInitialized).thenReturn(true)
         whenever(runningModeGuard.rejectionMessage(any())).thenReturn(null)
         val ads = mock<AutosensDataStore>()
         whenever(iobCobCalculator.ads).thenReturn(ads)
+        stubLiveIob()
         whenever(ads.actualBg()).thenReturn(mock())
         whenever(profileFunction.getProfile()).thenReturn(mock<EffectiveProfile>())
         whenever(profileFunction.getProfileName()).thenReturn("Test")
@@ -645,6 +658,7 @@ class MasterActionExecutorImplTest : TestBaseWithProfile() {
     ): MasterActionExecutor.PrepareResult {
         whenever(config.appInitialized).thenReturn(true)
         whenever(runningModeGuard.rejectionMessage(any())).thenReturn(null)
+        stubLiveIob()
         // A 0 U calculation writes a marker bolus with the profile's insulin (this fork), so the profile needs one
         val insulin = ICfg(insulinLabel = "Test", insulinEndTime = 5L * 3600 * 1000, insulinPeakTime = 75L * 60 * 1000, concentration = 1.0)
         val profile = mock<EffectiveProfile>()
@@ -661,7 +675,9 @@ class MasterActionExecutorImplTest : TestBaseWithProfile() {
                 anyOrNull(), any(), anyOrNull(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(),
                 any(), any(), any(), anyOrNull(),
                 // protein, fat, warsawDurationHours, walkingSoon, fpuIntervalMinutes: added to doCalc later
-                any(), any(), any(), any(), any()
+                any(), any(), any(), any(), any(),
+                // carbsType (2026-12-17): eq, not any(), because these inputs leave it at the default and the stub should say so
+                eq(CarbsType.BREAD)
             )
         ).thenReturn(bw)
         whenever(bw.calculatedTotalInsulin).thenReturn(calculated)
@@ -1701,6 +1717,7 @@ class MasterActionExecutorImplTest : TestBaseWithProfile() {
         whenever(runningModeGuard.rejectionMessage(any())).thenReturn(null)
         val ads = mock<AutosensDataStore>()
         whenever(iobCobCalculator.ads).thenReturn(ads)
+        stubLiveIob()
         whenever(ads.actualBg()).thenReturn(mock())
         whenever(profileFunction.getProfile()).thenReturn(mock<EffectiveProfile>())
         whenever(profileFunction.getProfileName()).thenReturn("Test")
@@ -1767,6 +1784,7 @@ class MasterActionExecutorImplTest : TestBaseWithProfile() {
         whenever(runningModeGuard.rejectionMessage(any())).thenReturn(null)
         val ads = mock<AutosensDataStore>()
         whenever(iobCobCalculator.ads).thenReturn(ads)
+        stubLiveIob()
         whenever(ads.actualBg()).thenReturn(mock())
         whenever(profileFunction.getProfile()).thenReturn(mock<EffectiveProfile>())
         whenever(profileFunction.getProfileName()).thenReturn("Test")
