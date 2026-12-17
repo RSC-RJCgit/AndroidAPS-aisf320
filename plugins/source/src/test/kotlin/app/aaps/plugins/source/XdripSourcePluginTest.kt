@@ -14,7 +14,7 @@ class XdripSourcePluginTest : TestBaseWithProfile() {
 
     @BeforeEach
     fun setup() {
-        xdripSourcePlugin = XdripSourcePlugin(rh, aapsLogger)
+        xdripSourcePlugin = XdripSourcePlugin(rh, aapsLogger, config)
     }
 
 

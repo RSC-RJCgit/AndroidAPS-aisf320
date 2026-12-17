@@ -85,6 +85,8 @@ class SmsCommunicatorPluginTest : TestBaseWithProfile() {
         whenever(autosensDataStore.lastBg()).thenReturn(InMemoryGlucoseValue.fromGv(reading))
 
         whenever(preferences.get(StringKey.SmsAllowedNumbers)).thenReturn("1234;5678")
+        // onStart reads this one too, and an unstubbed mock answers null, which split() cannot take
+        whenever(preferences.get(StringKey.SmsBroadcastExcludeNumbers)).thenReturn("")
 
         whenever(
             persistenceLayer.insertAndCancelCurrentTemporaryTarget(anyOrNull(), anyOrNull(), anyOrNull(), anyOrNull(), anyOrNull())

@@ -7,7 +7,7 @@ import app.aaps.core.data.model.SourceSensor
 import app.aaps.core.data.model.TrendArrow
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertNotNull
+import kotlin.test.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 
 class SensorCycleDataTest {

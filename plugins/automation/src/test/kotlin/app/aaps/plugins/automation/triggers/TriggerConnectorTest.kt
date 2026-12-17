@@ -39,17 +39,15 @@ class TriggerConnectorTest : TriggerTestBase() {
         assertThat(t.shouldRun()).isTrue()
     }
 
-    @Test fun testListTriggerXOR() {
-        val t = TriggerConnector(injector, TriggerConnector.Type.XOR)
-        t.list.add(TriggerDummy(injector))
-        t.list.add(TriggerDummy(injector))
-        assertThat(t.shouldRun()).isFalse()
+    // Fork: this connector is NOT, not upstream's XOR. It joins its children with AND and then turns
+    // the answer round, so it runs only while the group as a whole is not ready. See TriggerConnector.shouldRun.
+    @Test fun testListTriggerNOT() {
+        val t = TriggerConnector(injector, TriggerConnector.Type.NOT)
         t.list.add(TriggerDummy(injector, true))
+        t.list.add(TriggerDummy(injector, true))
+        assertThat(t.shouldRun()).isFalse()
         t.list.add(TriggerDummy(injector))
         assertThat(t.shouldRun()).isTrue()
-        t.list.add(TriggerDummy(injector, true))
-        t.list.add(TriggerDummy(injector))
-        assertThat(t.shouldRun()).isFalse()
     }
 
     @Test fun testListTriggerAND() {
