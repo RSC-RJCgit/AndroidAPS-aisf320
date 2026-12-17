@@ -118,6 +118,7 @@ import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import app.aaps.core.interfaces.rx.events.EventAutoIsfDirectTtCode
@@ -145,6 +146,15 @@ private const val MEAL_BOOST_CAP_MINUTES = 45
 
 /** How far back LowBgTierAReset looks for a low of more than 10 min below 4.0 (2026-11-28, per explicit request: 3 h, was 12 h). */
 private const val LOW_BG_TIER_A_LOOKBACK_MS = 3 * 3_600_000L
+
+/** How long after Shower12 the slow-rise blocks stay out (2026-12-17, per explicit request), the same 15 minutes the SMB cap uses. */
+private const val SHOWER_BLOCK_MINUTES = 15
+
+/** StuckHighRescue's timed percent switch (2026-12-17, per explicit request): the running profile at this percent... */
+private const val STUCK_HIGH_PERCENT = 130
+
+/** ... for this many minutes. It ends by itself, so nothing has to revert it. */
+private const val STUCK_HIGH_PERCENT_MINUTES = 5
 
 @SingleIn(AppScope::class)
 @Inject
@@ -3068,6 +3078,10 @@ open class OpenAPSAutoISFPlugin(
         val ukf = ukfRawNow(now)
         val hp = ukf.delta5?.let { hypoPrediction2Mmol(bg, shortDelta, it, iob, cob) }
         val stuckHighReady = runMarks.ready(RunMark.STUCK_HIGH, 30, now)
+        // 2026-12-17, per explicit request (same as 3426): only on a home routine day, Monday to Thursday in the home time zone.
+        val homeRoutine = isMondayToThursday(
+            Instant.fromEpochMilliseconds(now).toLocalDateTime(AppTimeZone.current()).dayOfWeek.isoDayNumber
+        ) && inHomeZoneNow(now)
         val branch = stuckHighBranch(
             ready = stuckHighReady,
             bg = bg,
@@ -3081,8 +3095,9 @@ open class OpenAPSAutoISFPlugin(
             steps5 = steps5,
             steps30 = steps30,
             steps60 = steps60,
+            homeRoutine = homeRoutine,
         )
-        val blockReason = stuckHighBlockReason(iob, maxIob, delta, shortDelta, steps5, steps30, steps60)
+        val blockReason = stuckHighBlockReason(iob, maxIob, delta, shortDelta, steps5, steps30, steps60, homeRoutine)
         if (stuckHighReady && hp != null && bg >= 153.1 && blockReason != null && runMarks.ready(RunMark.STUCK_HIGH_BLOCK_NOTE, 30, now)) {
             aapsLogger.debug(LTag.APS, "Stuck high blocked ($blockReason): g=${decimals(bg / 18.0182, 1)} iob=${decimals(iob, 2)} S30=$steps30 S60=$steps60")
             carePortalNote("SHBlk")
@@ -3126,6 +3141,7 @@ open class OpenAPSAutoISFPlugin(
                 startBrakeTarget(now, targetBg, "AutoISF: stuck high ratio", 30)
                 escalateToStuckHighTierC(now)
                 runMarks.mark(RunMark.STUCK_HIGH, now)
+                startStuckHighPercent()
                 sendAutoSms("StuckHighRescue [ratio]: g=${decimals(bg / 18.0182, 1)} HP2=${if (hp == null) "--" else decimals(hp, 2)} SMBdel -> ${decimals(boosted, 2)}")
                 aapsLogger.debug(LTag.APS, "Stuck high ratio -> $boosted")
             }
@@ -3133,6 +3149,7 @@ open class OpenAPSAutoISFPlugin(
             startBrakeTarget(now, rescueTargetMgdl(targetBg), "AutoISF: stuck high target", 30)
             escalateToStuckHighTierC(now)
             runMarks.mark(RunMark.STUCK_HIGH, now)
+            startStuckHighPercent()
             sendAutoSms("StuckHighRescue [target]: g=${decimals(bg / 18.0182, 1)} HP2=${if (hp == null) "--" else decimals(hp, 2)}")
             aapsLogger.debug(LTag.APS, "Stuck high target")
         }
@@ -5437,6 +5454,57 @@ open class OpenAPSAutoISFPlugin(
      * The note stays the short code. A text more than
      * [NOTE_SMS_PAIR_MS] old is not used, so an SMS from an earlier run can never be shown with this note.
      */
+    /**
+     * True in the 15 minutes after Shower12 (2026-12-17, per explicit request, same as 3426), the same window the SMB cap in
+     * DetermineBasalAutoISF uses. That cap only limits the SMB size; it does not stop a target or a temp basal.
+     */
+    private fun afterShower(now: Long): Boolean =
+        (runMarks.minutesAgo(RunMark.SHOWER12, now) ?: Int.MAX_VALUE) <= SHOWER_BLOCK_MINUTES
+
+    /**
+     * The home UTC offset in milliseconds, the one most of the last [HOME_ZONE_WINDOW_DAYS] days of readings carry, or null when
+     * there are none yet. Worked out again every [HOME_ZONE_REFRESH_HOURS] hours and kept in a preference, because reading 6
+     * months of readings every loop would be wasteful and the answer moves slowly.
+     */
+    private suspend fun homeUtcOffsetMs(now: Long): Long? {
+        val lastAt = preferences.get(LongNonKey.ApsAutoIsfHomeUtcOffsetAt)
+        if (lastAt != 0L && now - lastAt < T.hours(HOME_ZONE_REFRESH_HOURS).msecs()) {
+            return preferences.get(LongNonKey.ApsAutoIsfHomeUtcOffset)
+        }
+        val from = now - T.days(HOME_ZONE_WINDOW_DAYS).msecs()
+        val offsets = persistenceLayer.getBgReadingsDataFromTimeToTime(from, now, ascending = false).map { it.utcOffset }
+        val home = mostCommonUtcOffset(offsets) ?: return null
+        preferences.put(LongNonKey.ApsAutoIsfHomeUtcOffset, home)
+        preferences.put(LongNonKey.ApsAutoIsfHomeUtcOffsetAt, now)
+        aapsLogger.debug(LTag.APS, "home UTC offset: ${home / 3_600_000.0} h, from ${offsets.size} readings")
+        return home
+    }
+
+    /** True in the home time zone now (see [homeUtcOffsetMs]). An unknown home offset counts as home. */
+    private suspend fun inHomeZoneNow(now: Long): Boolean =
+        inHomeZone(utcOffsetMsAt(now), homeUtcOffsetMs(now))
+
+    /**
+     * The time zone's UTC offset in milliseconds at [now], the same number a glucose reading stores. Read as the gap between
+     * the local wall time and the same wall time read as UTC, which needs no offset API.
+     */
+    private fun utcOffsetMsAt(now: Long): Long {
+        val local = Instant.fromEpochMilliseconds(now).toLocalDateTime(AppTimeZone.current())
+        return local.toInstant(TimeZone.UTC).toEpochMilliseconds() - now
+    }
+
+    /**
+     * StuckHighRescue's timed percent (2026-12-17, per explicit request, same as 3426): the running profile at
+     * [STUCK_HIGH_PERCENT]% for [STUCK_HIGH_PERCENT_MINUTES] minutes, on top of whatever the branch itself did. The profile
+     * does not change, only the percent, and it ends by itself. This is not the Tier C role ladder, which switches to another
+     * profile at 100% and lasts until a revert rule steps it back.
+     */
+    private suspend fun startStuckHighPercent() {
+        if (writeProfilePercent(STUCK_HIGH_PERCENT, STUCK_HIGH_PERCENT_MINUTES, "StuckHighRescue")) {
+            carePortalNote("SH130")
+        }
+    }
+
     private suspend fun carePortalNote(text: String, smsText: String? = null, detail: String? = null) {
         if (cycleNotes.isNotEmpty()) cycleNotes.append(' ')
         cycleNotes.append(text)
@@ -5839,6 +5907,7 @@ open class OpenAPSAutoISFPlugin(
                 steps60 = steps60,
                 steps180 = steps180,
                 mealAgeMinutes = minutesSinceLastMealEvent(now),
+                afterShower = afterShower(now),
             ) && reArmOk(RunMark.STUCK_RISING, now)   // 2026-11-28: at most 3 TTs per 30 min
         ) {
             startBrakeTarget(now, 4.2 * 18.0, "AutoISF: stuck rising 4.2", 5)
@@ -5854,7 +5923,8 @@ open class OpenAPSAutoISFPlugin(
                     smbBoostHoldUntil = now + 6 * 60_000L
                 }
             }
-            sendAutoSms("StuckRisingSlowly Acce")
+            sendAutoSms("StuckRisingSlowly Acce", noteTag = true)
+            carePortalNote("SRSl", smsText = lastSmsText)
             aapsLogger.debug(LTag.APS, "Stuck rising 4.2 mmol for 5 min")
         }
         if (earlyDawnShouldFire(
@@ -5865,6 +5935,7 @@ open class OpenAPSAutoISFPlugin(
                 delta = delta,
                 shortDelta = shortDelta,
                 longDelta = longDelta,
+                afterShower = afterShower(now),
             ) && reArmOk(RunMark.EARLY_DAWN, now, iob, 0.9)   // 2026-11-28: at most 3 TTs per 30 min, none at IOB 0.9 U or more
         ) {
             startBrakeTarget(now, 4.4 * 18.0, "AutoISF: early dawn 4.4", 5)

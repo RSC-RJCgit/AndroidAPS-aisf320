@@ -25,10 +25,15 @@ internal fun earlyDawnShouldFire(
     delta: Double,
     shortDelta: Double,
     longDelta: Double,
+    afterShower: Boolean = false,
 ): Boolean {
-    if (!ready || ttActive || !minuteInWindow(minuteOfDay, 4 * 60 + 30, 8 * 60)) return false
+    // 2026-12-17, per explicit request (same as 3426): not just after a shower, and the floor is 6.0 mmol, not 6.5. On 5 of
+    // the 8 mornings to 17 Dec the gates opened almost never (0, 0, 0, 1, 2 runs): BG sat in the 6.0-6.5 band, which the old
+    // floor shut out. Shower12's own window (05:00-10:00) sits inside this one, and the lower floor reaches the band where a
+    // steam-driven false rise sits.
+    if (!ready || ttActive || afterShower || !minuteInWindow(minuteOfDay, 4 * 60 + 30, 8 * 60)) return false
     val slow = delta > 0.0 && delta < 2.7 && shortDelta > 0.0 && shortDelta < 2.7 && longDelta > 0.0 && longDelta < 2.7
-    return bg > 117.1 && slow
+    return bg > 108.1 /* 6.0 mmol */ && slow
 }
 
 // Evening back-off. Returns the block name, or null.

@@ -19,11 +19,12 @@ internal fun stuckHighBranch(
     steps5: Int = 0,
     steps30: Int = 0,
     steps60: Int = 0,
+    homeRoutine: Boolean = true,
 ): StuckHighBranch? {
     // 2026-10-08: the night 7.5 mmol bar is withdrawn. A large SMB at BG 7.7 at 02:29 led to a hypo.
     val bar = 153.1
     if (!ready || hp == null || bg < bar) return null
-    if (stuckHighBlockReason(iob, maxIob, delta, shortDelta, steps5, steps30, steps60) != null) return null
+    if (stuckHighBlockReason(iob, maxIob, delta, shortDelta, steps5, steps30, steps60, homeRoutine) != null) return null
     return when {
         hp > 6.5 -> StuckHighBranch.RATIO
         hp <= targetMmol + 1.0 -> StuckHighBranch.TARGET
@@ -36,6 +37,8 @@ internal fun stuckHighBranch(
  * again at 17:38 (BG falling 0.58 mmol / 5 min, IOB 3.75, S60 581); IOB reached 4.8 and BG fell to 3.6 at 18:54 while walking.
  * - "iob": IOB at or above the smaller of 40% of max IOB and 3.0 U
  * - "fall": BG falling (delta not above 0, or short average delta below 0)
+ * - "away": not Monday to Thursday, or not in the home time zone (2026-12-17, per explicit request, same as 3426, see
+ *   HomeTimeZone.kt). This rescue is built on home routine, so a travel day or a weekend should not get it.
  * - "steps": walking, the same movement test as the PP weight revert (S5 > 20, S30 > 100 or S60 > 300)
  */
 internal fun stuckHighBlockReason(
@@ -46,9 +49,11 @@ internal fun stuckHighBlockReason(
     steps5: Int,
     steps30: Int,
     steps60: Int,
+    homeRoutine: Boolean = true,
 ): String? = when {
     iob >= minOf(0.40 * maxIob, 3.0) -> "iob"
     delta <= 0.0 || shortDelta < 0.0 -> "fall"
+    !homeRoutine                     -> "away"
     steps5 > 20 || steps30 > 100 || steps60 > 300 -> "steps"
     else -> null
 }
@@ -164,8 +169,11 @@ internal fun stuckRisingShouldRequest(
     steps60: Int,
     steps180: Int,
     mealAgeMinutes: Int,
+    afterShower: Boolean = false,
 ): Boolean {
-    if (!ready || ttActive || !steroidsOff) return false
+    // 2026-12-17, per explicit request (same as 3426): not just after a shower. Steam and warm skin make the sensor read a
+    // rise that is not real, and the shower cap in DetermineBasalAutoISF only limits the SMB size, not this target.
+    if (!ready || ttActive || !steroidsOff || afterShower) return false
     if (!minuteInWindow(minuteOfDay, 8 * 60, 60)) return false
     return slowRiseCriteriaMet(bg, delta, shortDelta, longDelta, cob, iob, steps60, steps180, mealAgeMinutes)
 }
@@ -174,7 +182,8 @@ internal fun stuckRisingShouldRequest(
 // From 60 minutes on only the gentle test applies. (This replaced a delayed-bolus lookup on 2026-10-06.)
 internal fun slowRiseWideBandsApply(mealAgeMinutes: Int): Boolean = mealAgeMinutes < 60
 
-// Glucose 6.0 to 9.0 mmol, small carbs, IOB 0.8 to 6.0 (2026-10-26, was 6.5 to 9.0 and 1.0 to 5.5).
+// Glucose 6.0 to 9.0 mmol, small carbs, IOB 0.4 to 6.0 (2026-12-17, per explicit request, same as 3426, was 0.8; over the 8
+// mornings to 17 Dec the median morning IOB was 0.39 U, so 0.8 passed only 27% of loop runs and 0.4 passes 48%).
 // The meal event must be at least 40 minutes old.
 // Gentle test: all three deltas above 0 and under 0.15 mmol. Wide test: all three in one common band of
 // 0.15-0.25, 0.20-0.30 or 0.25-0.35 mmol, only while the meal event is under 60 minutes old.
@@ -190,7 +199,7 @@ internal fun slowRiseCriteriaMet(
     mealAgeMinutes: Int,
 ): Boolean {
     if (listOf(bg, delta, shortDelta, longDelta, cob, iob).any { !it.isFinite() }) return false
-    if (bg !in (6.0 * 18.0)..(9.0 * 18.0) || cob !in 0.0..8.0 || iob !in 0.8..6.0) return false
+    if (bg !in (6.0 * 18.0)..(9.0 * 18.0) || cob !in 0.0..8.0 || iob !in 0.4..6.0) return false
     if (steps60 !in 0 until 600 || steps180 !in 0 until 1000) return false
     if (mealAgeMinutes < 40) return false
     val slowCeiling = 0.15 * 18.0

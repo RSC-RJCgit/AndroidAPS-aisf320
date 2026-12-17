@@ -77,6 +77,12 @@ enum class LongNonKey(
     // When MoreMJ set MJ3 from NOMJremains (2026-12-15, for MJoff block 3), and when a Standard switch put MJ's Standard tier A
     // profile on (it goes back to the usual tier A profile when MJ ends in the day). 0 when MJ is not MJ3 / not on.
     ApsAutoIsfMoreMjMj3At("autoisf_more_mj_mj3_at", 0L, exportable = false),
+
+    /** The home UTC offset in milliseconds, worked out from 6 months of readings (2026-12-17, see HomeTimeZone.kt). */
+    ApsAutoIsfHomeUtcOffset("autoisf_home_utc_offset", 0L, exportable = false),
+
+    /** When the home UTC offset was last worked out. */
+    ApsAutoIsfHomeUtcOffsetAt("autoisf_home_utc_offset_at", 0L, exportable = false),
     ApsAutoIsfMjStandardSwitchAt("autoisf_mj_standard_switch_at", 0L, exportable = false),
 
     // Epoch millis of the temp target HiBrkTwilight wrote. 0 means none. Local only.
