@@ -3138,17 +3138,19 @@ open class OpenAPSAutoISFPlugin(
             if (!deliveryNear(smb_delivery_ratio, boosted)) {
                 putBoostSmbRatio(boosted)
                 smbBoostHoldUntil = now + 30 * 60_000L
-                startBrakeTarget(now, targetBg, "AutoISF: stuck high ratio", 30)
+                val ttSet = startBrakeTarget(now, targetBg, "AutoISF: stuck high ratio", 30)
                 escalateToStuckHighTierC(now)
                 runMarks.mark(RunMark.STUCK_HIGH, now)
+                carePortalNote(if (ttSet) "SHRto" else "SHRto-noTT")
                 startStuckHighPercent()
                 sendAutoSms("StuckHighRescue [ratio]: g=${decimals(bg / 18.0182, 1)} HP2=${if (hp == null) "--" else decimals(hp, 2)} SMBdel -> ${decimals(boosted, 2)}")
                 aapsLogger.debug(LTag.APS, "Stuck high ratio -> $boosted")
             }
         } else if (branch == StuckHighBranch.TARGET) {
-            startBrakeTarget(now, rescueTargetMgdl(targetBg), "AutoISF: stuck high target", 30)
+            val ttSet = startBrakeTarget(now, rescueTargetMgdl(targetBg), "AutoISF: stuck high target", 30)
             escalateToStuckHighTierC(now)
             runMarks.mark(RunMark.STUCK_HIGH, now)
+            carePortalNote(if (ttSet) "SHTgt" else "SHTgt-noTT")
             startStuckHighPercent()
             sendAutoSms("StuckHighRescue [target]: g=${decimals(bg / 18.0182, 1)} HP2=${if (hp == null) "--" else decimals(hp, 2)}")
             aapsLogger.debug(LTag.APS, "Stuck high target")
@@ -5938,11 +5940,11 @@ open class OpenAPSAutoISFPlugin(
                 afterShower = afterShower(now),
             ) && reArmOk(RunMark.EARLY_DAWN, now, iob, 0.9)   // 2026-11-28: at most 3 TTs per 30 min, none at IOB 0.9 U or more
         ) {
-            startBrakeTarget(now, 4.4 * 18.0, "AutoISF: early dawn 4.4", 5)
+            val ttSet = startBrakeTarget(now, 4.4 * 18.0, "AutoISF: early dawn 4.4", 5)
             runMarks.mark(RunMark.EARLY_DAWN, now)
             reArmLimit.note(RunMark.EARLY_DAWN, now)
             sendAutoSms("EarlyDawnSlowRise: TT 4.4mmol@5min, g=${decimals(bg / 18.016, 1)}", noteTag = true)
-            carePortalNote("EDSR", smsText = lastSmsText)
+            carePortalNote(if (ttSet) "EDSR" else "EDSR-noTT", smsText = lastSmsText)
             aapsLogger.debug(LTag.APS, "Early dawn 4.4 mmol for 5 min")
         }
     }
@@ -7009,8 +7011,12 @@ open class OpenAPSAutoISFPlugin(
             .any { (it.noise ?: 0.0) > limit }
     }
 
-    private suspend fun startBrakeTarget(now: Long, targetMgdl: Double, note: String, minutes: Int = 2) {
-        if (persistenceLayer.getTemporaryTargetActiveAt(now) != null) return
+    /**
+     * Writes a target, unless another one is already running. Returns true when it really wrote one (2026-12-17, per explicit
+     * request, same as 3426): a caller that writes a note has to say whether its target was set, not only that it tried.
+     */
+    private suspend fun startBrakeTarget(now: Long, targetMgdl: Double, note: String, minutes: Int = 2): Boolean {
+        if (persistenceLayer.getTemporaryTargetActiveAt(now) != null) return false
         persistenceLayer.insertAndCancelCurrentTemporaryTarget(
             temporaryTarget = TT(
                 timestamp = now,
@@ -7028,6 +7034,7 @@ open class OpenAPSAutoISFPlugin(
                 ValueWithUnit.Minute(minutes)
             )
         )
+        return true
     }
 
     // Align Low Current and Standard Current to the letter already in force, then switch to that Standard name.
