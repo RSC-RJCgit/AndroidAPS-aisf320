@@ -69,10 +69,11 @@ class CommandSMBBolusTest : TestBaseWithProfile() {
         assertThat(result).isSameInstanceAs(pumpResult)
     }
 
+    /** 20 s, not 7 s: the gate's tolerance went from 6 s to 15 s on 2026-12-14, see `SmbIntervalGate.TOLERANCE_MS`. */
     @Test
-    fun `execute rejects when the last bolus is 7 s short of the interval`() = runTest {
+    fun `execute rejects when the last bolus is 20 s short of the interval`() = runTest {
         whenever(preferences.get(IntKey.ApsMaxSmbFrequency)).thenReturn(3)
-        val lastBolus = BS(timestamp = dateUtil.now() - T.mins(3).msecs() + T.secs(7).msecs(), type = BS.Type.SMB, amount = 0.3, iCfg = someICfg)
+        val lastBolus = BS(timestamp = dateUtil.now() - T.mins(3).msecs() + T.secs(20).msecs(), type = BS.Type.SMB, amount = 0.3, iCfg = someICfg)
         whenever(persistenceLayer.getNewestBolus()).thenReturn(lastBolus)
 
         val result = newCommand(smbInfo()).execute()

@@ -110,7 +110,7 @@ class FreshInstallDefaultsTest {
         FreshInstallDefaults.applyForkDefaults(preferences, config)
         verify(preferences).put(DoubleKey.ApsAutoIsfMax, 2.6)
         verify(preferences).put(StringKey.ApsAutoIsfStandardProfileName, "Profile150")
-        verify(preferences).put(BooleanKey.ApsAutoIsfStepsFromPhone, true)
+        verify(preferences).put(BooleanKey.ApsAutoIsfStepsFromPhone, false) // off in ForkAutoIsfDefaults and BuildDefaultsReset alike
     }
 
     /** A real-pump master is set up by hand */

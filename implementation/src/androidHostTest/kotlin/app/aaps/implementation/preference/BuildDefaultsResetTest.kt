@@ -137,6 +137,7 @@ internal class BuildDefaultsResetTest {
         assertThat(BooleanKey.OverviewUseBolusReminder.defaultValue).isTrue()
         assertThat(BooleanKey.ApsUseAutosens.defaultValue).isTrue()
         assertThat(BooleanKey.ApsUseAutoIsfWeights.defaultValue).isFalse()
-        assertThat(BooleanKey.ApsAutoIsfUseLiveStepsOnVirtual.defaultValue).isFalse()
+        // On by default in both repos: a virtual site takes the live site's steps unless it is turned off
+        assertThat(BooleanKey.ApsAutoIsfUseLiveStepsOnVirtual.defaultValue).isTrue()
     }
 }

@@ -107,16 +107,17 @@ class BolusWizardTest : TestBaseWithProfile() {
     )
 
     /**
-     * With loop results stored, the wizard counts with their average, the same ISF for carbs the COB
-     * calculation uses, and not with the profile ISF.
+     * With loop results stored, the wizard counts with their average and not with the profile ISF. Only the slots at or
+     * below the profile ISF count (2026-11-24, see `IsfForCarbs.recentAtOrBelowProfileMgdl`), so these two are stronger
+     * than the profile's 20: their average is 14.
      */
     @Test
     fun usesTheIsfForCarbsOfTheStoredLoopResults() = runBlocking {
         val profile = setupProfile(4.0, 8.0, 20.0, 12.0)
         whenever(persistenceLayer.getLoopSensitivities(any(), any())).thenReturn(
             listOf(
-                PersistenceLayer.LoopSensitivity(now - T.mins(6).msecs(), 30.0),
-                PersistenceLayer.LoopSensitivity(now - T.mins(1).msecs(), 50.0)
+                PersistenceLayer.LoopSensitivity(now - T.mins(6).msecs(), 10.0),
+                PersistenceLayer.LoopSensitivity(now - T.mins(1).msecs(), 18.0)
             )
         )
         val bw = createWizard().doCalc(
@@ -124,8 +125,8 @@ class BolusWizardTest : TestBaseWithProfile() {
             useBg = true, useCob = false, includeBolusIOB = false, includeBasalIOB = false,
             useSuperBolus = false, useTT = false, useTrend = false, useAlarm = false
         )
-        assertThat(bw.sens).isWithin(0.001).of(40.0)
-        assertThat(bw.insulinFromBG).isWithin(0.001).of(0.045) // 1.8/40
+        assertThat(bw.sens).isWithin(0.001).of(14.0)
+        assertThat(bw.insulinFromBG).isWithin(0.001).of(0.129) // 1.8/14
     }
 
     // ==========================================

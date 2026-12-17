@@ -338,7 +338,7 @@ class PreferenceImportApplierTest {
      * value is gone - with the import log still saying it applied.
      */
     @Test fun `a master stamps the synced keys it imported`() = runTest {
-        val synced = BooleanKey.GeneralSimpleMode      // SyncSpec(Cold, Bidirectional)
+        val synced = BooleanKey.ApsUseDynamicSensitivity      // SyncSpec(Cold, Bidirectional)
         store.putBoolean(synced.key, true)
 
         sut(client = false).apply(prefs(synced.key to "false"), keepPumpSettings = false)
@@ -349,7 +349,7 @@ class PreferenceImportApplierTest {
     }
 
     @Test fun `an unchanged synced key is not stamped`() = runTest {
-        val synced = BooleanKey.GeneralSimpleMode
+        val synced = BooleanKey.ApsUseDynamicSensitivity
         store.putBoolean(synced.key, false)
 
         sut(client = false).apply(prefs(synced.key to "false"), keepPumpSettings = false)
@@ -360,16 +360,17 @@ class PreferenceImportApplierTest {
     // ---- client ----
 
     @Test fun `a client never writes a synced key`() = runTest {
-        // GeneralSimpleMode is Bidirectional. On a client it belongs to the master, and writing it
-        // would be reverted by the master's next cold publish anyway.
-        val outcome = sut(client = true).apply(prefs(BooleanKey.GeneralSimpleMode.key to "true"), keepPumpSettings = false)
+        // ApsUseDynamicSensitivity is Bidirectional. On a client it belongs to the master, and writing it
+        // would be reverted by the master's next cold publish anyway. (GeneralSimpleMode, which these tests used
+        // before, is no longer a synced key.)
+        val outcome = sut(client = true).apply(prefs(BooleanKey.ApsUseDynamicSensitivity.key to "true"), keepPumpSettings = false)
 
         assertThat(outcome.syncedSkipped).isEqualTo(1)
-        assertThat(store.raw).doesNotContainKey(BooleanKey.GeneralSimpleMode.key)
+        assertThat(store.raw).doesNotContainKey(BooleanKey.ApsUseDynamicSensitivity.key)
     }
 
     @Test fun `a master does write a synced key`() = runTest {
-        val outcome = sut(client = false).apply(prefs(BooleanKey.GeneralSimpleMode.key to "false"), keepPumpSettings = false)
+        val outcome = sut(client = false).apply(prefs(BooleanKey.ApsUseDynamicSensitivity.key to "true"), keepPumpSettings = false)
 
         assertThat(outcome.syncedSkipped).isEqualTo(0)
         assertThat(outcome.changed).isEqualTo(1)
