@@ -25,14 +25,15 @@ internal class GraphUtilsTest {
         private val start = 1_700_000_000_000L
         private val minute = 60_000L
 
+        // The fork's window is 180 minutes, not upstream's 360 (DEFAULT_GRAPH_ZOOM_MINUTES in GraphUtils)
         @Test
         fun `an axis longer than the window can scroll`() {
-            assertThat(axisLongerThan(start to start + 361 * minute, DEFAULT_GRAPH_ZOOM_MINUTES)).isTrue()
+            assertThat(axisLongerThan(start to start + 181 * minute, DEFAULT_GRAPH_ZOOM_MINUTES)).isTrue()
         }
 
         @Test
         fun `an axis that fits in the window, as with a short history, cannot`() {
-            assertThat(axisLongerThan(start to start + 360 * minute, DEFAULT_GRAPH_ZOOM_MINUTES)).isFalse()
+            assertThat(axisLongerThan(start to start + 180 * minute, DEFAULT_GRAPH_ZOOM_MINUTES)).isFalse()
             assertThat(axisLongerThan(start to start + 75 * minute, DEFAULT_GRAPH_ZOOM_MINUTES)).isFalse()
         }
     }

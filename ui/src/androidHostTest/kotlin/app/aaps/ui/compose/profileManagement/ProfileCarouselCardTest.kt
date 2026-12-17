@@ -177,21 +177,23 @@ class ProfileCarouselCardTest {
         assertThat(nameLayout("Weekday").lineCount).isEqualTo(1)
     }
 
+    // Since 2026-12-01 a long name stays on one line and scrolls (basicMarquee), so it takes no space
+    // from the details below and is never cut off.
     @Test
-    fun longNameWrapsAndIsNotCut() {
+    fun longNameStaysOnOneLineAndScrolls() {
         setCardWithName(LONG_NAME)
         val layout = nameLayout(LONG_NAME)
-        assertThat(layout.lineCount).isGreaterThan(1)
-        assertThat(layout.isLineEllipsized(layout.lineCount - 1)).isFalse()
+        assertThat(layout.lineCount).isEqualTo(1)
+        assertThat(layout.isLineEllipsized(0)).isFalse()
     }
 
     @Test
-    fun veryLongNameEndsWithEllipsis() {
+    fun veryLongNameAlsoStaysOnOneLine() {
         val name = LONG_NAME.repeat(4)
         setCardWithName(name)
         val layout = nameLayout(name)
-        assertThat(layout.lineCount).isEqualTo(2)
-        assertThat(layout.isLineEllipsized(1)).isTrue()
+        assertThat(layout.lineCount).isEqualTo(1)
+        assertThat(layout.isLineEllipsized(0)).isFalse()
     }
 
     /** The other lines must never be pushed out of the fixed card, at any font size. */
@@ -238,9 +240,9 @@ class ProfileCarouselCardTest {
         assertThat(problems).isEmpty()
     }
 
-    /** The case in the issue: a normal active profile has room for two lines of name. */
+    /** The case in the issue: a normal active profile shows its whole name, on the one scrolling line. */
     @Test
-    fun activeProfileLongNameHasTwoLines() {
+    fun activeProfileLongNameStaysOnOneLine() {
         compose.setContent {
             CompositionLocalProvider(LocalDateUtil provides dateUtil) {
                 MaterialTheme {
@@ -260,7 +262,7 @@ class ProfileCarouselCardTest {
             }
         }
 
-        assertThat(nameLayout(LONG_NAME).lineCount).isEqualTo(2)
+        assertThat(nameLayout(LONG_NAME).lineCount).isEqualTo(1)
     }
 
     private fun switch(percentage: Int, timeshiftHours: Int) = EPS(

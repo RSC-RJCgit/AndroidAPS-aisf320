@@ -117,10 +117,10 @@ internal class TreatmentViewModelTest {
         whenever(entry.buttonText()).thenReturn("Lunch")
         whenever(entry.mode()).thenReturn(QuickWizardMode.WIZARD)
         whenever(quickWizard.list()).thenReturn(arrayListOf(entry))
-        // After init the item is built: with no BG yet it is disabled with that reason.
+        // After init the item is built. Since 2026-11-12 an entry with no BG and nothing else in the way
+        // stays usable and opens the bolus calculator, where a BG can be typed in.
         whenever(iobCobCalculator.ads).thenReturn(mock())
         whenever(activePlugin.activePump).thenReturn(mock())
-        whenever(rh.gs(CoreUiStrings.wizard_no_actual_bg)).thenReturn("No actual BG")
 
         dispatcher.scheduler.advanceUntilIdle()
         assertThat(sut.uiState.value.quickWizardItems).isEmpty()
@@ -131,7 +131,8 @@ internal class TreatmentViewModelTest {
 
         val item = sut.uiState.value.quickWizardItems.single()
         assertThat(item.guid).isEqualTo("lunch")
-        assertThat(item.disabledReason).isEqualTo("No actual BG")
+        assertThat(item.disabledReason).isNull()
+        assertThat(item.isEnabled).isTrue()
         verify(profileFunction).getProfile()
     }
 

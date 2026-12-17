@@ -65,12 +65,14 @@ class ScrollOrZoomGestureTest {
         assertThat(calls).isEqualTo(0)
     }
 
+    // The fork reports on every move of the finger, not only at the start and the end, so the graph
+    // follows the finger. The exact count is the number of touch events, which is not worth asserting.
     @Test
-    fun scroll_isReportedAtStartAndEnd() {
+    fun scroll_isReportedWhileTheFingerMoves() {
         setContent()
         compose.onNodeWithTag("chart").performTouchInput { swipeLeft() }
         compose.waitForIdle()
-        assertThat(calls).isEqualTo(2)
+        assertThat(calls).isAtLeast(2)
     }
 
     @Test
@@ -83,6 +85,6 @@ class ScrollOrZoomGestureTest {
             )
         }
         compose.waitForIdle()
-        assertThat(calls).isEqualTo(2)
+        assertThat(calls).isAtLeast(2)
     }
 }

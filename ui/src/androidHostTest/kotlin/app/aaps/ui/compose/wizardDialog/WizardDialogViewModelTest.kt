@@ -1,6 +1,7 @@
 package app.aaps.ui.compose.wizardDialog
 
 import androidx.lifecycle.SavedStateHandle
+import app.aaps.core.interfaces.aps.IobTotal
 import app.aaps.core.data.model.BolusWizardData
 import app.aaps.core.data.model.GV
 import app.aaps.core.data.model.SourceSensor
@@ -16,6 +17,7 @@ import app.aaps.core.interfaces.insulin.ConcentrationHelper
 import app.aaps.core.interfaces.iob.GlucoseStatusProvider
 import app.aaps.core.interfaces.iob.IobCobCalculator
 import app.aaps.core.interfaces.logging.AAPSLogger
+import app.aaps.core.interfaces.nsclient.ProcessedDeviceStatusData
 import app.aaps.core.interfaces.plugin.ActivePlugin
 import app.aaps.core.interfaces.profile.EffectiveProfile
 import app.aaps.core.interfaces.profile.ProfileFunction
@@ -26,7 +28,6 @@ import app.aaps.core.interfaces.queue.CommandQueue
 import app.aaps.core.interfaces.resources.ResourceHelper
 import app.aaps.core.interfaces.rx.bus.RxBus
 import app.aaps.core.interfaces.rx.events.EventAutosensCalculationFinished
-import app.aaps.core.interfaces.nsclient.ProcessedDeviceStatusData
 import app.aaps.core.interfaces.trio.TrioRemoteControl
 import app.aaps.core.interfaces.trio.TrioRemoteSetup
 import app.aaps.core.interfaces.utils.DateUtil
@@ -35,6 +36,7 @@ import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.BooleanNonKey
 import app.aaps.core.keys.IntKey
 import app.aaps.core.keys.interfaces.Preferences
+import app.aaps.core.objects.constraints.ConstraintObject
 import app.aaps.core.objects.runningMode.RunningModeGuard
 import app.aaps.core.objects.wizard.BolusWizard
 import com.google.common.truth.Truth.assertThat
@@ -338,6 +340,14 @@ internal class WizardDialogViewModelTest {
             onBlocking { getProfileName() } doReturn "Test"
         }
         whenever(constraintChecker.applyCarbsConstraints(any())).thenAnswer { it.arguments[0] }
+        // initialize() reads the carb limit, and updateCarbs clamps to it: an unstubbed mock gives 0,
+        // so nothing was calculated and no wizard was ever built.
+        whenever(constraintChecker.getMaxCarbsAllowed()).thenReturn(ConstraintObject(200, aapsLogger))
+        // initialize() rounds both IOB totals, and round() does not take a mock's null
+        iobCobCalculator.stub {
+            onBlocking { calculateIobFromBolus() } doReturn IobTotal(0L)
+            onBlocking { calculateIobFromTempBasalsIncludingConvertedExtended() } doReturn IobTotal(0L)
+        }
         val wizards = mutableListOf<BolusWizard>()
         whenever(bolusWizardProvider.invoke()).thenAnswer {
             mock<BolusWizard>(defaultAnswer = { invocation ->
