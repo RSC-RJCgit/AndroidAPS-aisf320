@@ -38,10 +38,12 @@ class SlowRiseCriteriaTest {
         assertThat(eligible(bolus = null, carbs = null)).isFalse()
     }
 
-    @Test fun `iob floor is 0_8 U and cap stays 6_0 U`() {
+    @Test fun `iob floor is 0_4 U and cap stays 6_0 U`() {
         val d = 3.6
+        // 2026-12-17: floor 0.8 -> 0.4
+        assertThat(slowRiseCriteriaMet(144.0, d, d, d, 8.0, 0.4, 599, 999, 40, 1)).isTrue()
+        assertThat(slowRiseCriteriaMet(144.0, d, d, d, 8.0, 0.39, 599, 999, 40, 1)).isFalse()
         assertThat(slowRiseCriteriaMet(144.0, d, d, d, 8.0, 0.8, 599, 999, 40, 1)).isTrue()
-        assertThat(slowRiseCriteriaMet(144.0, d, d, d, 8.0, 0.79, 599, 999, 40, 1)).isFalse()
         assertThat(slowRiseCriteriaMet(144.0, d, d, d, 8.0, 6.0, 599, 999, 40, 1)).isTrue()
         assertThat(slowRiseCriteriaMet(144.0, d, d, d, 8.0, 6.01, 599, 999, 40, 1)).isFalse()
     }

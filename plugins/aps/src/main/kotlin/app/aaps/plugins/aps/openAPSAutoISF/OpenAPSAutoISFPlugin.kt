@@ -280,7 +280,9 @@ internal fun slowRiseWideBandsApply(mealAgeMinutes: Int?): Boolean = mealAgeMinu
 /** Native slow-rise numeric conditions with strict step limits; glucose inputs are mg/dL.
  *  The gentle test (all three deltas positive but under 0.15mmol -- EarlyDawnSlowRise's "just starting to climb") is always
  *  accepted. Unless [gentleDeltasOnly] is set, the wider test (all three deltas in one common band of 0.15-0.25, 0.20-0.30
- *  or 0.25-0.35mmol) is accepted too. The caller sets [gentleDeltasOnly] from slowRiseWideBandsApply(meal age). */
+ *  or 0.25-0.35mmol) is accepted too. The caller sets [gentleDeltasOnly] from slowRiseWideBandsApply(meal age).
+ *  IOB floor 0.4 U since 2026-12-17, per explicit request (was 0.8): over the 8 mornings to 17 Dec the median morning IOB was
+ *  0.39 U, so the 0.8 floor passed only 27% of loop runs; 0.4 passes 48%. */
 internal fun slowRiseCriteriaMet(
     bg: Double, delta: Double, shortDelta: Double, longDelta: Double,
     cob: Double, iob: Double, steps60: Int?, steps180: Int?,
@@ -288,7 +290,7 @@ internal fun slowRiseCriteriaMet(
     gentleDeltasOnly: Boolean = false
 ): Boolean {
     if (listOf(bg, delta, shortDelta, longDelta, cob, iob).any { !it.isFinite() }) return false
-    if (bg !in (6.0 * 18.0)..(9.0 * 18.0) || cob !in 0.0..8.0 || iob !in 0.8..6.0) return false
+    if (bg !in (6.0 * 18.0)..(9.0 * 18.0) || cob !in 0.0..8.0 || iob !in 0.4..6.0) return false
     if (steps60 == null || steps60 !in 0 until 600 || steps180 == null || steps180 !in 0 until 1000) return false
     if (bolusAgeMinutes?.let { it >= 40 } != true && carbAgeMinutes?.let { it >= 40 } != true) return false
     val gentle = delta > 0.0 && shortDelta >= 0.0 && longDelta >= -0.5 && delta < 2.7 && shortDelta < 2.7 && longDelta < 2.7
@@ -10486,7 +10488,10 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                         smbBoostHoldUntilMs = dateUtil.now() + 6 * 60_000L
                     }
                 }
-                sendSms("StuckRisingSlowly Acce${if (!wideBands) " (gentle)" else ""}")
+                // 2026-12-17, per explicit request: this block made a TT but wrote no care portal note, so the 4.2 TTs
+                // had nothing against them on the graph. Now tagged "SRSl", like the other blocks.
+                sendSms("StuckRisingSlowly Acce${if (!wideBands) " (gentle)" else ""}", noteTag = true)
+                addCarePortalNote("SRSl", smsText = lastSmsText)
                 aapsLogger.debug(LTag.APS, "StuckRisingSlowly: requested TT 4.2mmol@5min, S60=$steps60 S180=$steps180 wideBands=$wideBands")
             }
         }
@@ -10510,6 +10515,9 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         // Still no dura/HP/UKF/IOB-change gates. Yields if a TT is already active (so HiBrkTwilight's
         // 4.4@2min in 04:00-07:00 is not stacked in the same cycle).
         //
+        // 2026-12-17, per explicit request: BG floor 6.5 -> 6.0 mmol. On 5 of the 8 mornings to 17 Dec the gates opened
+        // almost never (0, 0, 0, 1, 2 runs): BG sat in the 6.0-6.5 band, exactly where the old floor shut it out.
+        //
         // 2026-09-24, per explicit request: (1) BG floor 7.0 -> 6.5 mmol -- 24 Sep 04:30-06:47 BG plateaued 6.4-6.6
         // (max 6.6) so the 7.0 floor could never open although the three-delta test was met on slow-rise minutes;
         // at 6.5 it first qualifies at 06:35 that morning. (2) TT 30 min -> 5 min and throttle 30 -> 5 min: the TT is
@@ -10527,7 +10535,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                     sd > 0.0 && sd < 2.7 &&
                     ld > 0.0 && ld < 2.7
                 // 2026-11-28: at most 3 TTs per 30 min and none at IOB 0.9 U or more (see reArmAllowed)
-                if (g > 117.1 /* 6.5 mmol */ && slowSustainedRise &&
+                if (g > 108.1 /* 6.0 mmol */ && slowSustainedRise &&
                     reArmAllowed("EarlyDawnSlowRise", totalIobAt(dateUtil.now()), 0.9)
                 ) {
                     startTempTargetIfNeeded(4.4 * 18.0, 5)
