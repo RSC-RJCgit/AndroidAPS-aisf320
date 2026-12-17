@@ -59,6 +59,8 @@ class IobChipTest {
         }
 
         compose.onNodeWithTag("iobChip").performClick()
+        // combinedClickable holds a single click back until the double-tap window has passed
+        compose.mainClock.advanceTimeBy(1_000)
 
         assertThat(clicks).isEqualTo(1)
     }

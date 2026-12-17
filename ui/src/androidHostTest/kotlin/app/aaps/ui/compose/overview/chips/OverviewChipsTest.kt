@@ -35,6 +35,8 @@ class OverviewChipsTest {
         }
         compose.onNodeWithText("1.5U").assertIsDisplayed()
         compose.onNodeWithText("1.5U").performClick()
+        // combinedClickable holds a single click back until the double-tap window has passed
+        compose.mainClock.advanceTimeBy(1_000)
         assertThat(clicked).isTrue()
     }
 

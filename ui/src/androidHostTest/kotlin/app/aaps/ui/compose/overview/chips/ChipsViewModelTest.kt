@@ -1,5 +1,12 @@
 package app.aaps.ui.compose.overview.chips
 
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.emptyFlow
+import app.aaps.core.keys.interfaces.StringNonPreferenceKey
+import app.aaps.core.keys.interfaces.LongNonPreferenceKey
+import app.aaps.core.keys.interfaces.IntNonPreferenceKey
+import app.aaps.core.keys.interfaces.DoubleNonPreferenceKey
+import app.aaps.core.keys.interfaces.BooleanNonPreferenceKey
 import app.aaps.core.data.iob.CobInfo
 import app.aaps.core.interfaces.aps.AutosensDataStore
 import app.aaps.core.interfaces.aps.Loop
@@ -84,6 +91,16 @@ internal class ChipsViewModelTest {
         whenever(cache.tbrFlow).thenReturn(MutableStateFlow<TbrDisplayData?>(null))
         whenever(cache.cobGraphFlow).thenReturn(MutableStateFlow(CobGraphData(emptyList(), emptyList())))
         whenever(cache.predictionsFlow).thenReturn(MutableStateFlow(emptyList()))
+        // Every key answers with its own default, so a new key read by the view model does not come back as a null
+        // flow. These go first: the narrower stubs below win for the keys they name.
+        whenever(preferences.observe(any<StringNonPreferenceKey>())).thenAnswer { MutableStateFlow(it.getArgument<StringNonPreferenceKey>(0).defaultValue) }
+        whenever(preferences.observe(any<BooleanNonPreferenceKey>())).thenAnswer { MutableStateFlow(it.getArgument<BooleanNonPreferenceKey>(0).defaultValue) }
+        whenever(preferences.observe(any<IntNonPreferenceKey>())).thenAnswer { MutableStateFlow(it.getArgument<IntNonPreferenceKey>(0).defaultValue) }
+        whenever(preferences.observe(any<LongNonPreferenceKey>())).thenAnswer { MutableStateFlow(it.getArgument<LongNonPreferenceKey>(0).defaultValue) }
+        whenever(preferences.observe(any<DoubleNonPreferenceKey>())).thenAnswer { MutableStateFlow(it.getArgument<DoubleNonPreferenceKey>(0).defaultValue) }
+        whenever(persistenceLayer.observeAutoIsfHistoryChanges()).thenReturn(emptyFlow())
+        // refreshTierChip() asks for the running profile's name and calls isBlank() on it
+        runBlocking { whenever(profileFunction.getOriginalProfileName()).thenReturn("") }
         whenever(preferences.observe(StringNonKey.AutomationCurrentStates)).thenReturn(MutableStateFlow("{}"))
         whenever(preferences.observe(BooleanKey.AutomationStatesEnabled)).thenReturn(MutableStateFlow(true))
         sut = ChipsViewModel(
