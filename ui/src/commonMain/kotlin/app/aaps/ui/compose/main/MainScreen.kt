@@ -459,6 +459,7 @@ fun MainScreen(
                         onBgClick = { showNavigationSheet = true },
                         onTbrChipClick = mainViewModel::showTbrInfo,
                         onIobChipClick = chipsViewModel::showIobInfo,
+                        onDeltaChipClick = chipsViewModel::showDeltaInfo,
                         notifications = notifications,
                         onDismissNotification = onDismissNotification,
                         onNotificationActionClick = onNotificationActionClick,

@@ -118,7 +118,7 @@ data class CodedProfileRole(
 @Stable
 @AssistedInject
 class ChipsViewModel(
-    @Assisted cache: OverviewDataCache,
+    @Assisted private val cache: OverviewDataCache,
     private val iobCobCalculator: IobCobCalculator,
     private val loop: Loop,
     private val config: Config,
@@ -844,6 +844,40 @@ class ChipsViewModel(
         initialValue = LoopStatusUiState()
     )
 
+    /**
+     * Every glucose change the overview knows, as "label: value" lines (2026-12-17, per explicit request): the 5 minute
+     * delta, the short and long averages, the UKF 5 and 15 minute changes, and the BG acceleration. The labels are the
+     * AutoISF history's own column names, so the dialog and the history read the same. Lines with no value are left out.
+     */
+    private fun deltaInfoLines(): List<String> {
+        val bg = cache.bgInfoFlow.value
+        val autoIsf = cache.autoIsfGraphFlow.value
+        val pairs = listOf(
+            UiStrings.autoisf_history_delta to bg?.deltaText,
+            UiStrings.autoisf_history_short_delta to (autoIsf.statusShortDelta ?: bg?.shortAvgDeltaText),
+            UiStrings.autoisf_history_long_delta to (autoIsf.statusLongDelta ?: bg?.longAvgDeltaText),
+            UiStrings.autoisf_history_ukf_delta_5 to autoIsf.statusUkfDelta5Text,
+            UiStrings.autoisf_history_ukf_delta_15 to autoIsf.statusUkfDelta15Text,
+            UiStrings.autoisf_history_accel to autoIsf.statusAcceleration,
+        )
+        return pairs.mapNotNull { (label, value) ->
+            value?.takeIf { it.isNotBlank() }?.let { rh.gs(InterfacesStrings.confirmation_line, rh.gs(label), it) }
+        }
+    }
+
+    /** The delta list on its own, for a tap on the long delta chip beside the glucose circle (2026-12-17). */
+    fun showDeltaInfo() {
+        val message = deltaInfoLines().joinToString("\n")
+        if (message.isEmpty()) return
+        rxBus.send(
+            EventShowDialog.Ok(
+                title = rh.gs(UiStrings.overview_delta_list_title),
+                message = message,
+                largeText = preferences.get(BooleanNonKey.QuickLaunchLargeButtons)
+            )
+        )
+    }
+
     fun showIobInfo() {
         viewModelScope.launch {
             val bolusIob = iobCobCalculator.calculateIobFromBolus().round()
@@ -856,9 +890,10 @@ class ChipsViewModel(
                 CoreUiStrings.treatments_wizard_basaliob_label to basalIob.basaliob,
                 CoreUiStrings.iob to bolusIob.iob + basalIob.basaliob
             )
-            val message = lines.joinToString("\n") { (label, insulin) ->
+            // 2026-12-17, per explicit request: the delta list comes with the IOB, so one tap gives both.
+            val message = (lines.map { (label, insulin) ->
                 rh.gs(InterfacesStrings.confirmation_line, rh.gs(label), rh.gs(InterfacesStrings.format_insulin_units, insulin))
-            }
+            } + "" + deltaInfoLines()).joinToString("\n")
             rxBus.send(
                 EventShowDialog.Ok(
                     title = rh.gs(CoreUiStrings.iob),

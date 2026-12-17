@@ -91,8 +91,11 @@ fun TbrChip(
                     .chipShade(progress)
                     .padding(horizontal = AapsSpacing.medium)
             ) {
+                // 2026-12-17, per explicit request: no delivery reads "0", not "0.00", and the percent is left off. A share
+                // of the profile basal says nothing while nothing is going in, and "0.00 0%" is two ways of saying it.
+                val zeroRate = rate != null && rate <= 0.0
                 if (rate != null) Text(
-                    text = formatBasalRate(rate),
+                    text = if (zeroRate) "0" else formatBasalRate(rate),
                     color = iconColor,
                     style = valueStyle,
                     maxLines = 1
@@ -102,7 +105,7 @@ fun TbrChip(
                     tint = iconColor,
                     modifier = Modifier.size(AapsSpacing.chipIconSize)
                 )
-                if (text.isNotEmpty()) {
+                if (text.isNotEmpty() && !zeroRate) {
                     Text(
                         text = text,
                         style = valueStyle,

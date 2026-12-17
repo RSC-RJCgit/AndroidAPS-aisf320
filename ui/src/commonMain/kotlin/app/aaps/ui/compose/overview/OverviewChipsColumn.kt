@@ -47,6 +47,7 @@ import app.aaps.core.ui.CoreUiStrings
 import app.aaps.core.keys.interfaces.TextRef
 import app.aaps.core.ui.compose.AapsSpacing
 import app.aaps.core.ui.compose.LocalDecimalFormatter
+import app.aaps.core.ui.compose.LocalProfileUtil
 import app.aaps.ui.compose.overview.graphs.GraphViewModel
 import app.aaps.core.ui.compose.LocalClientRole
 import app.aaps.core.ui.compose.LocalReadOnlyClient
@@ -159,6 +160,8 @@ internal fun OverviewGlucoseCircle(
     graphViewModel: GraphViewModel,
     showTimeAgo: Boolean = true,
     onClick: (() -> Unit)? = null,
+    /** A tap on the long delta chip, which lists every delta (2026-12-17, per explicit request). Null leaves the tooltip alone. */
+    onDeltaClick: (() -> Unit)? = null,
 ) {
     val info by graphViewModel.bgInfoState.collectAsStateWithLifecycle()
     val autoIsf by graphViewModel.autoIsfGraphFlow.collectAsStateWithLifecycle()
@@ -167,26 +170,41 @@ internal fun OverviewGlucoseCircle(
     val basalRate = basal.actualBasal.lastOrNull { it.timestamp <= now }?.value
     val basalText = basalRate?.let { LocalDecimalFormatter.current.to2Decimal(it) }
     val longDelta = autoIsf.statusLongDelta ?: info.bgInfo?.longAvgDeltaText
+    val profileUtil = LocalProfileUtil.current
+    // 2026-12-17, per explicit request: the delta in the circle is held to the UKF 5 minute change whenever that is the
+    // smaller rise (delta above 0) or the smaller fall (delta below 0). The raw sensor change can overstate a turn that the
+    // smoothed UKF reading does not see yet. It never crosses zero: where the two disagree about the direction, the circle
+    // reads 0 rather than showing a rise while the sensor falls.
+    val circleBgInfo = info.bgInfo?.let { bg ->
+        val plain = bg.delta
+        val ukf = autoIsf.statusUkfDelta5Mgdl?.let { profileUtil.fromMgdlToUnits(it) }
+        if (plain == null || ukf == null) bg
+        else when {
+            plain > 0.0 && ukf < plain -> bg.copy(deltaText = if (ukf > 0.0) autoIsf.statusUkfDelta5Text else profileUtil.fromMgdlToSignedStringInUnits(0.0))
+            plain < 0.0 && ukf > plain -> bg.copy(deltaText = if (ukf < 0.0) autoIsf.statusUkfDelta5Text else profileUtil.fromMgdlToSignedStringInUnits(0.0))
+            else                       -> bg
+        }
+    }
 
     val preferences = LocalPreferences.current
     Box {
         // 2026-12-04, per explicit request: a double tap switches large and normal mode, like a long press on the launch bar grip
         BgInfoSection(
-            bgInfo = info.bgInfo, timeAgoText = info.timeAgoText, showTimeAgo = showTimeAgo, onClick = onClick,
+            bgInfo = circleBgInfo, timeAgoText = info.timeAgoText, showTimeAgo = showTimeAgo, onClick = onClick,
             onDoubleClick = {
                 val key = BooleanNonKey.QuickLaunchLargeButtons
                 preferences.put(key, !preferences.get(key))
             }
         )
         GlucoseMetricChip(basalText, "glucose_chip_basal", Modifier.align(Alignment.TopStart))
-        GlucoseMetricChip(longDelta, "glucose_chip_long_delta", Modifier.align(Alignment.TopEnd))
+        GlucoseMetricChip(longDelta, "glucose_chip_long_delta", Modifier.align(Alignment.TopEnd), onTap = onDeltaClick)
         GlucoseMetricChip(autoIsf.statusAcceleration, "glucose_chip_acceleration", Modifier.align(Alignment.BottomStart))
         GraphScaleLookbackChip(Modifier.align(Alignment.BottomEnd))
     }
 }
 
 @Composable
-private fun GlucoseMetricChip(value: String?, descriptionKey: String, modifier: Modifier) {
+private fun GlucoseMetricChip(value: String?, descriptionKey: String, modifier: Modifier, onTap: (() -> Unit)? = null) {
     if (value.isNullOrBlank()) return
     val description = stringResource(TextRef.Named("ui", descriptionKey), value)
     GlucoseChipTooltip(description, modifier) { showTooltip ->
@@ -195,7 +213,8 @@ private fun GlucoseMetricChip(value: String?, descriptionKey: String, modifier: 
             shape = RoundedCornerShape(AapsSpacing.chipCornerRadius),
             color = ElementType.SENSITIVITY.color().copy(alpha = 0.2f),
             modifier = Modifier
-                .clickable(role = Role.Button, onClick = showTooltip)
+                // 2026-12-17: a chip with its own screen opens that instead of the tooltip
+                .clickable(role = Role.Button, onClick = onTap ?: showTooltip)
                 .semantics { contentDescription = description }
         ) {
             Text(value, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp))

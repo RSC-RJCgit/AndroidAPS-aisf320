@@ -83,6 +83,8 @@ fun OverviewScreenStacked(
     onBgClick: (() -> Unit)? = null,
     onTbrChipClick: () -> Unit,
     onIobChipClick: () -> Unit,
+    /** A tap on the long delta chip beside the glucose circle: the delta list (2026-12-17, per explicit request). */
+    onDeltaChipClick: () -> Unit = {},
     paddingValues: PaddingValues,
     activeSceneState: ActiveSceneState? = null,
     sceneExpired: Boolean = false,
@@ -176,7 +178,8 @@ fun OverviewScreenStacked(
             ) {
                 OverviewGlucoseCircle(
                     graphViewModel = graphViewModel,
-                    onClick = onBgClick
+                    onClick = onBgClick,
+                    onDeltaClick = onDeltaChipClick
                 )
             }
 

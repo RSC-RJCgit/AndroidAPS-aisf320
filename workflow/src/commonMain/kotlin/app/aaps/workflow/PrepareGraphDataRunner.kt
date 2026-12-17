@@ -63,6 +63,7 @@ import app.aaps.core.keys.UnitDoubleKey
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.objects.aps.IsfForCarbs
 import app.aaps.core.objects.autoisf.mjStateFromNote
+import app.aaps.core.objects.autoisf.ukfDeltaMgdl
 import app.aaps.core.objects.extensions.combine
 import app.aaps.core.utils.carbModelRatePer5Min
 import app.aaps.core.objects.workflow.WorkOutcome
@@ -967,6 +968,12 @@ class PrepareGraphDataRunner(
         // The text lines describe the loop now, so an old row is not shown. The graph lines above keep every row.
         val statusTime = min(endTime, dateUtil.now())
         val currentAutoIsf = currentStatusRow(autoIsfRows, statusTime)
+        // The UKF changes of the row shown now (2026-12-17, per explicit request), from the same helper the AutoISF history
+        // uses, so the circle, the delta list and the history cannot drift apart.
+        val currentAutoIsfIndex = currentAutoIsf?.let { row -> autoIsfRows.indexOfFirst { it.timestamp == row.timestamp } }
+            ?.takeIf { it >= 0 }
+        val ukfDelta5Mgdl = currentAutoIsfIndex?.let { ukfDeltaMgdl(autoIsfRows, it, 5) }
+        val ukfDelta15Mgdl = currentAutoIsfIndex?.let { ukfDeltaMgdl(autoIsfRows, it, 15) }
         // 2026-12-12, per explicit request: the loop's insulinReq for graph 5, from the loop results (the AIV rows do not keep it;
         // the AutoISF history's "Req" column reads the same field). A client has the loop phone's results from Nightscout.
         val insulinReqPoints = persistenceLayer.getApsResults(fromTime, endTime).mapNotNull { result ->
@@ -995,6 +1002,9 @@ class PrepareGraphDataRunner(
                 statusLongDelta = currentAutoIsf?.let { profileUtil.fromMgdlToSignedStringInUnits(it.longAvgDelta) },
                 statusAcceleration = currentAutoIsf?.bgAcceleration?.takeIf { it.isFinite() }
                     ?.let { decimalFormatter.to2Decimal(profileUtil.fromMgdlToUnits(it)) },
+                statusUkfDelta5Mgdl = ukfDelta5Mgdl,
+                statusUkfDelta5Text = ukfDelta5Mgdl?.let { profileUtil.fromMgdlToSignedStringInUnits(it) },
+                statusUkfDelta15Text = ukfDelta15Mgdl?.let { profileUtil.fromMgdlToSignedStringInUnits(it) },
                 statusRatio = currentAutoIsf?.let { statusRatioLine(it, autoIsfRows) },
                 statusSteps = statusStepsLine(currentAutoIsf?.timestamp ?: statusTime, hypoPrediction.takeIf { currentAutoIsf != null }, onlyWithSteps = currentAutoIsf == null),
             )

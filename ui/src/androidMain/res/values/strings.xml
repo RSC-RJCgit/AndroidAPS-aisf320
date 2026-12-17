@@ -296,6 +296,7 @@
     <string name="autoisf_history_pp" comment="The pp ISF factor. Example: 0.90">pp</string>
     <string name="autoisf_history_dura" comment="The dura ISF factor. Example: 1.05">dura</string>
     <string name="autoisf_history_accel" comment="BG acceleration. This is not the acce ISF factor.">accel</string>
+    <string name="overview_delta_list_title">Glucose changes</string>
     <string name="autoisf_history_delta">Delta</string>
     <string name="autoisf_history_short_delta" comment="Short average BG delta.">Short delta</string>
     <string name="autoisf_history_long_delta" comment="Long average BG delta.">Long delta</string>
