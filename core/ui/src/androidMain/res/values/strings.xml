@@ -844,6 +844,7 @@
     <string name="carbs_type_bread">Bread, savory pastries, yogurt, fruit (apple, banana, pear), potatoes, rice, buckwheat, oatmeal, slow and low carb foods, vegetables</string>
     <string name="carbs_type_cake">Dumplings, pasta, Asian cuisine rich in carbs and fats, sweet and yeast pastries, cereals, grain porridge, honey, jam</string>
     <string name="carbs_type_pizza">Lasagna, pizza, hamburgers, fries, baked potatoes, chips and similar snacks</string>
+    <string name="carbs_type_very_fast">Juice, soft drinks, glucose tablets, jelly beans, honey on its own, and other sugar that acts within minutes</string>
     <string name="wizard_total">Total</string>
     <string name="wizard_carb_time">Carb time</string>
     <string name="carb_time_now">Now</string>

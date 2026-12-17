@@ -211,6 +211,7 @@ class QuickWizardEntry(
             warsawDurationHours = warsawDurationHours(),
             fpuIntervalMinutes = fpuIntervalMinutes(),
             walkingSoon = walking,
+            carbsType = carbsType(),
         ) //tbc, ok if only quickwizard, but if other sources elsewhere use Sources.QuickWizard
         wizard.warsawRetryLater = retryFpuLater()
         // 2026-11-14, per explicit request: the held part goes with the split parts (follow-up up to the button's own

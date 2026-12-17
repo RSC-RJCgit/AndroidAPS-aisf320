@@ -167,6 +167,11 @@
     <string name="bolus_recorded_only">Bolus will be recorded only (not delivered by pump)</string>
     <string name="advisoralarm">Run alarm when it is time to eat</string>
     <string name="wizard_ecarbs" comment="Extended carbs of a wizard bolus. %1$d=grams, %2$d=hours they are spread over, %3$d=minutes until they start. Example: eCarbs 4 g / 2 h (+60 min)">eCarbs %1$d g / %2$d h (+%3$d min)</string>
+    <string name="wizard_meal_type" comment="%1$s = the meal type name, for example Pizza. Example: Meal type: Pizza">Meal type: %1$s</string>
+    <string name="wizard_meal_type_bread">Bread</string>
+    <string name="wizard_meal_type_cake">Cake</string>
+    <string name="wizard_meal_type_pizza">Pizza</string>
+    <string name="wizard_meal_type_very_fast">Very fast</string>
     <string name="wizard_carbs_split" comment="%1$d = carbs given now, in grams. %2$d = extended carbs, in grams. Example: Carbs 9+2 g">Carbs %1$d+%2$d g</string>
     <string name="wizard_trend_left_out" comment="%1$d = minutes, negative: the carbs were eaten that long ago">Trend left out: carbs %1$d min</string>
     <string name="wizard_carbs_time" comment="%1$d = minutes. A plus means later, a minus means earlier. Example: Carbs +15 min">Carbs %1$+d min</string>

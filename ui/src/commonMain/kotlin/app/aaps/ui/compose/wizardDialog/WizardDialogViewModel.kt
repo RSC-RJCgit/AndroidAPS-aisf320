@@ -783,6 +783,7 @@ class WizardDialogViewModel(
             warsawDurationHours = state.warsawDurationHours,
             fpuIntervalMinutes = state.fpuIntervalMinutes,
             walkingSoon = state.walkingSoon,
+            carbsType = carbsType,
         )
 
         w.warsawRetryLater = state.delayFpuInsteadOfCancel
@@ -942,6 +943,7 @@ class WizardDialogViewModel(
             giveRestLater = state.giveRestLater, giveRestWithSplit = state.giveRestWithSplit, retryFpuLater = state.delayFpuInsteadOfCancel,
             splitOverMax = state.splitOverMax, splitIntervalMinutes = state.splitIntervalMinutes,
             fixedInsulin = state.fixedInsulin?.let { Round.floorTo(it, ch.bolusStep(it)) },
+            carbsType = state.carbsType,
         )
         val label = rh.gs(CoreUiStrings.clientcontrol_action_deliver_bolus)
         // Counted from before the prepare, so on a client the confirmation closes before the master's pause ends.

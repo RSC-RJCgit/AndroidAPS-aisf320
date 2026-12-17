@@ -1,5 +1,6 @@
 package app.aaps.plugins.aps.openAPSAutoISF
 
+import app.aaps.core.data.model.FAST_CARBS_BLOCK_MINUTES
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.max
@@ -89,6 +90,8 @@ internal fun tier3BoostMicroBolus(
     firstRiseBoost: Boolean = false,
     /** The morning cap in U (see [morningBoostCapU]), or null. */
     morningCapU: Double? = null,
+    /** Very fast carbs were confirmed in the calculator inside the last [FAST_CARBS_BLOCK_MINUTES]. */
+    fastCarbsRecent: Boolean = false,
 ): Tier3Result {
     val unchanged = Tier3Result(microBolus, false, null, false, "")
     if (!enabled) return unchanged
@@ -101,6 +104,15 @@ internal fun tier3BoostMicroBolus(
         )
     }
     if (!mildThisCycle && !bg3ThisCycle) return unchanged
+    // 2026-12-17, per explicit request: the person said in the calculator that these were very fast carbs, so the rise is
+    // known about and already bolused for. No boost goes on top of it. Only the boost is held off; the ordinary SMB, BMild
+    // and bg3 all run as usual. Unrestricted and riseHold do not open this one.
+    if (fastCarbsRecent) {
+        return Tier3Result(
+            microBolus, false, null, false, "T3skip fast carbs <${FAST_CARBS_BLOCK_MINUTES}min; ",
+            "Tier 3 UAM Boost skipped: very fast carbs less than $FAST_CARBS_BLOCK_MINUTES min ago"
+        )
+    }
 
     // The wording is the 3426 master's, so a client reads the same text from either master.
     val notes = StringBuilder()

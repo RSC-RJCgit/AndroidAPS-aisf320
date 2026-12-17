@@ -5,6 +5,7 @@ import app.aaps.core.data.format.NumberFormat
 import app.aaps.core.data.model.BCR
 import app.aaps.core.data.model.BS
 import app.aaps.core.data.model.BolusWizardData
+import app.aaps.core.data.model.CarbsType
 import app.aaps.core.data.model.IDs
 import app.aaps.core.data.model.RM
 import app.aaps.core.data.model.TE
@@ -48,6 +49,7 @@ import app.aaps.core.keys.LongNonKey
 import app.aaps.core.keys.StringKey
 import app.aaps.core.keys.StringNonKey
 import app.aaps.core.keys.interfaces.Preferences
+import app.aaps.core.keys.interfaces.TextRef
 import app.aaps.core.objects.aps.IsfForCarbs
 import app.aaps.core.objects.constraints.ConstraintObject
 import app.aaps.core.objects.extensions.round
@@ -253,6 +255,10 @@ class BolusWizard(
     private var useTrend: Boolean = false
     private var useAlarm = false
     var notes: String = ""
+
+    /** 2026-12-17, per explicit request: the meal type the carbs were entered as, saved with the calculation. */
+    var carbsType: CarbsType = CarbsType.BREAD
+        private set
     // Readable since 2026-11-14: a QuickWizard press can date its carbs from a rise (CarbTimeFromRise), so the commit takes
     // the carb time from here rather than from the button.
     var carbTime: Int = 0
@@ -289,6 +295,7 @@ class BolusWizard(
         warsawDurationHours: Double = 5.0,
         walkingSoon: Boolean = false,
         fpuIntervalMinutes: Int = 30,
+        carbsType: CarbsType = CarbsType.BREAD,
     ): BolusWizard {
 
         this.profile = profile
@@ -308,6 +315,7 @@ class BolusWizard(
         this.useTrend = useTrend
         this.useAlarm = useAlarm
         this.notes = notes
+        this.carbsType = carbsType
         this.carbTime = carbTime
         this.usePercentage = usePercentage
         this.totalPercentage = totalPercentage
@@ -514,8 +522,18 @@ class BolusWizard(
         return this
     }
 
+    private fun mealTypeName(type: CarbsType): TextRef = when (type) {
+        CarbsType.BREAD -> InterfacesStrings.wizard_meal_type_bread
+        CarbsType.CAKE  -> InterfacesStrings.wizard_meal_type_cake
+        CarbsType.PIZZA -> InterfacesStrings.wizard_meal_type_pizza
+        CarbsType.VERY_FAST -> InterfacesStrings.wizard_meal_type_very_fast
+    }
+
     private fun calculatorNote(base: String, eCarbsGrams: Int, eCarbsDelayMinutes: Int, eCarbsDurationHours: Int): String {
         val extras = mutableListOf<String>()
+        // 2026-12-17, per explicit request: the saved calculation says which meal type was picked, so a dose can be read back
+        // later against the kind of carbs it was given for. Bread is named too, so the note never leaves it open.
+        extras.add(rh.gs(InterfacesStrings.wizard_meal_type, rh.gs(mealTypeName(carbsType))))
         if (eCarbsGrams > 0) {
             extras.add(rh.gs(InterfacesStrings.wizard_carbs_split, carbs, eCarbsGrams))
             extras.add(rh.gs(InterfacesStrings.wizard_ecarbs, eCarbsGrams, eCarbsDurationHours, eCarbsDelayMinutes))

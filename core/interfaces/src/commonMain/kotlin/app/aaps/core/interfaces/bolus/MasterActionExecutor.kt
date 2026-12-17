@@ -1,6 +1,7 @@
 package app.aaps.core.interfaces.bolus
 
 import app.aaps.core.data.model.BCR
+import app.aaps.core.data.model.CarbsType
 import app.aaps.core.data.model.ICfg
 import app.aaps.core.data.model.TE
 import app.aaps.core.data.ue.Sources
@@ -285,5 +286,7 @@ interface MasterActionExecutor {
         // 2026-11-01: insulin-only mode. The dose the user typed is given; the calculation is still made and saved.
         val fixedInsulin: Double? = null,
         val fpuIntervalMinutes: Int = 30,
+        /** 2026-12-17: the meal type the carbs were entered as. Saved with the calculation, and very fast holds the UAM boost off. */
+        val carbsType: CarbsType = CarbsType.BREAD,
     )
 }

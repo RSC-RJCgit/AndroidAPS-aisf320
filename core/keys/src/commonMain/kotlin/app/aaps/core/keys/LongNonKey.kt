@@ -83,6 +83,9 @@ enum class LongNonKey(
 
     /** When the home UTC offset was last worked out. */
     ApsAutoIsfHomeUtcOffsetAt("autoisf_home_utc_offset_at", 0L, exportable = false),
+
+    /** When very fast carbs were last confirmed in the calculator (2026-12-17, see FAST_CARBS_BLOCK_MINUTES). */
+    ApsAutoIsfFastCarbsAt("autoisf_fast_carbs_at", 0L, exportable = false),
     ApsAutoIsfMjStandardSwitchAt("autoisf_mj_standard_switch_at", 0L, exportable = false),
 
     // Epoch millis of the temp target HiBrkTwilight wrote. 0 means none. Local only.

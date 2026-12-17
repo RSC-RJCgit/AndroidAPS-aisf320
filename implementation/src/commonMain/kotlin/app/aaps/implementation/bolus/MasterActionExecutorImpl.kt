@@ -2,6 +2,7 @@ package app.aaps.implementation.bolus
 
 import app.aaps.core.data.configuration.Constants
 import app.aaps.core.data.model.BCR
+import app.aaps.core.data.model.CarbsType
 import app.aaps.core.data.model.BS
 import app.aaps.core.data.model.GlucoseUnit
 import app.aaps.core.data.model.ICfg
@@ -77,6 +78,7 @@ import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import app.aaps.core.keys.IntKey
+import app.aaps.core.keys.LongNonKey
 import kotlin.math.abs
 import kotlin.math.ceil
 import app.aaps.core.interfaces.iob.GlucoseStatusProvider
@@ -183,6 +185,8 @@ class MasterActionExecutorImpl(
         val bolusTimestamp: Long? = null,
         val warsawPlan: WarsawFpuPlan? = null,
         val warsawIobBaseline: Double = 0.0,
+        /** 2026-12-17: very fast carbs were picked, so the UAM boost stays out for FAST_CARBS_BLOCK_MINUTES after the confirm. */
+        val fastCarbs: Boolean = false,
         val warsawRetryLater: Boolean = true,
         val wizardMaxBolus: Double? = null,
         val walkingSoonHeld: Double = 0.0,
@@ -445,6 +449,7 @@ class MasterActionExecutorImpl(
             caller = caller,
             requiredRole = ClientRole.MealAssistant,
             smbPause = pause.takeIf { givesInsulin },
+            fastCarbs = wizard.carbsType == CarbsType.VERY_FAST,
         ))
         // Build the master's color-coded confirmation lines here so the client renders the master's EXACT
         // wizard confirmation (shared builder). advisorApplies offers the high-BG "correct now, eat later" fork.
@@ -530,6 +535,7 @@ class MasterActionExecutorImpl(
                 protein = inputs.protein, fat = inputs.fat, warsawDurationHours = inputs.warsawDurationHours,
                 fpuIntervalMinutes = inputs.fpuIntervalMinutes,
                 walkingSoon = inputs.walkingSoon,
+                carbsType = inputs.carbsType,
             ).also { w ->
                 // On a 50% profile the protein/fat series is sized at the Standard profile (2026-11-17), before the saved
                 // calculation and before holdForFollowUp adds any later units to it.
@@ -595,6 +601,7 @@ class MasterActionExecutorImpl(
                 entry = null,
                 carbTimeMinutes = inputs.carbTime,
                 useAlarm = inputs.alarm,
+                fastCarbs = wizard.carbsType == CarbsType.VERY_FAST,
                 requestedInsulin = if (capped || wizard.splitHeldUnits > 0.0) wizard.calculatedTotalInsulin + wizard.splitHeldUnits else null,
                 notes = inputs.notes,
                 eCarbsGrams = inputs.eCarbsGrams,
@@ -891,6 +898,15 @@ class MasterActionExecutorImpl(
         }
 
         val notes = p.notes
+
+        // 2026-12-17, per explicit request: very fast carbs hold the UAM boost off for the next hour (see
+        // FAST_CARBS_BLOCK_MINUTES). Marked when the user confirms, not when the pump reports back: the carbs
+        // are eaten either way, so a delivery that fails needs the block more, not less.
+        // The next calculator bolus clears it again, also inside the hour: that dose was worked out with the
+        // fast carbs already in the picture, so whatever happens after it is a new rise. Only a dose from the
+        // calculator clears it; an SMB does not, or the loop would lift its own block.
+        if (p.fastCarbs) preferences.put(LongNonKey.ApsAutoIsfFastCarbsAt, dateUtil.now())
+        else if (p.mode == BolusMode.WIZARD && p.insulin > 0.0) preferences.put(LongNonKey.ApsAutoIsfFastCarbsAt, 0L)
 
         // Fixed-amount bolus/carbs (Insulin / Treatment / Carbs dialogs): deliver the parked amounts as-is through
         // the shared core — no wizard recompute, no super-bolus/eCarbs/advisor (all wizard-only).

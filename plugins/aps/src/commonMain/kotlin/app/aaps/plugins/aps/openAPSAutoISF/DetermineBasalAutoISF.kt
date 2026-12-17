@@ -1363,6 +1363,7 @@ class DetermineBasalAutoISF(
         uamBoostMaxBolus: Double = 2.5,
         uamBoostMaxIobPercent: Double = 10.0,
         uamBoostScale: Double = 1.0,
+        fastCarbsRecent: Boolean = false,
         daytimeGateBypass: Boolean = false,
         recentLowBg: Double = 999.0,
         todOffsetMgdl: Double = 0.0,
@@ -2439,6 +2440,7 @@ class DetermineBasalAutoISF(
                     riseHold = riseHold,
                     firstRiseBoost = firstRiseBoostAllowed(uamBstMinutesAgo),
                     morningCapU = morningCapU,
+                    fastCarbsRecent = fastCarbsRecent,
                 )
                 val tier3 = tier3At(uamBoostScale)
                 if (tier3WalkingFactor > 0.0 && tier3WalkingFactor < 1.0) {

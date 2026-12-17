@@ -6,6 +6,7 @@ import app.aaps.core.data.time.AppTimeZone
 import app.aaps.core.data.aps.SMBDefaults
 import app.aaps.core.data.configuration.Constants
 import app.aaps.core.data.model.AIV
+import app.aaps.core.data.model.FAST_CARBS_BLOCK_MINUTES
 import app.aaps.core.data.model.LiveSteps
 import app.aaps.core.data.model.SC
 import app.aaps.core.data.model.BS
@@ -1163,6 +1164,8 @@ open class OpenAPSAutoISFPlugin(
             uamBoostMaxBolus = preferences.get(DoubleKey.ApsAutoIsfUamBoostMaxBolus),
             uamBoostMaxIobPercent = preferences.get(IntKey.ApsAutoIsfUamBoostMaxIobPercent).toDouble(),
             uamBoostScale = preferences.get(DoubleKey.ApsAutoIsfUamBoostScale) * tier3Activity,
+            // 2026-12-17, per explicit request: very fast carbs picked in the calculator hold the UAM boost off for an hour.
+            fastCarbsRecent = codedOn && fastCarbsRecent(now),
             daytimeGateBypass = codedOn && (newPodHighBypass(now, glucoseStatus.glucose) || runMarks.recent(RunMark.USUAL2, 90, now)),
             recentLowBg = recentLowBgMgdl(now),
             hp1OverrideEnabled = preferences.get(BooleanKey.ApsAutoIsfHp1OverrideEnabled),
@@ -5466,6 +5469,15 @@ open class OpenAPSAutoISFPlugin(
      * True in the 15 minutes after Shower12 (2026-12-17, per explicit request, same as 3426), the same window the SMB cap in
      * DetermineBasalAutoISF uses. That cap only limits the SMB size; it does not stop a target or a temp basal.
      */
+    /**
+     * 2026-12-17, per explicit request: very fast carbs were confirmed in the calculator inside the last
+     * [FAST_CARBS_BLOCK_MINUTES]. The calculator writes the time; see MasterActionExecutorImpl.confirm.
+     */
+    private fun fastCarbsRecent(now: Long): Boolean {
+        val at = preferences.get(LongNonKey.ApsAutoIsfFastCarbsAt)
+        return at > 0L && now - at < T.mins(FAST_CARBS_BLOCK_MINUTES.toLong()).msecs()
+    }
+
     private fun afterShower(now: Long): Boolean =
         (runMarks.minutesAgo(RunMark.SHOWER12, now) ?: Int.MAX_VALUE) <= SHOWER_BLOCK_MINUTES
 
