@@ -208,6 +208,7 @@ class QuickWizardEntry @Inject constructor(
             // bolus regardless of BolusWizard's own logic.
             protein = if (splitFpuBolus()) autoProtein else 0,
             fat = if (splitFpuBolus()) autoFat else 0,
+            carbsType = carbsType(),
             // An explicit choice wins; Auto follows the calculator step and BG rules.
             walkingSoon = when (useWalkingSoon()) {
                 YES -> true

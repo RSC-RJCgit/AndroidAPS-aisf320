@@ -6,6 +6,7 @@ import android.content.Context
 import android.text.Spanned
 import android.view.View
 import app.aaps.core.data.model.BCR
+import app.aaps.core.data.model.CarbsType
 import app.aaps.core.data.model.BS
 import app.aaps.core.data.model.IDs
 import app.aaps.core.data.model.RM
@@ -52,6 +53,7 @@ import app.aaps.core.interfaces.utils.Round
 import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.IntKey
 import app.aaps.core.keys.LongKey
+import app.aaps.core.keys.LongNonKey
 import app.aaps.core.keys.StringKey
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.objects.constraints.ConstraintObject
@@ -320,6 +322,10 @@ class BolusWizard @Inject constructor(
     private var useTrend: Boolean = false
     private var useAlarm = false
     var notes: String = ""
+
+    /** 2026-12-17, per explicit request (same as v4): the meal type the carbs were entered as, saved with the calculation. */
+    var carbsType: CarbsType = CarbsType.BREAD
+        private set
     private var carbTime: Int = 0
     private var quickWizard: Boolean = true
     var usePercentage: Boolean = false
@@ -383,7 +389,8 @@ class BolusWizard @Inject constructor(
         positiveIOBOnly: Boolean = false,
         protein: Int = 0,
         fat: Int = 0,
-        walkingSoon: Boolean = false
+        walkingSoon: Boolean = false,
+        carbsType: CarbsType = CarbsType.BREAD
     ): BolusWizard {
 
         this.profile = profile
@@ -405,6 +412,7 @@ class BolusWizard @Inject constructor(
         this.useTrend = useTrend
         this.useAlarm = useAlarm
         this.notes = notes
+        this.carbsType = carbsType
         this.carbTime = carbTime
         this.quickWizard = quickWizard
         this.usePercentage = usePercentage
@@ -795,7 +803,15 @@ class BolusWizard @Inject constructor(
             (if (carbTime < 0) "Carbs $carbTime min (eaten $clock)" else "Carbs +$carbTime min (for $clock)") +
                 if (trendLeftOut) "\nTrend left out: carbs $carbTime min" else ""
         } else ""
-        val combinedNote = listOf(directInsulinNote(), notes, alwaysNote, carbTimeNote, splitNote, hpSafetyNote).filter { it.isNotEmpty() }.joinToString("\n")
+        // 2026-12-17, per explicit request (same as v4): the saved calculation says which meal type was picked, so a dose can
+        // be read back later against the kind of carbs it was given for. Bread is named too, so the note never leaves it open.
+        val mealTypeNote = "Meal type: " + when (carbsType) {
+            CarbsType.BREAD -> "Bread"
+            CarbsType.CAKE  -> "Cake"
+            CarbsType.PIZZA -> "Pizza"
+            CarbsType.VERY_FAST -> "Very fast"
+        }
+        val combinedNote = listOf(directInsulinNote(), notes, mealTypeNote, alwaysNote, carbTimeNote, splitNote, hpSafetyNote).filter { it.isNotEmpty() }.joinToString("\n")
         return BCR(
             timestamp = dateUtil.now(),
             targetBGLow = profileUtil.convertToMgdl(targetBGLow, unit),
@@ -1122,6 +1138,14 @@ class BolusWizard @Inject constructor(
 
         val confirmMessage = confirmMessageAfterConstraints(ctx, advisor = false, quickWizardEntry)
         showWizardConfirmation(ctx, rh.gs(app.aaps.core.ui.R.string.boluswizard), confirmMessage, { confirmMessageAfterConstraints(ctx, advisor = false, quickWizardEntry) }, {
+            // 2026-12-17, per explicit request (same as v4): very fast carbs hold the UAM boost off for the next hour (see
+            // FAST_CARBS_BLOCK_MINUTES). Marked when the user confirms, not when the pump reports back: the carbs are eaten
+            // either way, so a delivery that fails needs the block more, not less.
+            // The next calculator bolus clears it again, also inside the hour: that dose was worked out with the fast carbs
+            // already in the picture, so whatever happens after it is a new rise. Only a dose from the calculator clears it;
+            // an SMB does not, or the loop would lift its own block.
+            if (carbsType == CarbsType.VERY_FAST) preferences.put(LongNonKey.ApsAutoIsfFastCarbsAt, dateUtil.now())
+            else if (insulinAfterConstraints > 0.0) preferences.put(LongNonKey.ApsAutoIsfFastCarbsAt, 0L)
             // Same protein/fat-only fix as confirmAndExecute()'s own guard above.
             if (insulinAfterConstraints > 0 || carbs > 0 || insulinFromProteinOnly > 0.0 || insulinFromFatOnly > 0.0 || heldBackUnits > 0.0) {
                 if (useSuperBolus) {

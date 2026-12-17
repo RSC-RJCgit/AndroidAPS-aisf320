@@ -19,6 +19,7 @@ import android.widget.CompoundButton
 import androidx.fragment.app.FragmentManager
 import app.aaps.core.data.configuration.Constants
 import app.aaps.core.data.model.CarbsType
+import app.aaps.core.data.model.FAST_CARBS_BLOCK_MINUTES
 import app.aaps.core.data.model.GlucoseUnit
 import app.aaps.core.data.time.T
 import app.aaps.core.interfaces.constraints.ConstraintsChecker
@@ -366,6 +367,7 @@ class WizardDialog : DaggerDialogFragment() {
                 CarbsType.BREAD -> binding.carbsTypeBread.id
                 CarbsType.CAKE  -> binding.carbsTypeCake.id
                 CarbsType.PIZZA -> binding.carbsTypePizza.id
+                CarbsType.VERY_FAST -> binding.carbsTypeVeryFast.id
             }
         )
         binding.carbsTypeGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
@@ -373,6 +375,7 @@ class WizardDialog : DaggerDialogFragment() {
             carbsType = when (checkedId) {
                 binding.carbsTypeCake.id  -> CarbsType.CAKE
                 binding.carbsTypePizza.id -> CarbsType.PIZZA
+                binding.carbsTypeVeryFast.id -> CarbsType.VERY_FAST
                 else                      -> CarbsType.BREAD
             }
             autoFillProteinFatFromCarbs()
@@ -962,6 +965,8 @@ class WizardDialog : DaggerDialogFragment() {
         val mealECarbs = if (splitFpu) 0 else carbsType.eCarbs(carbsAfterConstraint)
         binding.carbsTypeInfo.text = when {
             carbsType == CarbsType.BREAD -> rh.gs(R.string.wizard_carbs_type_bread_desc)
+            // Says what the choice does to the loop, because that is the whole point of this one (2026-12-17).
+            carbsType == CarbsType.VERY_FAST -> rh.gs(R.string.wizard_carbs_type_very_fast_desc, FAST_CARBS_BLOCK_MINUTES)
             else                         -> rh.gs(if (carbsType == CarbsType.CAKE) R.string.wizard_carbs_type_cake_desc else R.string.wizard_carbs_type_pizza_desc) + " " +
                 when {
                     !splitFpu                          -> rh.gs(R.string.wizard_carbs_type_split_ecarbs, carbsNow, mealECarbs, carbsType.eCarbsDelayMinutes + carbTime, carbsType.eCarbsDurationHours)
@@ -1025,7 +1030,8 @@ class WizardDialog : DaggerDialogFragment() {
             // Original eCarbs mode has no extra insulin plan for fat/protein.
             protein = if (binding.splitFpuBolusCheckbox.isChecked) protein else 0,
             fat = if (binding.splitFpuBolusCheckbox.isChecked) fat else 0,
-            walkingSoon = binding.walkingSoonCheckbox.isChecked
+            walkingSoon = binding.walkingSoonCheckbox.isChecked,
+            carbsType = carbsType
         )
         // Give rest later (2026-11-12, per explicit request, from v4): the part the falling-BG caution cut from this dose is
         // given later in the protein/fat series. Not in insulin-only mode, where the typed dose is what is given.

@@ -11,6 +11,7 @@ import android.view.ViewGroup
 import android.view.Window
 import android.view.WindowManager
 import app.aaps.core.data.model.CarbsType
+import app.aaps.core.data.model.FAST_CARBS_BLOCK_MINUTES
 import app.aaps.core.data.time.T
 import app.aaps.core.interfaces.constraints.ConstraintsChecker
 import app.aaps.core.interfaces.logging.AAPSLogger
@@ -368,6 +369,7 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                 CarbsType.BREAD -> binding.carbsTypeBread.id
                 CarbsType.CAKE  -> binding.carbsTypeCake.id
                 CarbsType.PIZZA -> binding.carbsTypePizza.id
+                CarbsType.VERY_FAST -> binding.carbsTypeVeryFast.id
             }
         )
         binding.carbsTypeGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
@@ -375,6 +377,7 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
             carbsType = when (checkedId) {
                 binding.carbsTypeCake.id  -> CarbsType.CAKE
                 binding.carbsTypePizza.id -> CarbsType.PIZZA
+                binding.carbsTypeVeryFast.id -> CarbsType.VERY_FAST
                 else                      -> CarbsType.BREAD
             }
             updateCarbsTypeInfo()
@@ -403,6 +406,8 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
         val split = binding.splitFpuBolusCheckbox.isChecked
         binding.carbsTypeInfo.text = when (carbsType) {
             CarbsType.BREAD -> rh.gs(R.string.wizard_carbs_type_bread_desc)
+            // Says what the choice does to the loop, because that is the whole point of this one (2026-12-17).
+            CarbsType.VERY_FAST -> rh.gs(R.string.wizard_carbs_type_very_fast_desc, FAST_CARBS_BLOCK_MINUTES)
             else            -> rh.gs(if (carbsType == CarbsType.CAKE) R.string.wizard_carbs_type_cake_desc else R.string.wizard_carbs_type_pizza_desc) + " " +
                 when {
                     !split                            -> rh.gs(

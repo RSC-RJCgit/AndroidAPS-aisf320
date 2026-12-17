@@ -25,6 +25,7 @@ import app.aaps.core.data.aps.SMBDefaults
 import app.aaps.core.data.configuration.Constants
 import app.aaps.core.data.model.AIV
 import app.aaps.core.data.model.BCR
+import app.aaps.core.data.model.FAST_CARBS_BLOCK_MINUTES
 import app.aaps.core.data.model.BS
 import app.aaps.core.data.model.GlucoseUnit
 import app.aaps.core.data.model.SC
@@ -6144,6 +6145,9 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             ?.let { ((dateUtil.now() - it) / 60_000L).toInt().coerceAtLeast(0) }
         // Morning UAM boost cap (2026-12-15, per explicit request): only read from 03:00 to 11:00, see morningBoostCapU
         determineBasalAutoISF.noStepsSince3Am = isTimeBetween(3, 0, 11, 0) && noStepsSinceThreeAm()
+        // Very fast carbs (2026-12-17, per explicit request): the calculator marks the time, the UAM boost stays out for an hour
+        determineBasalAutoISF.fastCarbsRecent = preferences.get(LongNonKey.ApsAutoIsfFastCarbsAt)
+            .let { it > 0L && dateUtil.now() - it < T.mins(FAST_CARBS_BLOCK_MINUTES.toLong()).msecs() }
         if (mcapOn) {
             // 2026-11-19, per explicit request: while the stuck-high Tier C rescue runs, its stronger profile is the rescue
             // itself, so it does not shrink the cap (Live 19 Nov 10:02-10:08: 186% gave a 1.13 U cap and every SMB was cut to 0).

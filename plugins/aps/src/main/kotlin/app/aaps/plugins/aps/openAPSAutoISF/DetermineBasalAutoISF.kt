@@ -2,6 +2,7 @@ package app.aaps.plugins.aps.openAPSAutoISF
 
 import app.aaps.core.keys.time.AppTimeZone
 import app.aaps.core.data.model.GlucoseUnit
+import app.aaps.core.data.model.FAST_CARBS_BLOCK_MINUTES
 import app.aaps.core.interfaces.aps.APSResult
 import app.aaps.core.interfaces.aps.AutosensResult
 import app.aaps.core.interfaces.aps.CurrentTemp
@@ -144,6 +145,11 @@ class DetermineBasalAutoISF @Inject constructor(
     // Morning UAM boost cap (2026-12-15, per explicit request): true when no steps were counted since 03:00 today, set by the
     // plugin each cycle from 03:00 to 11:00 (false otherwise). See morningBoostCapU.
     var noStepsSince3Am: Boolean = false
+
+    // Very fast carbs (2026-12-17, per explicit request, same as v4): true when the calculator confirmed very fast carbs inside
+    // the last FAST_CARBS_BLOCK_MINUTES. Set by the plugin each cycle. The UAM boost stays out while it holds; every other SMB
+    // runs as usual. See CarbsType.VERY_FAST.
+    var fastCarbsRecent: Boolean = false
     // True when smbCap30ForCap is the halved walking cap (for the steps arrow)
     var smbCap30Walking: Boolean = false
     // What walking multiplied that cap by (0.5, or 0.75 on a confirmed rise, 2026-11-24), for the steps arrow
@@ -1911,7 +1917,12 @@ class DetermineBasalAutoISF @Inject constructor(
                         // 2026-09-21: T3-only skips. BMild/bg3 still run this cycle (SMBdel/TT unchanged).
                         // uamBoostRecent is false on the firing cycle (markRun is after determine_basal).
                         val liveSmbDel = profile.smb_delivery_ratio
-                        if (!riseHold && !t3Unrestricted && uamBoostRecent) {
+                        if (fastCarbsRecent) {
+                            // The person said in the calculator that these were very fast carbs, so the rise is known about and
+                            // already bolused for. No boost goes on top of it; unrestricted and riseHold do not open this one.
+                            consoleError.add("Tier 3 UAM Boost skipped: very fast carbs less than $FAST_CARBS_BLOCK_MINUTES min ago")
+                            rT.reason.append("T3skip fast carbs <${FAST_CARBS_BLOCK_MINUTES}min; ")
+                        } else if (!riseHold && !t3Unrestricted && uamBoostRecent) {
                             consoleError.add("Tier 3 UAM Boost skipped: last UamBst <20 min")
                             rT.reason.append("T3skip<20min; ")
                         } else if (!riseHold && !t3Unrestricted && liveSmbDel > 0.50) {

@@ -392,6 +392,14 @@
                 android:layout_weight="1"
                 android:text="@string/wizard_carbs_type_pizza" />
 
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/carbs_type_very_fast"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/wizard_carbs_type_very_fast" />
+
         </com.google.android.material.button.MaterialButtonToggleGroup>
 
         <TextView
