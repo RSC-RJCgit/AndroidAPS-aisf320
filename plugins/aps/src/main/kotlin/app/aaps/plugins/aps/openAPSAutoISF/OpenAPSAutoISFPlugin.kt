@@ -167,6 +167,12 @@ private const val REARM_MAX = 3
 /** How long after Shower12 the slow-rise blocks stay out (2026-12-17, per explicit request), the same 15 minutes the SMB cap uses. */
 private const val SHOWER_BLOCK_MINUTES = 15L
 
+/** StuckRisingSlowly's timed percent switch (2026-12-17, per explicit request), the same pairing RecentPod already uses. */
+private const val SLOW_RISE_PERCENT = 130
+
+/** ... and how long it runs for. Kept apart from the StuckHighRescue pair so one can be tuned without the other. */
+private const val SLOW_RISE_PERCENT_MINUTES = 5
+
 /** StuckHighRescue's timed percent switch (2026-12-17, per explicit request): the running profile at this percent... */
 private const val STUCK_HIGH_PERCENT = 130
 
@@ -10556,8 +10562,13 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 }
                 // 2026-12-17, per explicit request: this block made a TT but wrote no care portal note, so the 4.2 TTs
                 // had nothing against them on the graph. Now tagged "SRSl", like the other blocks.
+                // 2026-12-17, per explicit request: the running profile also goes to 130% for 5 minutes, the same pairing
+                // RecentPod already uses with its own 4.2 target. The profile does not change, only the percent, and the
+                // switch ends by itself.
+                startProfilePercentFor(SLOW_RISE_PERCENT, SLOW_RISE_PERCENT_MINUTES, automation = "StuckRisingSlowly")
                 sendSms("StuckRisingSlowly Acce${if (!wideBands) " (gentle)" else ""}", noteTag = true)
                 addCarePortalNote("SRSl", smsText = lastSmsText)
+                addCarePortalNote("SR130")
                 aapsLogger.debug(LTag.APS, "StuckRisingSlowly: requested TT 4.2mmol@5min, S60=$steps60 S180=$steps180 wideBands=$wideBands")
             }
         }
