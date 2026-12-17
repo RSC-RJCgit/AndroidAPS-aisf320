@@ -167,6 +167,12 @@ private const val REARM_MAX = 3
 /** How long after Shower12 the slow-rise blocks stay out (2026-12-17, per explicit request), the same 15 minutes the SMB cap uses. */
 private const val SHOWER_BLOCK_MINUTES = 15L
 
+/** StuckHighRescue's timed percent switch (2026-12-17, per explicit request): the running profile at this percent... */
+private const val STUCK_HIGH_PERCENT = 130
+
+/** ... for this many minutes. It ends by itself, so nothing has to revert it. */
+private const val STUCK_HIGH_PERCENT_MINUTES = 5
+
 /** With BG replay on, Live steps missing this long: Virtual loops with 0 steps instead of skipping (2026-11-07, per explicit request) */
 private const val LIVE_STEPS_REPLAY_FALLBACK_MS = 2 * 60_000L
 
@@ -2285,6 +2291,17 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             listValues = listOf(ValueWithUnit.Percent(percentage), ValueWithUnit.Minute(durationMinutes))
         )
         if (requested) preferences.put(StringKey.ApsAutoIsfLastReductionRoleKey, roleKeyForProfileName(profileName)?.key ?: "")
+    }
+
+    /**
+     * StuckHighRescue's timed percent (2026-12-17, per explicit request): the running profile at
+     * [STUCK_HIGH_PERCENT]% for [STUCK_HIGH_PERCENT_MINUTES] minutes, on top of whatever the branch itself did. The profile
+     * does not change, only the percent, and it ends by itself. This is not the Tier C role ladder, which switches to
+     * another profile at 100% and lasts until a revert rule steps it back.
+     */
+    private fun startStuckHighPercent() {
+        startProfilePercentFor(STUCK_HIGH_PERCENT, STUCK_HIGH_PERCENT_MINUTES, automation = "StuckHighRescue")
+        addCarePortalNote("SH130")
     }
 
     // Raw CGM helpers — use gv.noise (Libre native signal), same source as graph "L=" annotation.
@@ -7887,6 +7904,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                         escalateToStuckHighTierC()
                         sendSms("StuckHighRescue [ratio]: g=${round(g / 18.0182, 1)} HP2=${round(hp, 2)} SMBdel -> ${round(boosted, 2)}", noteTag = true)
                         addCarePortalNote("SHRto", smsText = lastSmsText)
+                        startStuckHighPercent()
                         markRun("StuckHighRescue")
                     }
                 } else if (hp <= targetMmol + 1.0) {
@@ -7898,6 +7916,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                     escalateToStuckHighTierC()
                     sendSms("StuckHighRescue [target]: g=${round(g / 18.0182, 1)} HP2=${round(hp, 2)} target=${round(targetMmol, 1)} -> ${round(rescueTargetMgdl / 18.0182, 1)}mmol 30min", noteTag = true)
                     addCarePortalNote("SHTgt", smsText = lastSmsText)
+                    startStuckHighPercent()
                     markRun("StuckHighRescue")
                 }
             }
