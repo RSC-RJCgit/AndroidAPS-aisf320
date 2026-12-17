@@ -84,6 +84,9 @@ internal class LoadDeviceStatusWorkerTest : TestBaseWithProfile() {
     fun setUp() {
         whenever(persistenceLayer.observeChanges(anyOrNull<KClass<*>>())).thenReturn(emptyFlow())
         whenever(persistenceLayer.observeAnyChange()).thenReturn(emptyFlow())
+        // The websocket check reads the saved Trio units, and trioSourceUnits does not take a mock's null
+        whenever(preferences.get(StringNonKey.NsClientTrioProfileUnits)).thenReturn("")
+        whenever(preferences.get(StringKey.NsClientUrl)).thenReturn("")
         whenever(receiverStatusStore.networkStatusFlow).thenReturn(MutableStateFlow(null))
         whenever(receiverStatusStore.chargingStatusFlow).thenReturn(MutableStateFlow(null))
         receiverDelegate = ReceiverDelegate(aapsLogger, rh, preferences, receiverStatusStore)

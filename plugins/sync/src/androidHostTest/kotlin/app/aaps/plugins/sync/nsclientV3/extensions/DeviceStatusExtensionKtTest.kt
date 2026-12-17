@@ -5,10 +5,10 @@ import app.aaps.core.interfaces.aps.APSResult
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.iob.IobCobCalculator
-import app.aaps.core.interfaces.plugin.ActivePlugin
-import app.aaps.core.interfaces.profile.ProfileUtil
 import app.aaps.core.interfaces.nsclient.ProcessedDeviceStatusData
 import app.aaps.core.interfaces.overview.OverviewData
+import app.aaps.core.interfaces.plugin.ActivePlugin
+import app.aaps.core.interfaces.profile.ProfileUtil
 import app.aaps.core.interfaces.resources.ResourceHelper
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.interfaces.workflow.CalculationWorkflow
@@ -19,11 +19,13 @@ import app.aaps.plugins.sync.nsclientV3.data.NSDeviceStatusHandler
 import app.aaps.plugins.sync.nsclientV3.data.ProcessedDeviceStatusDataImpl
 import app.aaps.shared.tests.TestBase
 import com.google.common.truth.Truth.assertThat
+import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.mockito.ArgumentMatchers.anyString
 import org.mockito.Mock
 import org.mockito.kotlin.any
 import org.mockito.kotlin.whenever
@@ -56,6 +58,9 @@ internal class DeviceStatusExtensionKtTest : TestBase() {
             { nsClientV3Plugin }, activePlugin, profileUtil, { apsResult }, { iobCobCalculator }
         )
         whenever(config.AAPSCLIENT).thenReturn(true)
+        // Every timestamp of a device status must read back as a real time since 2026-10-28, or the whole
+        // status is skipped, so the mock parses the ISO strings of the fixtures below for real.
+        whenever(dateUtil.fromISODateString(anyString())).thenAnswer { Instant.parse(it.getArgument<String>(0)).toEpochMilli() }
         // The handler stores the loop result of the device status
         whenever(apsResult.with(any())).thenReturn(apsResult)
         whenever(apsResult.algorithm).thenReturn(APSResult.Algorithm.SMB)

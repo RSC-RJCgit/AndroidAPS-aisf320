@@ -16,6 +16,7 @@ import app.aaps.plugins.sync.nsclientV3.ws.NsLoadStep
 import app.aaps.shared.tests.TestBaseWithProfile
 import app.aaps.shared.tests.generatedTextResolver
 import com.google.common.truth.Truth.assertThat
+import kotlin.reflect.KClass
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.runBlocking
@@ -26,11 +27,12 @@ import org.junit.jupiter.api.Test
 import org.mockito.Mock
 import org.mockito.kotlin.any
 import org.mockito.kotlin.argumentCaptor
+import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
+import org.mockito.kotlin.stub
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
-import kotlin.reflect.KClass
 
 /**
  * When a load round is allowed to start, and what happens when one is asked for while another runs.
@@ -216,7 +218,8 @@ class NSClientV3PluginSchedulingTest : TestBaseWithProfile() {
     @Test
     fun `stale glucose starts catch-up despite connected websocket`() = runTest {
         connectedPrimaryGlucose()
-        whenever(persistenceLayer.getLastGlucoseValue()).thenReturn(glucose(321_000L))
+        val lastGlucose = glucose(321_000L)
+        persistenceLayer.stub { onBlocking { getLastGlucoseValue() } doReturn lastGlucose }
 
         assertThat(sut.pollStaleGlucose()).isTrue()
 
@@ -226,7 +229,8 @@ class NSClientV3PluginSchedulingTest : TestBaseWithProfile() {
     @Test
     fun `fresh glucose leaves connected websocket without polling`() = runTest {
         connectedPrimaryGlucose()
-        whenever(persistenceLayer.getLastGlucoseValue()).thenReturn(glucose(300_000L))
+        val lastGlucose = glucose(300_000L)
+        persistenceLayer.stub { onBlocking { getLastGlucoseValue() } doReturn lastGlucose }
 
         assertThat(sut.pollStaleGlucose()).isFalse()
         sut.executeLoop("TEST")
@@ -237,7 +241,7 @@ class NSClientV3PluginSchedulingTest : TestBaseWithProfile() {
     @Test
     fun `missing glucose requests catch-up`() = runTest {
         connectedPrimaryGlucose()
-        whenever(persistenceLayer.getLastGlucoseValue()).thenReturn(null)
+        persistenceLayer.stub { onBlocking { getLastGlucoseValue() } doReturn null }
 
         assertThat(sut.pollStaleGlucose()).isTrue()
 
@@ -247,7 +251,8 @@ class NSClientV3PluginSchedulingTest : TestBaseWithProfile() {
     @Test
     fun `stale catch-up stays queued while another round is running`() = runTest {
         connectedPrimaryGlucose()
-        whenever(persistenceLayer.getLastGlucoseValue()).thenReturn(glucose(600_000L))
+        val lastGlucose = glucose(600_000L)
+        persistenceLayer.stub { onBlocking { getLastGlucoseValue() } doReturn lastGlucose }
         whenever(nsLoadExecutor.isRunning).thenReturn(true)
         sut.pollStaleGlucose()
         verify(nsLoadExecutor, never()).runChain(any())
@@ -263,7 +268,8 @@ class NSClientV3PluginSchedulingTest : TestBaseWithProfile() {
     @Test
     fun `stale glucose does not bypass pause`() = runTest {
         connectedPrimaryGlucose()
-        whenever(persistenceLayer.getLastGlucoseValue()).thenReturn(glucose(600_000L))
+        val lastGlucose = glucose(600_000L)
+        persistenceLayer.stub { onBlocking { getLastGlucoseValue() } doReturn lastGlucose }
         whenever(preferences.get(NsclientBooleanKey.NsPaused)).thenReturn(true)
 
         sut.pollStaleGlucose()
@@ -274,7 +280,8 @@ class NSClientV3PluginSchedulingTest : TestBaseWithProfile() {
     @Test
     fun `stale glucose does not bypass connection restrictions`() = runTest {
         connectedPrimaryGlucose()
-        whenever(persistenceLayer.getLastGlucoseValue()).thenReturn(glucose(600_000L))
+        val lastGlucose = glucose(600_000L)
+        persistenceLayer.stub { onBlocking { getLastGlucoseValue() } doReturn lastGlucose }
         whenever(receiverDelegate.allowed).thenReturn(false)
 
         sut.pollStaleGlucose()
