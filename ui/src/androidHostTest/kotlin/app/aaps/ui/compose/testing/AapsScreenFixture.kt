@@ -13,6 +13,11 @@ import app.aaps.core.interfaces.utils.DecimalFormatter
 import app.aaps.core.keys.BooleanNonKey
 import app.aaps.core.keys.StringKey
 import app.aaps.core.keys.interfaces.Preferences
+import app.aaps.core.keys.interfaces.BooleanNonPreferenceKey
+import app.aaps.core.keys.interfaces.DoubleNonPreferenceKey
+import app.aaps.core.keys.interfaces.IntNonPreferenceKey
+import app.aaps.core.keys.interfaces.LongNonPreferenceKey
+import app.aaps.core.keys.interfaces.StringNonPreferenceKey
 import app.aaps.core.ui.compose.AapsTheme
 import app.aaps.core.ui.compose.LocalConfig
 import app.aaps.core.ui.compose.LocalDateUtil
@@ -63,6 +68,19 @@ class AapsScreenFixture(
 
     init {
         TextRefIdRegistry.register("ui") { name -> UiStringIds.idOf(name) }
+        // Every string key answers with its own default, so a screen that reads a new one (the graph heights of
+        // 3 and 4 December, say) does not fail with an NPE until somebody remembers to stub it here. These go
+        // first: the stubs below name single keys, and Mockito lets a later, narrower stub win.
+        whenever(preferences.get(any<StringNonPreferenceKey>())).thenAnswer { it.getArgument<StringNonPreferenceKey>(0).defaultValue }
+        whenever(preferences.observe(any<StringNonPreferenceKey>())).thenAnswer { MutableStateFlow(it.getArgument<StringNonPreferenceKey>(0).defaultValue) }
+        whenever(preferences.get(any<IntNonPreferenceKey>())).thenAnswer { it.getArgument<IntNonPreferenceKey>(0).defaultValue }
+        whenever(preferences.observe(any<IntNonPreferenceKey>())).thenAnswer { MutableStateFlow(it.getArgument<IntNonPreferenceKey>(0).defaultValue) }
+        whenever(preferences.get(any<DoubleNonPreferenceKey>())).thenAnswer { it.getArgument<DoubleNonPreferenceKey>(0).defaultValue }
+        whenever(preferences.observe(any<DoubleNonPreferenceKey>())).thenAnswer { MutableStateFlow(it.getArgument<DoubleNonPreferenceKey>(0).defaultValue) }
+        whenever(preferences.get(any<LongNonPreferenceKey>())).thenAnswer { it.getArgument<LongNonPreferenceKey>(0).defaultValue }
+        whenever(preferences.observe(any<LongNonPreferenceKey>())).thenAnswer { MutableStateFlow(it.getArgument<LongNonPreferenceKey>(0).defaultValue) }
+        whenever(preferences.get(any<BooleanNonPreferenceKey>())).thenAnswer { it.getArgument<BooleanNonPreferenceKey>(0).defaultValue }
+        whenever(preferences.observe(any<BooleanNonPreferenceKey>())).thenAnswer { MutableStateFlow(it.getArgument<BooleanNonPreferenceKey>(0).defaultValue) }
         whenever(preferences.observe(StringKey.GeneralDarkMode)).thenReturn(MutableStateFlow("light"))
         whenever(preferences.observe(BooleanNonKey.QuickLaunchLargeButtons)).thenReturn(MutableStateFlow(false))
         whenever(preferences.observe(StringKey.OverviewLandscapeLayout)).thenReturn(MutableStateFlow("auto"))

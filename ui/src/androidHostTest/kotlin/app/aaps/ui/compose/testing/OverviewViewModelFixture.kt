@@ -194,6 +194,8 @@ internal class OverviewViewModelFixture(private val screen: AapsScreenFixture) {
         whenever(persistenceLayer.observeChanges(EB::class)).thenReturn(emptyFlow())
         whenever(persistenceLayer.observeChanges(TB::class)).thenReturn(emptyFlow())
         whenever(persistenceLayer.databaseClearedFlow).thenReturn(emptyFlow())
+        // The sensitivity chip asks whether there is any AutoISF history; a mock answers null and the code counts it
+        runBlocking { whenever(persistenceLayer.getAutoIsfValuesFromTimeToTime(any(), any())).thenReturn(emptyList()) }
         whenever(nsClient.masterOrPairedClientFlow).thenReturn(MutableStateFlow(false))
         // A mock returns null for these, not the interface default; the Manage sheet checks the role of each element.
         whenever(nsClient.clientRole).thenReturn(MutableStateFlow(ClientRole.Admin))
