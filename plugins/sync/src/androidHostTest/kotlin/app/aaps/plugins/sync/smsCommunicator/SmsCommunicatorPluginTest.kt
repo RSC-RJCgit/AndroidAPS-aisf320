@@ -116,6 +116,8 @@ class SmsCommunicatorPluginTest : TestBaseWithProfile() {
         whenever(autosensDataStore.lastBg()).thenReturn(InMemoryGlucoseValue.fromGv(reading))
 
         whenever(preferences.get(StringKey.SmsAllowedNumbers)).thenReturn("1234;5678")
+        // onStart -> processSettings splits this, and an unstubbed mock answers null
+        whenever(preferences.get(StringKey.SmsBroadcastExcludeNumbers)).thenReturn("")
 
         // Every confirmed command goes through the executor. The fake records the batch, previews it unchanged, and
         // reports a delivered dose at once. What the executor does with a batch is covered by its own tests; here the
