@@ -1,16 +1,17 @@
 package app.aaps.configuration.maintenance
 
+import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.logging.LoggerUtils
 import app.aaps.core.interfaces.logging.UserEntryLogger
 import app.aaps.core.interfaces.maintenance.FileListProvider
 import app.aaps.core.interfaces.nsclient.NSSettingsStatus
-import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.plugins.configuration.maintenance.MaintenancePlugin
 import app.aaps.plugins.configuration.maintenance.cloud.CloudStorageManager
 import app.aaps.plugins.configuration.maintenance.cloud.ExportOptionsDialog
 import app.aaps.shared.tests.TestBaseWithProfile
 import app.aaps.ui.dialogs.AutoIsfHistoryExporter
 import com.google.common.truth.Truth.assertThat
+import java.io.File
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.Mock
@@ -35,6 +36,16 @@ class MaintenancePluginTest : TestBaseWithProfile() {
         whenever(loggerUtils.suffix).thenReturn(".log.zip")
         whenever(loggerUtils.logDirectory).thenReturn("src/test/assets/logger")
         whenever(loggerUtils.appSpecificLogDirectory).thenReturn("src/test/assets/logger")
+        // getLogFiles() reads the list through findSourceLogFiles() now (it searches both log folders),
+        // so the fixture directory is handed over here, newest first, as that method returns it
+        whenever(loggerUtils.findSourceLogFiles()).thenReturn(
+            listOf(
+                File("src/test/assets/logger/AndroidAPS.log"),
+                File("src/test/assets/logger/AndroidAPS.2018-01-03_01-01-00.1.zip"),
+                File("src/test/assets/logger/AndroidAPS.2018-01-02_01-01-00.1.zip"),
+                File("src/test/assets/logger/AndroidAPS.2018-01-01_01-01-00.1.zip")
+            )
+        )
         // Unknown solution after scoped access
         //whenever(fileListProvider.ensureTempDirExists()).thenReturn(File("src/test/assets/logger"))
     }

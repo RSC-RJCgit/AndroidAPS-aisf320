@@ -285,6 +285,8 @@ class NsIncomingDataProcessorTest : TestBaseWithProfile() {
         val profileJson = JSONObject() // Dummy JSON
         whenever(preferences.get(BooleanKey.NsClientAcceptProfileStore)).thenReturn(true)
         whenever(preferences.get(LongNonKey.LocalProfileLastChange)).thenReturn(localProfileTime)
+        // ProfileStoreOwner.decide trims this, and an unstubbed mock answers null
+        whenever(preferences.get(StringKey.NsClientProfileAcceptFrom)).thenReturn("")
 
         processor.processProfile(profileJson, doFullSync = false)
         verify(profileSource).loadFromStore(any())

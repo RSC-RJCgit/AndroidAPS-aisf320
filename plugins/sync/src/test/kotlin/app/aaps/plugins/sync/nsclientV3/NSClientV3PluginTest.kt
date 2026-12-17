@@ -31,6 +31,7 @@ import app.aaps.core.interfaces.source.NSClientSource
 import app.aaps.core.interfaces.sync.DataSyncSelector
 import app.aaps.core.interfaces.sync.NsClient
 import app.aaps.core.keys.BooleanKey
+import app.aaps.core.keys.StringKey
 import app.aaps.core.nssdk.interfaces.NSAndroidClient
 import app.aaps.core.nssdk.localmodel.treatment.CreateUpdateResponse
 import app.aaps.core.nssdk.remotemodel.LastModified
@@ -75,6 +76,9 @@ internal class NSClientV3PluginTest : TestBaseWithProfile() {
     @BeforeEach
     fun prepare() {
         whenever(insulin.iCfg).thenReturn(insulinConfiguration)
+        // onStart runs ProfileStoreOwner.applyClientDefaults, which trims both of these
+        whenever(preferences.get(StringKey.NsClientProfileAcceptFrom)).thenReturn("")
+        whenever(preferences.get(StringKey.NsClientProfileOwnerId)).thenReturn("")
         whenever(activePlugin.activeInsulin).thenReturn(insulin)
         storeDataForDb = StoreDataForDbImpl(aapsLogger, rxBus, persistenceLayer, preferences, config, nsClientSource, virtualPump)
         sut =

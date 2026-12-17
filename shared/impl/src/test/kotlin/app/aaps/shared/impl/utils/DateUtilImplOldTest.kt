@@ -5,6 +5,12 @@ import app.aaps.core.data.time.T
 import app.aaps.core.interfaces.R
 import app.aaps.core.interfaces.resources.ResourceHelper
 import com.google.common.truth.Truth
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Date
+import java.util.SimpleTimeZone
+import java.util.TimeZone
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -12,9 +18,6 @@ import org.junit.jupiter.api.extension.ExtendWith
 import org.mockito.Mock
 import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.whenever
-import java.util.Date
-import java.util.SimpleTimeZone
-import java.util.TimeZone
 
 @ExtendWith(MockitoExtension::class)
 class DateUtilImplOldTest() {
@@ -67,20 +70,24 @@ class DateUtilImplOldTest() {
         Truth.assertThat(DateUtilImpl(context).dateString(1513902750000L)).contains("22")
     }
 
+    // The minute depends on the machine's time zone: 00:32 UTC is 11:02 where the offset is not a whole
+    // hour, so the expected minute is read from the same instant in the default zone.
+    private val minuteOfTestInstant: String = DateTimeFormatter.ofPattern("mm").format(Instant.ofEpochMilli(1513902750000L).atZone(ZoneId.systemDefault()))
+
     @Test fun timeStringTest() {
-        Truth.assertThat(DateUtilImpl(context).timeString(1513902750000L)).contains("32")
+        Truth.assertThat(DateUtilImpl(context).timeString(1513902750000L)).contains(minuteOfTestInstant)
     }
 
     @Test fun dateAndTimeStringTest() {
         Truth.assertThat(DateUtilImpl(context).dateAndTimeString(1513902750000L)).contains("22")
-        Truth.assertThat(DateUtilImpl(context).dateAndTimeString(1513902750000L)).contains("32")
+        Truth.assertThat(DateUtilImpl(context).dateAndTimeString(1513902750000L)).contains(minuteOfTestInstant)
     }
 
     @Test fun dateAndTimeRangeStringTest() {
         Truth.assertThat(DateUtilImpl(context).dateAndTimeRangeString(1513902750000L, 1513902750000L)).contains("22")
-        Truth.assertThat(DateUtilImpl(context).dateAndTimeRangeString(1513902750000L, 1513902750000L)).contains("32")
+        Truth.assertThat(DateUtilImpl(context).dateAndTimeRangeString(1513902750000L, 1513902750000L)).contains(minuteOfTestInstant)
         Truth.assertThat(DateUtilImpl(context).dateAndTimeRangeString(1513902750000L, 1513902750000L)).contains("22")
-        Truth.assertThat(DateUtilImpl(context).dateAndTimeRangeString(1513902750000L, 1513902750000L)).contains("32")
+        Truth.assertThat(DateUtilImpl(context).dateAndTimeRangeString(1513902750000L, 1513902750000L)).contains(minuteOfTestInstant)
     }
 
     /*
