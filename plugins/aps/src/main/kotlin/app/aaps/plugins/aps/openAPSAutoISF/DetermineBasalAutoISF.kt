@@ -1953,7 +1953,11 @@ class DetermineBasalAutoISF @Inject constructor(
                             max(firstRiseCandidate, max(basalScaleCandidate, max(boostedUsualSmbCandidate, baselineRatioCandidate)))
                         else
                             max(firstRiseCandidate, max(basalScaleCandidate, baselineRatioCandidate))
-                        val tier3Candidate = if (boostCeilingsOff) tier3Uncapped else min(tier3Uncapped, boostIobAllowance)
+                        // The insulin need ceiling (see TIER3_INSULIN_REQ_MULTIPLE) applies always, also while the other
+                        // ceilings are off, because it is the one check that reads the actual need.
+                        val tier3NeedCap = TIER3_INSULIN_REQ_MULTIPLE * insulinReq
+                        val tier3NeedCapped = min(tier3Uncapped, tier3NeedCap)
+                        val tier3Candidate = if (boostCeilingsOff) tier3NeedCapped else min(tier3NeedCapped, boostIobAllowance)
                         val roundedTier3Candidate = Math.floor(tier3Candidate * roundSMBTo) / roundSMBTo
                         // Added 2026-08-25: unconditional diagnostic, logged every cycle this block runs
                         // (i.e. every BMild or bg3 firing whose safety numerics also passed) regardless of
@@ -1968,7 +1972,8 @@ class DetermineBasalAutoISF @Inject constructor(
                                 "(margin=${round(roundedTier3Candidate - preBoostMicroBolus, 2)}U, ${if (roundedTier3Candidate > preBoostMicroBolus) "WON" else "lost"}) " +
                                 "BMild=$bmildBasicCriteriaMet bg3=$bg3BasicCriteriaMet multipliedUsual=$includeMultipliedUsual " +
                                 "boostInsulinReq=${round(basalScaleCandidate, 2)} baselineRatio=${round(baselineRatioCandidate, 2)} boostedUsualSmb=${round(boostedUsualSmbCandidate, 2)} " +
-                                "boostIobAllowance=${round(boostIobAllowance, 2)} boost_scale=${round(boost_scale, 2)}"
+                                "boostIobAllowance=${round(boostIobAllowance, 2)} boost_scale=${round(boost_scale, 2)} " +
+                                "needCap=${round(tier3NeedCap, 2)} (${TIER3_INSULIN_REQ_MULTIPLE.toInt()}x InsReq ${round(insulinReq, 2)})"
                         )
                         if (roundedTier3Candidate > preBoostMicroBolus) {
                             microBolus = roundedTier3Candidate
@@ -1978,6 +1983,10 @@ class DetermineBasalAutoISF @Inject constructor(
                             consoleError.add("Tier 3 usual SMB ${round(preBoostMicroBolus, 2)}U x scale ${round(boost_scale, 2)} = ${round(boostedUsualSmbCandidate, 2)}U before Tier 3 ceilings")
                             consoleError.add("Tier 3 SMB candidate ${round(microBolus, 2)}U vs ordinary ${round(preBoostMicroBolus, 2)}U; IOB ${round(iob_data.iob, 2)}U + allowance ${round(boostIobAllowance, 2)}U under ${round(boostMaxIOBPercent, 1)}% max_iob ceiling ${round(boostMaxIOB, 2)}U")
                             rT.reason.append("UAM Boost candidate ${round(preBoostMicroBolus, 2)} -> ${round(microBolus, 2)}U; IOB ceiling ${round(boostMaxIOBPercent, 1)}%=${round(boostMaxIOB, 2)}U; ")
+                            if (tier3NeedCap < tier3Uncapped) {
+                                rT.reason.append("T3 need cap ${TIER3_INSULIN_REQ_MULTIPLE.toInt()}x InsReq ${round(tier3NeedCap, 2)}U; ")
+                                consoleError.add("Tier 3 need cap: ${round(tier3Uncapped, 2)}U -> ${round(tier3NeedCap, 2)}U (${TIER3_INSULIN_REQ_MULTIPLE.toInt()}x insulinReq ${round(insulinReq, 2)}U)")
+                            }
                             if (firstRiseBoost) {
                                 t3FirstRiseThisCycle = true
                                 rT.reason.append("UamBst1st ${(FIRST_RISE_BOOST_SHARE * 100).toInt()}% InsReq ${round(firstRiseCandidate, 2)}U, stack trim and 30/10min caps off; ")
@@ -1998,7 +2007,8 @@ class DetermineBasalAutoISF @Inject constructor(
                             val altBasalScale = if (includeMultipliedUsual) min(1.2 * altBoostReq, boost_max) else altBoostReq
                             val altUncapped = if (includeMultipliedUsual) max(firstRiseCandidate, max(altBasalScale, max(altBoostedUsual, baselineRatioCandidate)))
                             else max(firstRiseCandidate, max(altBasalScale, baselineRatioCandidate))
-                            val altCandidate = Math.floor((if (boostCeilingsOff) altUncapped else min(altUncapped, boostIobAllowance)) * roundSMBTo) / roundSMBTo
+                            val altNeedCapped = min(altUncapped, tier3NeedCap)
+                            val altCandidate = Math.floor((if (boostCeilingsOff) altNeedCapped else min(altNeedCapped, boostIobAllowance)) * roundSMBTo) / roundSMBTo
                             stepCutDirect += (altCandidate - max(roundedTier3Candidate, preBoostMicroBolus)).coerceAtLeast(0.0)
                         }
                         // Fast-carb rebound protection (ported 2026-08-24 from tier3BoostReferenceComparison(),
@@ -2990,6 +3000,16 @@ private const val TIER3_STEP_CUT_ABOVE_U = 1.0
  * the real need, so only the first boost gets the larger share.
  */
 internal const val FIRST_RISE_BOOST_SHARE = 0.9
+
+/**
+ * Insulin need ceiling for a UAM boost (2026-12-17, per explicit request, "C", same as v4): the boost may be at most
+ * [TIER3_INSULIN_REQ_MULTIPLE] times insulinReq. The boost size itself comes from boost_scale x basal, which knows nothing
+ * about how much insulin is needed. 17 Dec Live 14:25: insulinReq 0.31 U gave a 1.25 U boost 32 minutes after a 1.15 U meal
+ * bolus, and BG ran from 8.7 down to 3.8. Over 8 to 17 Dec none of the eleven boosts with no carbs on board was above 1.2 x
+ * insulinReq, so the ceiling takes nothing away from a real unannounced rise. Where insulinReq is 0 or less the boost cannot
+ * raise the SMB at all, and the ordinary SMB stands.
+ */
+internal const val TIER3_INSULIN_REQ_MULTIPLE = 2.0
 
 /**
  * Morning UAM boost cap (2026-12-15, per explicit request): from 03:00 up to 11:00, with no steps since 03:00 and BG 7.5 or
