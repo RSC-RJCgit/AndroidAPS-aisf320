@@ -375,6 +375,7 @@
     <string name="wizard_carbs_type_bread">Bread</string>
     <string name="wizard_carbs_type_cake">Cake</string>
     <string name="wizard_carbs_type_pizza">Pizza</string>
+    <string name="wizard_carbs_type_very_fast">Very fast</string>
     <string name="wizard_carb_time" comment="Label under the carb time value on the watch, between the - and + buttons, so it must stay short: two lines of about 9 characters each, \n is the line break. Example: Carb time / [min]">Carb time\n[min]</string>
     <string name="wizard_carb_time_now">Now</string>
     <string name="wizard_carb_time_offset" comment="Minutes from now until the carbs are eaten, with the sign. %1$d=minutes. Example: +15">%1$+d</string>

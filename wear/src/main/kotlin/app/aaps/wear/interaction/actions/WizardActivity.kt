@@ -288,12 +288,14 @@ private fun CarbsType.iconRes(): Int = when (this) {
     CarbsType.BREAD -> R.drawable.ic_bread
     CarbsType.CAKE  -> R.drawable.ic_cake
     CarbsType.PIZZA -> R.drawable.ic_pizza
+    CarbsType.VERY_FAST -> R.drawable.ic_fast_carbs
 }
 
 private fun CarbsType.nameRes(): Int = when (this) {
     CarbsType.BREAD -> R.string.wizard_carbs_type_bread
     CarbsType.CAKE  -> R.string.wizard_carbs_type_cake
     CarbsType.PIZZA -> R.string.wizard_carbs_type_pizza
+    CarbsType.VERY_FAST -> R.string.wizard_carbs_type_very_fast
 }
 
 /**
