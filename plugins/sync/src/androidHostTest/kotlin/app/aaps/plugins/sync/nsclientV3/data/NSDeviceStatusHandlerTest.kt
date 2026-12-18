@@ -120,6 +120,13 @@ internal class NSDeviceStatusHandlerTest {
         whenever(preferences.get(StringNonKey.NsClientTrioProfileUnits))
             .thenReturn("""{"site":"one","start":0,"units":"MGDL"}""")
         whenever(processedDeviceStatusData.openAPSData).thenReturn(ProcessedDeviceStatusData.OpenAPSData())
+        // The IOB block is read from the same status as the loop result, so the result has to be made too. An
+        // unstubbed factory answers null, the handler then throws, and the whole status, IOB included, is skipped.
+        // UNKNOWN keeps it out of the database, which this test does not test.
+        // Stubbed in two steps: a whenever() inside a thenReturn() is an unfinished stubbing and Mockito throws.
+        val apsResult = mock<APSResult>()
+        whenever(apsResult.algorithm).thenReturn(APSResult.Algorithm.UNKNOWN)
+        whenever(apsResultFactory.with(any())).thenReturn(apsResult)
         val suggested = buildJsonObject { put("timestamp", sampleTime); put("IOB", 0.0) }
 
         sut.handleNewData(arrayOf(NSDeviceStatus(device = "Trio", date = 5000L, openaps = NSDeviceStatus.OpenAps(suggested = suggested))))
@@ -547,7 +554,11 @@ internal class NSDeviceStatusHandlerTest {
         assertThat(oneWarning()).contains("could not be read: 3. The first: loop result from openaps://test")
         verify(aapsLogger, never()).error(any<LTag>(), any<String>())
         verifyBlocking(persistenceLayer, never()) { insertOrUpdateApsResult(any()) }
-        assertThat(openAPSData.clockSuggested).isEqualTo(7_000L)
+        // The clock stays put. This used to expect 7_000, so that the client would not show the master's loop as
+        // old, but a moved clock makes updateOpenApsData reject the corrected result at the same timestamp, and
+        // correctedResultAtTheSameTimestampCanBeRetried relies on it (2026-12-18). Reachability is the heartbeat's
+        // job, and there is no loop row to date here anyway: nothing could be read.
+        assertThat(openAPSData.clockSuggested).isEqualTo(0L)
     }
 
     /** The one warning of the batch. */
@@ -574,14 +585,18 @@ internal class NSDeviceStatusHandlerTest {
         return results
     }
 
-    /** @param readable false leaves out a field the loop result must have, so it cannot be decoded */
+    /**
+     * @param readable false writes a field with a type the loop result cannot read, so it cannot be decoded. It used
+     *   to LEAVE OUT `runningDynamicIsf`, which decodes cleanly since that field got a default, so nothing failed
+     *   and the test checked nothing (2026-12-18). A text `bg` is what another uploader really sends.
+     */
     private fun deviceStatusAt(time: String, deliverAt: String? = null, readable: Boolean = true, date: Long? = null) = NSDeviceStatus(
         device = "openaps://test",
         date = date,
         openaps = NSDeviceStatus.OpenAps(suggested = buildJsonObject {
             put("timestamp", time)
             deliverAt?.let { put("deliverAt", it) }
-            if (readable) put("runningDynamicIsf", false)
+            if (readable) put("runningDynamicIsf", false) else put("bg", "high")
         })
     )
 
