@@ -57,10 +57,10 @@ class ApkStorageMaintenance @Inject constructor(
         // Under 12 GiB (2026-11-21, per explicit request; was 10) the log trim runs
         val freeGiB = freeStorageGiB()
         val lowStorage = freeGiB != null && freeGiB < 12.0
-        // 2026-12-17, per explicit request: the archived installers go from 50 GiB down, far earlier than the warning.
+        // 2026-12-18, per explicit request: the archived installers go from 45 GiB down, far earlier than the warning.
         // An APK in the archive is rebuildable and the phone needs only the one it runs, so there is nothing to keep it
         // for. The log zips and the low storage warning stay at 12 GiB: the logs are read later for the retrospectives,
-        // and a warning at 50 GiB would never stop.
+        // and a warning at 45 GiB would never stop.
         val installerCleanupDue = weeklyDue || (freeGiB != null && freeGiB < INSTALLER_CLEANUP_FREE_GIB)
         if (installerCleanupDue) {
             deleteOldInstallers(
@@ -179,11 +179,11 @@ class ApkStorageMaintenance @Inject constructor(
     private companion object {
 
         /**
-         * Free space from which the archived installers are deleted (2026-12-17, per explicit request; the trigger used to
-         * be the 12 GiB low storage mark). Well above the warning, because an archived APK is rebuildable and the phone
-         * needs only the one it runs.
+         * Free space from which the archived installers are deleted (45 GiB since 2026-12-18, per explicit request; it was
+         * 50, and before that the 12 GiB low storage mark). Well above the warning, because an archived APK is rebuildable
+         * and the phone needs only the one it runs. The Sunday weekly cleanup runs whatever the free space is.
          */
-        const val INSTALLER_CLEANUP_FREE_GIB = 50.0
+        const val INSTALLER_CLEANUP_FREE_GIB = 45.0
 
         fun freeStorageGiB(): Double? =
             runCatching { StatFs(Environment.getDataDirectory().path).availableBytes / BYTES_PER_GIB }.getOrNull()
