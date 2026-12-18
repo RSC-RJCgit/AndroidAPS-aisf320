@@ -1590,6 +1590,37 @@ fun GraphsSection(
                 onDismiss = { editingBgOverlays = false }
             )
         }
+        // The 24 hour navigator strip (2026-12-18, per explicit request), in the style of LoopFollow. It draws the whole
+        // loaded window and never scrolls or zooms itself; a touch or a drag moves the main graph, and the sync above
+        // carries the other graphs with it. Directly under the main graph, above the IOB graph (2026-12-19, per
+        // explicit request): it used to sit under the IOB graph.
+        if (showNav24h && !fitWholeWindow && derivedTimeRange != null) {
+            Nav24hGraphCompose(
+                viewModel = graphViewModel,
+                derivedTimeRange = derivedTimeRange,
+                visibleRange = iobVisibleRange,
+                nowTimestamp = nowTimestamp,
+                onPick = { centre ->
+                    val range = derivedTimeRange ?: return@Nav24hGraphCompose
+                    graphViewModel.onGraphInteraction()
+                    val half = (iobVisibleRange?.let { (it.second - it.first) / 2 }) ?: 0L
+                    zoomScope.launch {
+                        if (centre + half >= nowTimestamp) {
+                            // Reaching the right-hand end follows the current time again, as the − + buttons do.
+                            followNow = true
+                            bgScrollState.scroll(scrollSoNowIsAtEnd(range.first, nowTimestamp))
+                        } else {
+                            followNow = false
+                            bgScrollState.scroll(Scroll.Absolute.x(timestampToX(centre, range.first), bias = 0.5f))
+                        }
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .offset(y = (-8).dp)
+                    .height(84.dp * graphHeightScale * desktopGraphScale)
+            )
+        }
         // Fixed IOB graph (Graph 1) with optional Activity overlay
         var editingIobOverlays by remember { mutableStateOf(false) }
         val iobDisplay by graphViewModel.graphDisplay.collectAsStateWithLifecycle()
@@ -1686,37 +1717,6 @@ fun GraphsSection(
                     graphViewModel.updateGraphConfig(graphConfig.copy(iobOverlays = current))
                 },
                 onDismiss = { editingIobOverlays = false }
-            )
-        }
-
-        // The 24 hour navigator strip (2026-12-18, per explicit request), in the style of LoopFollow. It draws the whole
-        // loaded window and never scrolls or zooms itself; a touch or a drag moves the main graph, and the sync above
-        // carries the other graphs with it.
-        if (showNav24h && !fitWholeWindow && derivedTimeRange != null) {
-            Nav24hGraphCompose(
-                viewModel = graphViewModel,
-                derivedTimeRange = derivedTimeRange,
-                visibleRange = iobVisibleRange,
-                nowTimestamp = nowTimestamp,
-                onPick = { centre ->
-                    val range = derivedTimeRange ?: return@Nav24hGraphCompose
-                    graphViewModel.onGraphInteraction()
-                    val half = (iobVisibleRange?.let { (it.second - it.first) / 2 }) ?: 0L
-                    zoomScope.launch {
-                        if (centre + half >= nowTimestamp) {
-                            // Reaching the right-hand end follows the current time again, as the − + buttons do.
-                            followNow = true
-                            bgScrollState.scroll(scrollSoNowIsAtEnd(range.first, nowTimestamp))
-                        } else {
-                            followNow = false
-                            bgScrollState.scroll(Scroll.Absolute.x(timestampToX(centre, range.first), bias = 0.5f))
-                        }
-                    }
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .offset(y = (-8).dp)
-                    .height(84.dp * graphHeightScale * desktopGraphScale)
             )
         }
 
