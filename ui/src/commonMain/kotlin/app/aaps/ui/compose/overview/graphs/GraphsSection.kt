@@ -178,6 +178,10 @@ private val SPLIT_SWITCH_BUTTON_WIDTH = 48.dp
 /** Size of the edit button (pencil) on a graph. The icon in it is 16 dp. */
 private val GRAPH_EDIT_BUTTON_SIZE = 28.dp
 
+// How far the day navigator strip is indented on the left, so it starts where the graphs' plots start rather than at the
+// screen edge (2026-12-19, per explicit request). The same 36 dp the graph labels in this file use to clear the value axis.
+private val NAV24H_START_INDENT = 36.dp
+
 /** Which way a predicted curve is travelling, which decides the sentence spoken for it. */
 internal enum class PredictionDirection { UP, DOWN, FLAT }
 
@@ -1618,6 +1622,10 @@ fun GraphsSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .offset(y = (-8).dp)
+                    // 2026-12-19, per explicit request: indented on the left like the other graphs, so the strip starts where
+                    // their plots start instead of at the screen edge. The graphs keep their value axis there, and 36 dp is
+                    // what the labels in this file already use to clear it.
+                    .padding(start = NAV24H_START_INDENT)
                     .height(84.dp * graphHeightScale * desktopGraphScale)
             )
         }
