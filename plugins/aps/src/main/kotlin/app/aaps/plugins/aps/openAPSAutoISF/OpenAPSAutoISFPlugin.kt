@@ -7583,7 +7583,19 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             // Block 6 — acce weight gate: weight <= 0.1 means prepare50/alarm has fired; catch via weight flag
             val p50b6 = acceWeight <= 0.1 && g >= 99.1 /* 5.5 */ && d > 1.80 /* 0.10 */ && sd > 1.80
 
-            val p50block = when { p50b1->"1"; p50b2->"2"; p50b3->"3"; p50b4->"4"; p50b5->"5"; p50b6->"6"; else->null }
+            // Block 7 — 2026-12-19, per explicit request: deep night, lower glucose floor (5.5) with every delta positive.
+            // Blocks 1 to 4 need 6.0 and block 5 needs 6.5, so after 01:00 the 50% is held until the glucose has climbed
+            // to 6.0. That makes the release late by exactly the time the climb takes, and the tier rules queue behind it:
+            // nightLowFloorMinutes() needs a plain permanent 100% profile, so NightLowFloor90 and the standard switch
+            // cannot run while the 50% is on. 19 Dec Live: Set50 started 23:45, the glucose left 5.5 at about 02:10, and
+            // PP50.Off only fired at 02:44 on the 6.0 floor - NightLowFloor90 followed at 02:45 and the standard switch at
+            // 03:03. With this block the release comes at 02:00, about 45 minutes earlier, and the tiers move up with it.
+            // The window opens at 02:00 because the overnight basal shortfall sits after 02:00; before that the halved
+            // basal held the glucose flat. All three deltas must be above zero, so a glucose that is drifting down at 5.5
+            // keeps the 50% - the state is there for hypo risk and this is the window it matters most in.
+            val p50b7 = isTimeBetween(2, 0, 5, 0) && g >= 99.1 /* 5.5 */ && d > 0.0 && sd > 0.0 && ld > 0.0
+
+            val p50block = when { p50b1->"1"; p50b2->"2"; p50b3->"3"; p50b4->"4"; p50b5->"5"; p50b6->"6"; p50b7->"7"; else->null }
             if (p50block != null) {
                 applyCurrentProfileAt100("PP50.Off", set50Standard = true)
                 setBgAccelIsfWeight(0.50)
