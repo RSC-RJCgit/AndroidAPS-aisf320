@@ -779,7 +779,16 @@ class VisibleRangeHolder {
     private val _value = MutableStateFlow<Pair<Double, Double>?>(null)
     val value: StateFlow<Pair<Double, Double>?> = _value.asStateFlow()
 
-    fun report(range: Pair<Double, Double>) {
+    /**
+     * Fork (2026-12-19, per explicit request): the time x = 0 stands for in the model that drew [value], null when the model
+     * carries none. The same as the fork holder of this name, so a window read off this graph can be turned into times. Set
+     * before [value], so a collector of [value] always finds the matching one here.
+     */
+    var originMs: Long? = null
+        private set
+
+    fun report(range: Pair<Double, Double>, origin: Long?) {
+        originMs = origin
         _value.value = range
     }
 }
@@ -805,7 +814,7 @@ class VisibleRangeReporter(
 
             val visibleMinX = ranges.minX + xStep * (scroll - layerDimensions.startPadding) / xSpacing
             val visibleWidth = xStep * layerBounds.width / xSpacing
-            holder.report(visibleMinX to (visibleMinX + visibleWidth))
+            holder.report(visibleMinX to (visibleMinX + visibleWidth), model.extraStore.getOrNull(GRAPH_ORIGIN_MS))
         }
     }
 

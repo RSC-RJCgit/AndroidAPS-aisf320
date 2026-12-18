@@ -83,7 +83,9 @@ private data class ModelInput(
     val hasRightAxis: Boolean,
     val rightFirst: Boolean,
     val maxX: Double,
-    val axisScale: AxisScale
+    val axisScale: AxisScale,
+    /** The time x = 0 stands for in this model, see GRAPH_ORIGIN_MS. */
+    val originMs: Long
 )
 
 /**
@@ -116,6 +118,8 @@ fun SecondaryGraphCompose(
     /** Fork (2026-11-28, per explicit request): filled with this graph's layout on each draw, for the time-based scroll and zoom
      *  sync (see ChartGeometry). */
     geometryHolder: ChartGeometryHolder? = null,
+    /** Fork (2026-12-19, per explicit request): the visible window as times (ms), as the fork's own secondary graph reports it. */
+    onVisibleRangeChanged: ((Pair<Long, Long>?) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val dateUtil = LocalDateUtil.current
@@ -332,6 +336,20 @@ fun SecondaryGraphCompose(
         }
     }
 
+    // Fork (2026-12-19, per explicit request): hand this graph's window up, the way the fork's own secondary graph does.
+    // In U mode this graph is the IOB graph, and without this the day navigator strip had no window to mark: it was given a
+    // null range, so it drew no band and its tap maths fell back to a half-window of zero, landing half a window off.
+    // Counted from the start this model was built from, not the current range, as GRAPH_ORIGIN_MS explains.
+    val currentOnVisibleRangeChanged by rememberUpdatedState(onVisibleRangeChanged)
+    LaunchedEffect(visibleRange) {
+        val origin = visibleRangeHolder.originMs
+        currentOnVisibleRangeChanged?.invoke(
+            visibleRange?.let { (fromX, toX) ->
+                origin?.let { (it + (fromX * 60_000.0).toLong()) to (it + (toX * 60_000.0).toLong()) }
+            }
+        )
+    }
+
     val visibleMinX = visibleRange?.first
     val visibleMaxX = visibleRange?.second
 
@@ -417,7 +435,7 @@ fun SecondaryGraphCompose(
     // Rebuilt only when the data or the axes change, not on every scroll step
     val axisScale = AxisScale(leftRangeProvider, rightRangeProvider, startAxisItemPlacer, endAxisItemPlacer)
     val modelInput = ModelInput(
-        leftSpecs, rightSpecs, hasRightAxis, rightFirst, maxX, axisScale
+        leftSpecs, rightSpecs, hasRightAxis, rightFirst, maxX, axisScale, minTimestamp
     )
     val latestModelInput by rememberUpdatedState(modelInput)
     // One transaction after the other, and none is cancelled half-way. When the input changes during a
@@ -448,7 +466,11 @@ fun SecondaryGraphCompose(
                 // identical to last time (see AXIS_SCALE_KEY doc) — otherwise scrolling/zooming
                 // would re-submit the same partials and get silently skipped, never picking up the
                 // updated range providers.
-                extras { it[AXIS_SCALE_KEY] = input.axisScale }
+                extras {
+                    it[AXIS_SCALE_KEY] = input.axisScale
+                    // The start time this model's x values count from, see GRAPH_ORIGIN_MS
+                    it[GRAPH_ORIGIN_MS] = input.originMs
+                }
             }
         }
     }

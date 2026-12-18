@@ -665,6 +665,28 @@ fun GraphsSection(
             }
     }
 
+    // 2026-12-19, per explicit request: a graph that draws for the first time after a move kept a wrong place. The sync
+    // above pushes only when the main graph's scroll changes, and convertScroll() hands back the main graph's own pixels when
+    // the target's layout is not known yet (see ChartGeometry), so a graph whose layout arrives after that push stays where
+    // the unconverted value put it until the next move. The steps graph showed it most: its four-digit labels make its plot
+    // narrower than the main graph's, so the same pixels land at another time. A graph reports here once it has drawn, and by
+    // then its layout is known, so put the main graph's current place and zoom on every graph again. The startup guard below
+    // did this too, but only while nothing had been touched and only for its first minutes.
+    LaunchedEffect(renderedGraphs, derivedTimeRange) {
+        if (fitWholeWindow) return@LaunchedEffect
+        val mainScroll = bgScrollState.value
+        if (!mainScroll.isFinite() || bgScrollState.maxValue <= 1f) return@LaunchedEffect
+        val skip = drivingScroll[0]
+        val mainZoom = bgZoomState.value
+        val count = activeCount
+        if (mainZoom.isFinite() && mainZoom > 0f) {
+            for (i in 0 until count) {
+                if (secZoomStates[i].value.isFinite()) secZoomStates[i].copyFactorIfDifferent(zoomForGraph(mainZoom, secZoomStates[i]))
+            }
+        }
+        for (i in 0 until count) secScrollStates[i].copyPixelsIfDifferent(scrollForGraph(mainScroll, secScrollStates[i]), skip)
+    }
+
     // Back in the foreground (2026-11-16, per explicit request): on iOS the graphs stay alive in the background, so after
     // "Away for 8304s" they opened on the hours they showed before, not on now. Each return counts here; it follows the
     // current time again, puts it on the right edge at once and starts the startup guard below again.
@@ -1649,6 +1671,10 @@ fun GraphsSection(
                 scrollState = iobScrollState,
                 zoomState = iobZoomState,
                 geometryHolder = iobGeometry,   // 2026-11-28, per explicit request: its own layout for the sync
+                // 2026-12-19, per explicit request: in U mode this is the IOB graph, and the day navigator strip takes its
+                // window from here. Without it the strip was given a null range: it drew no band and its tap maths fell back
+                // to a half-window of zero, so a tap landed half a window away from the time under the finger.
+                onVisibleRangeChanged = { iobVisibleRange = it },
                 derivedTimeRange = derivedTimeRange,
                 nowTimestamp = nowTimestamp,
                 inspect = inspect,
