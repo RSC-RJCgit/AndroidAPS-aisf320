@@ -282,9 +282,11 @@ class NSDeviceStatusHandler(
             require(parsed != null && parsed > 0L) { "Invalid $field timestamp" }
             parsed
         }
-        val createdAt = timestamp(status.createdAt, "created_at") ?: status.date?.also {
-            require(it > 0L) { "Invalid date timestamp" }
-        }
+        // 2026-12-18: the time of a device status is its `date`, and `created_at` is read only without it. It used to
+        // be the other way round, and a `created_at` that could not be read threw, which made handleNewData drop the
+        // WHOLE status: a client lost the master's pump, loop, uploader and IOB blocks together, silently, when a
+        // Nightscout wrote created_at as a number. It is read leniently now, like the graph reads it a few lines above.
+        val createdAt = status.date?.takeIf { it > 0L } ?: graphReportTime(status.createdAt)
         val pumpClock = timestamp(status.pump?.clock, "pump.clock")
         val suggestedClock = timestamp(status.openaps?.suggested?.safeGetString("timestamp"), "suggested.timestamp")
         val enactedClock = timestamp(status.openaps?.enacted?.safeGetString("timestamp"), "enacted.timestamp")

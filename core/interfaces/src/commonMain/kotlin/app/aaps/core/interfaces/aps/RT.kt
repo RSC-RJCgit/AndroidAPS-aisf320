@@ -1,6 +1,7 @@
 package app.aaps.core.interfaces.aps
 
 import app.aaps.core.data.datetime.parseIsoToEpochMillisOrNull
+import kotlin.time.Instant
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.format.char
@@ -13,7 +14,10 @@ import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.Json
-import kotlin.time.Instant
+import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 @Serializable
 data class RT(
@@ -24,6 +28,8 @@ data class RT(
     var timestamp: Long? = null,
     val temp: String = "absolute",
     var bg: Double? = null,
+    /** AAPS writes this as a number ("tick":-6), other uploaders as a string, so both are read, see [TickSerializer]. */
+    @Serializable(with = TickSerializer::class)
     var tick: String? = null,
     var eventualBG: Double? = null,
     var targetBG: Double? = null,
@@ -77,6 +83,27 @@ data class RT(
 
         override fun deserialize(decoder: Decoder): StringBuilder {
             return StringBuilder().append(decoder.decodeString())
+        }
+    }
+
+    /**
+     * The tick of a loop result, as text. AAPS's own determine-basal writes it as a NUMBER (`"tick":-6`), while other
+     * uploaders write a string (`"+2"`, `"-6"`). Reading it as a string only made the whole device status fail to
+     * decode and be skipped, so a client lost the master's loop block (2026-12-18).
+     */
+    object TickSerializer : KSerializer<String?> {
+
+        override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("Tick", PrimitiveKind.STRING)
+
+        override fun serialize(encoder: Encoder, value: String?) {
+            if (value == null) encoder.encodeNull() else encoder.encodeString(value)
+        }
+
+        override fun deserialize(decoder: Decoder): String? {
+            val element = (decoder as JsonDecoder).decodeJsonElement()
+            if (element is JsonNull) return null
+            val primitive = element as? JsonPrimitive ?: return null
+            return primitive.contentOrNull
         }
     }
 
