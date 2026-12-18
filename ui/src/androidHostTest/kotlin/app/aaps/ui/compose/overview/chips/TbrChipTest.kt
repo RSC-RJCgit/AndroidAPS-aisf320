@@ -1,6 +1,5 @@
 package app.aaps.ui.compose.overview.chips
 
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
@@ -28,7 +27,7 @@ class TbrChipTest {
     @Test
     fun rendersHighState() {
         compose.setContent {
-            MaterialTheme {
+            ChipTestTheme {
                 TbrChip(state = TbrState.HIGH, onClick = {}, modifier = Modifier.testTag("tbrChip"))
             }
         }
@@ -39,7 +38,7 @@ class TbrChipTest {
     @Test
     fun rendersNoneState() {
         compose.setContent {
-            MaterialTheme {
+            ChipTestTheme {
                 TbrChip(state = TbrState.NONE, onClick = {}, modifier = Modifier.testTag("tbrChip"))
             }
         }
@@ -51,7 +50,7 @@ class TbrChipTest {
     fun click_firesCallback() {
         var clicks = 0
         compose.setContent {
-            MaterialTheme {
+            ChipTestTheme {
                 TbrChip(state = TbrState.LOW, onClick = { clicks++ }, modifier = Modifier.testTag("tbrChip"))
             }
         }
@@ -67,7 +66,7 @@ class TbrChipTest {
     @Test
     fun showsTheRateAsItsOnlyText() {
         compose.setContent {
-            MaterialTheme {
+            ChipTestTheme {
                 TbrChip(state = TbrState.HIGH, rate = 1.2, onClick = {}, modifier = Modifier.testTag("tbrChip"))
             }
         }
