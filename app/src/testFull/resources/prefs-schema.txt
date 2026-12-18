@@ -743,6 +743,7 @@ show_cgm_button|BooleanKey|true
 show_graph5|BooleanKey|true
 show_graph_text_lines|BooleanKey|true
 show_insulin_button|BooleanKey|true
+show_nav24h|BooleanKey|true
 show_notes_entry_dialogs|BooleanKey|true
 show_treatment_button|BooleanKey|true
 show_wizard_button|BooleanKey|true

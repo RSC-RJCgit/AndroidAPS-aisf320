@@ -79,6 +79,7 @@ internal class GraphViewModelTest {
         whenever(preferences.observe(UnitDoubleKey.OverviewHighMark)).thenReturn(MutableStateFlow(180.0))
         whenever(preferences.observe(UnitDoubleKey.OverviewLowMark)).thenReturn(MutableStateFlow(72.0))
         whenever(preferences.observe(BooleanKey.ApsAutoIsfShowGraph5)).thenReturn(MutableStateFlow(true))
+        whenever(preferences.observe(BooleanKey.ApsAutoIsfShowNav24h)).thenReturn(MutableStateFlow(false))
         whenever(preferences.observe(BooleanNonKey.ApsAutoIsfSimpleGraphs)).thenReturn(MutableStateFlow(true))
         whenever(preferences.get(StringNonKey.ComposeSimpleGraphHeights)).thenReturn("")
         whenever(preferences.get(StringNonKey.ComposeGraphHeightsByMode)).thenReturn("")

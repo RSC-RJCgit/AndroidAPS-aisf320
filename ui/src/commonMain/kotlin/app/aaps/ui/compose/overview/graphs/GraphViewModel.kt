@@ -177,6 +177,13 @@ class GraphViewModel(
     ) { on, simple -> on && simple }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
+    /**
+     * The 24 hour navigator strip under the IOB graph. Worked out here and not in GraphsSection for the same reason as
+     * showGraph5 above: a plain boolean in that very large function made Android reject the R8 release build.
+     */
+    val showNav24h: StateFlow<Boolean> = preferences.observe(BooleanKey.ApsAutoIsfShowNav24h)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
     /** Graph 5 without the insulin activity and carb lines (2026-11-16). */
     val graph5BglOnly: StateFlow<Boolean> = preferences.observe(BooleanKey.ApsAutoIsfGraph5BglOnly)
 

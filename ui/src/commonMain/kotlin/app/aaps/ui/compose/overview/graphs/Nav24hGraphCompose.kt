@@ -1,0 +1,233 @@
+package app.aaps.ui.compose.overview.graphs
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.aaps.core.interfaces.overview.graph.BgRange
+import app.aaps.core.interfaces.overview.graph.BolusType
+import app.aaps.core.ui.compose.AapsTheme
+import kotlin.math.abs
+
+/**
+ * Small navigator strip under the IOB graph, in the style of LoopFollow.
+ *
+ * It always shows the whole loaded window (about 24 hours) and never scrolls or zooms itself, so it is a map of the day
+ * rather than another graph. A light band marks the part of the day the main graph is showing. A touch or a drag moves
+ * the main graph to that time, keeping its current zoom; the other graphs follow through the usual sync in
+ * `GraphsSection`.
+ *
+ * It draws only from the flows the other graphs already use, so it loads nothing and calculates nothing of its own.
+ */
+@Composable
+fun Nav24hGraphCompose(
+    viewModel: GraphViewModel,
+    derivedTimeRange: Pair<Long, Long>?,
+    visibleRange: Pair<Long, Long>?,
+    nowTimestamp: Long,
+    onPick: (Long) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val bgReadings by viewModel.bgReadingsFlow.collectAsStateWithLifecycle()
+    val treatments by viewModel.treatmentGraphFlow.collectAsStateWithLifecycle()
+    val iobData by viewModel.iobGraphFlow.collectAsStateWithLifecycle()
+    val targetData by viewModel.targetLineFlow.collectAsStateWithLifecycle()
+    val chartConfig by viewModel.chartConfigFlow.collectAsStateWithLifecycle()
+
+    val lowColor = AapsTheme.generalColors.bgLow
+    val inRangeColor = AapsTheme.generalColors.bgInRange
+    val highColor = AapsTheme.generalColors.bgHigh
+    val bandColor = AapsTheme.generalColors.bgTargetRangeArea
+    val targetColor = AapsTheme.elementColors.tempTarget
+    val insulinColor = AapsTheme.elementColors.insulin
+    val carbsColor = AapsTheme.elementColors.carbs
+    val iobColor = AapsTheme.generalColors.iobPrediction
+    val frameColor = AapsTheme.generalColors.graphGrid
+    val nowColor = MaterialTheme.colorScheme.onSurface
+
+    val rangeStart = derivedTimeRange?.first ?: return
+    val rangeEnd = derivedTimeRange.second
+    if (rangeEnd <= rangeStart) return
+    val span = (rangeEnd - rangeStart).toDouble()
+
+    val touchSlopPx = with(LocalDensity.current) { 6.dp.toPx() }
+
+    Canvas(
+        modifier = modifier
+            .pointerInput(rangeStart, rangeEnd) {
+                awaitEachGesture {
+                    val width = size.width.toFloat()
+                    if (width <= 0f) return@awaitEachGesture
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val start = down.position
+                    // Acted on at once, so a single touch jumps the main graph there. The down itself is left unconsumed,
+                    // so a finger that then moves up or down can still scroll the overview behind this strip.
+                    onPick(xToTime(down.position.x, width, rangeStart, span))
+                    var horizontal = false
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+                        if (!change.positionChanged()) continue
+                        val dx = change.position.x - start.x
+                        val dy = change.position.y - start.y
+                        if (!horizontal && abs(dx) > touchSlopPx && abs(dx) > abs(dy)) horizontal = true
+                        if (horizontal) {
+                            change.consume()
+                            onPick(xToTime(change.position.x, width, rangeStart, span))
+                        }
+                    }
+                }
+            }
+            .fillMaxSize()
+    ) {
+        val width = size.width
+        val height = size.height
+        if (width <= 0f || height <= 0f) return@Canvas
+
+        // Three strips: glucose on top, the treatment markers in the middle, the IOB line along the bottom.
+        val bgBottom = height * 0.70f
+        val markerTop = height * 0.70f
+        val markerBottom = height * 0.84f
+        val iobTop = height * 0.84f
+
+        fun x(timestamp: Long): Float = ((timestamp - rangeStart) / span).toFloat() * width
+
+        // Glucose scale, the same rule as the main graph: the marks are included even when no reading reaches them.
+        val values = bgReadings.map { it.value }
+        val yMax = maxOf(values.maxOrNull() ?: chartConfig.highMark, chartConfig.highMark)
+        val yMin = minOf(values.minOrNull() ?: chartConfig.lowMark, chartConfig.lowMark)
+        val ySpan = (yMax - yMin).takeIf { it > 0.0 } ?: 1.0
+        fun y(value: Double): Float = (bgBottom - ((value - yMin) / ySpan) * bgBottom).toFloat()
+
+        // In-range band
+        drawRect(
+            color = bandColor,
+            topLeft = Offset(0f, y(chartConfig.highMark)),
+            size = Size(width, y(chartConfig.lowMark) - y(chartConfig.highMark))
+        )
+
+        // Target line, a step through the stored transition points
+        val targets = targetData.targets.filter { it.timestamp in rangeStart..rangeEnd }
+        if (targets.isNotEmpty()) {
+            val path = Path()
+            var started = false
+            targets.forEachIndexed { index, point ->
+                val px = x(point.timestamp)
+                val py = y(point.value)
+                if (!started) {
+                    path.moveTo(px, py)
+                    started = true
+                } else {
+                    path.lineTo(px, py)
+                }
+                val nextX = targets.getOrNull(index + 1)?.let { x(it.timestamp) } ?: width
+                path.lineTo(nextX, py)
+            }
+            drawPath(path, color = targetColor, style = Stroke(width = 1.dp.toPx()))
+        }
+
+        // Glucose dots
+        val dotRadius = 1.2.dp.toPx()
+        bgReadings.forEach { reading ->
+            if (reading.timestamp < rangeStart || reading.timestamp > rangeEnd) return@forEach
+            val color = when (reading.range) {
+                BgRange.HIGH -> highColor
+                BgRange.LOW  -> lowColor
+                else         -> inRangeColor
+            }
+            drawCircle(color = color, radius = dotRadius, center = Offset(x(reading.timestamp), y(reading.value)))
+        }
+
+        // Treatment markers, no labels: SMB a diamond, a bolus a triangle, carbs a dot
+        val markerMid = (markerTop + markerBottom) / 2f
+        val markerSize = (markerBottom - markerTop) * 0.4f
+        treatments.boluses.forEach { bolus ->
+            if (!bolus.isValid || bolus.timestamp < rangeStart || bolus.timestamp > rangeEnd) return@forEach
+            val px = x(bolus.timestamp)
+            if (bolus.bolusType == BolusType.SMB) drawDiamond(px, markerMid, markerSize * 0.8f, insulinColor)
+            else drawTriangle(px, markerMid, markerSize, insulinColor)
+        }
+        treatments.carbs.forEach { carb ->
+            if (!carb.isValid || carb.timestamp < rangeStart || carb.timestamp > rangeEnd) return@forEach
+            drawCircle(color = carbsColor, radius = markerSize * 0.5f, center = Offset(x(carb.timestamp), markerMid))
+        }
+
+        // IOB line along the bottom, on its own scale around zero
+        val iobPoints = iobData.iob.filter { it.timestamp in rangeStart..rangeEnd }
+        if (iobPoints.isNotEmpty()) {
+            val iobHeight = height - iobTop
+            val iobMax = maxOf(iobPoints.maxOf { it.value }, 0.0)
+            val iobMin = minOf(iobPoints.minOf { it.value }, 0.0)
+            val iobSpan = (iobMax - iobMin).takeIf { it > 0.0 } ?: 1.0
+            val path = Path()
+            iobPoints.forEachIndexed { index, point ->
+                val px = x(point.timestamp)
+                val py = (iobTop + iobHeight - ((point.value - iobMin) / iobSpan) * iobHeight).toFloat()
+                if (index == 0) path.moveTo(px, py) else path.lineTo(px, py)
+            }
+            drawPath(path, color = iobColor, style = Stroke(width = 1.dp.toPx()))
+        }
+
+        // The current time
+        val nowX = x(nowTimestamp)
+        if (nowX in 0f..width) {
+            drawLine(color = nowColor, start = Offset(nowX, 0f), end = Offset(nowX, height), strokeWidth = 1.dp.toPx())
+        }
+
+        // The part of the day the main graph is showing
+        visibleRange?.let { (from, to) ->
+            val left = x(from.coerceIn(rangeStart, rangeEnd))
+            val right = x(to.coerceIn(rangeStart, rangeEnd))
+            if (right > left) {
+                drawRect(color = frameColor.copy(alpha = 0.18f), topLeft = Offset(left, 0f), size = Size(right - left, height))
+                drawRect(
+                    color = frameColor,
+                    topLeft = Offset(left, 0f),
+                    size = Size(right - left, height),
+                    style = Stroke(width = 1.dp.toPx())
+                )
+            }
+        }
+    }
+}
+
+/** Where on the strip a touch landed, as a time. */
+private fun xToTime(x: Float, width: Float, rangeStart: Long, span: Double): Long =
+    rangeStart + ((x.coerceIn(0f, width) / width).toDouble() * span).toLong()
+
+private fun DrawScope.drawDiamond(centerX: Float, centerY: Float, half: Float, color: Color) {
+    val path = Path().apply {
+        moveTo(centerX, centerY - half)
+        lineTo(centerX + half, centerY)
+        lineTo(centerX, centerY + half)
+        lineTo(centerX - half, centerY)
+        close()
+    }
+    drawPath(path, color = color)
+}
+
+private fun DrawScope.drawTriangle(centerX: Float, centerY: Float, half: Float, color: Color) {
+    val path = Path().apply {
+        moveTo(centerX, centerY - half)
+        lineTo(centerX + half, centerY + half)
+        lineTo(centerX - half, centerY + half)
+        close()
+    }
+    drawPath(path, color = color)
+}

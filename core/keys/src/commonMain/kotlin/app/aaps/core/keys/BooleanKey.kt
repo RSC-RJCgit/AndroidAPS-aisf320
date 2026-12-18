@@ -324,6 +324,14 @@ enum class BooleanKey(
         KeysStrings.pref_title_aps_show_graph5,
         KeysStrings.pref_summary_aps_show_graph5
     ),
+    // Local to each device, like Graph 5 above: a display choice per screen, so a master never turns it off on a client.
+    // Off by default (2026-12-18, per explicit request): the strip stays out of the way until it has been tried.
+    ApsAutoIsfShowNav24h(
+        "show_nav24h",
+        false,
+        KeysStrings.pref_title_aps_show_nav24h,
+        KeysStrings.pref_summary_aps_show_nav24h
+    ),
     // 2026-11-16, per explicit request: the two graph checkboxes of 3426's List 2, local to each phone (display only).
     Ukf1ApplyLibreCalibration(
         "ukf1_apply_libre_calibration",
