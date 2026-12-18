@@ -82,6 +82,9 @@ internal class NSDeviceStatusHandlerTest {
         MockitoAnnotations.openMocks(this)
         whenever(config.AAPSCLIENT).thenReturn(true)
         whenever(processedDeviceStatusData.openAPSData).thenReturn(openAPSData)
+        // The constructor restores the master's free storage from this, and an unstubbed mock answers null,
+        // which made it warn once before any test ran: the tests that count the batch's one warning then saw two.
+        whenever(preferences.get(StringNonKey.ClientMasterFreeStorage)).thenReturn("")
         runBlocking { whenever(persistenceLayer.getLoopSensitivities(any(), any())).thenReturn(emptyList()) }
         sut = NSDeviceStatusHandler(
             preferences, config, dateUtil, processedDeviceStatusData, aapsLogger,
@@ -248,7 +251,10 @@ internal class NSDeviceStatusHandlerTest {
         sut.handleNewData(arrayOf(malformed))
         assertSame(previous, loop.suggested)
         assertEquals(1_000L, loop.clockSuggested)
-        verify(processedDeviceStatusData, never()).pumpData = any()
+        // The pump block was readable, so it is stored even though the loop result was not (2026-12-18). The
+        // correction still lands: updatePumpData rejects only an OLDER clock, and the loop result is retried
+        // because the malformed pass never moved clockSuggested.
+        verify(processedDeviceStatusData).pumpData = any()
 
         val corrected = malformed.copy(pump = null, openaps = NSDeviceStatus.OpenAps(suggested = buildJsonObject {
             put("timestamp", suggestedTime)

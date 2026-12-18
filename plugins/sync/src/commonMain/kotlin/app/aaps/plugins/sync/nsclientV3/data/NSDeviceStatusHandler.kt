@@ -146,8 +146,10 @@ class NSDeviceStatusHandler(
         for (i in deviceStatuses.size - 1 downTo 0) {
             val nsDeviceStatus = deviceStatuses[i]
             try {
-                // Decode before updating any display: a bad nested result must not replace good pump or loop data.
-                val parsed = parseDeviceStatus(nsDeviceStatus)
+                // Decode the whole document first, so each part is updated only from a value that could be read.
+                // A part that could not be read is skipped on its own and the rest still lands: a bad loop result
+                // no longer costs the pump panel as well (2026-12-18).
+                val parsed = parseDeviceStatus(nsDeviceStatus, unreadable)
                 if (config.AAPSCLIENT) {
                     updatePumpData(nsDeviceStatus, parsed.pumpClock)
                     updateDeviceData(nsDeviceStatus, parsed.createdAt)
@@ -278,17 +280,22 @@ class NSDeviceStatusHandler(
         val enacted: RT?
     )
 
-    private fun parseDeviceStatus(status: NSDeviceStatus): ParsedDeviceStatus {
+    private fun parseDeviceStatus(status: NSDeviceStatus, unreadable: Unreadable): ParsedDeviceStatus {
         fun timestamp(value: String?, field: String): Long? = value?.let {
             val parsed = try {
                 dateUtil.fromISODateString(it)
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
+            } catch (ignored: Exception) {
                 null
             }
-            require(parsed != null && parsed > 0L) { "Invalid $field timestamp" }
-            parsed
+            // 2026-12-18: a part whose time cannot be read is skipped on its own, and the batch's one warning
+            // names the field. This used to throw, and the catch in handleNewData then dropped the WHOLE
+            // document, so a bad pump clock also cost the loop row, the uploader row and the IOB block.
+            if (parsed == null || parsed <= 0L) {
+                unreadable.add("$field \"$it\" from ${status.device}")
+                null
+            } else parsed
         }
         // 2026-12-18: the time of a device status is its `date`, and `created_at` is read only without it. It used to
         // be the other way round, and a `created_at` that could not be read threw, which made handleNewData drop the
@@ -299,9 +306,9 @@ class NSDeviceStatusHandler(
         val suggestedClock = timestamp(status.openaps?.suggested?.safeGetString("timestamp"), "suggested.timestamp")
         val enactedClock = timestamp(status.openaps?.enacted?.safeGetString("timestamp"), "enacted.timestamp")
         val suggested = if (config.AAPSCLIENT && suggestedClock != null)
-            status.openaps?.suggested?.let { readLoopResult(status, it, suggestedClock) } else null
+            status.openaps?.suggested?.let { readLoopResultOrNull(status, it, suggestedClock, "loop result", unreadable) } else null
         val enacted = if (config.AAPSCLIENT && enactedClock != null)
-            status.openaps?.enacted?.let { readLoopResult(status, it, enactedClock) } else null
+            status.openaps?.enacted?.let { readLoopResultOrNull(status, it, enactedClock, "enacted", unreadable) } else null
         return ParsedDeviceStatus(status, createdAt, pumpClock, suggested, enacted)
     }
 
@@ -402,6 +409,17 @@ class NSDeviceStatusHandler(
     }
 
     private var requestedTrioProfileForSite: String? = null
+
+    /** A loop result this client cannot decode costs only that result, and names itself in the batch's warning. */
+    private fun readLoopResultOrNull(status: NSDeviceStatus, data: JsonObject, clock: Long, what: String, unreadable: Unreadable): RT? =
+        try {
+            readLoopResult(status, data, clock)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            unreadable.add("$what from ${status.device}: ${error.message}")
+            null
+        }
 
     private fun readLoopResult(status: NSDeviceStatus, data: JsonObject, clock: Long): RT {
         if (status.device != "Trio") return RT.deserialize(data.toString()).apply { timestamp = clock }
