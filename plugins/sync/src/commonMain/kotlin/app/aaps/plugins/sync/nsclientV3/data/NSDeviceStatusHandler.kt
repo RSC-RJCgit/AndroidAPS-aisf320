@@ -259,7 +259,15 @@ class NSDeviceStatusHandler(
     }
 
     private fun graphReportTime(raw: String?): Long? = raw?.let {
-        it.toLongOrNull() ?: runCatching { dateUtil.fromISODateString(it) }.getOrNull()
+        // runCatching would also swallow a CancellationException, and the read runs on the websocket coroutine:
+        // a cancelled read would be logged as a bad date and the coroutine would carry on (2026-12-18).
+        it.toLongOrNull() ?: try {
+            dateUtil.fromISODateString(it)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (ignored: Exception) {
+            null
+        }
     }
 
     private data class ParsedDeviceStatus(

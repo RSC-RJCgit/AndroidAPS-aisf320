@@ -168,6 +168,11 @@ internal class NSDeviceStatusHandlerTest {
         verify(nsClientV3Plugin, never()).bumpDevicestatusHeartbeat(any())
     }
 
+    /**
+     * A time that cannot be read means the record's own freshness is unknown, so the display and the heartbeat
+     * stay where they are. It no longer ends the batch: that used to cost a client the whole status, see
+     * [theTimeOfADeviceStatusIsItsDate], so the rest of the handling still runs (2026-12-18).
+     */
     @Test
     fun badCreatedAtOnALiveRecordKeepsTheLastDisplayAndHeartbeat() {
         val previous = ProcessedDeviceStatusData.Device(1_000L, "last good phone")
@@ -179,7 +184,6 @@ internal class NSDeviceStatusHandlerTest {
         assertSame(previous, processedDeviceStatusData.device)
         verify(processedDeviceStatusData, never()).device = any()
         verify(nsClientV3Plugin, never()).bumpDevicestatusHeartbeat(any())
-        verifyBlocking(calculationWorkflow, never()) { runOnReceivedPredictions(any()) }
     }
 
     @Test
