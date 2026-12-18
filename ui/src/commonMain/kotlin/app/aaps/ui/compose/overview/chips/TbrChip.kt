@@ -82,9 +82,7 @@ fun TbrChip(
                 )
                 .semantics { stateDescription = tbrState }
         ) {
-            // 2026-12-16, per explicit request: the basal rate and percent keep the normal size in large mode, except in wide landscape
             val wideLandscape = LocalOverviewWideLandscape.current?.value == true
-            val valueStyle = if (wideLandscape) chipValueTextStyle else MaterialTheme.typography.titleMedium
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
@@ -94,6 +92,11 @@ fun TbrChip(
                 // 2026-12-17, per explicit request: no delivery reads "0", not "0.00", and the percent is left off. A share
                 // of the profile basal says nothing while nothing is going in, and "0.00 0%" is two ways of saying it.
                 val zeroRate = rate != null && rate <= 0.0
+                // 2026-12-18, per explicit request: in large mode the rate grows like the other chips, but it keeps the
+                // normal size while the percent shows beside it, since the two numbers together are too wide. Wide
+                // landscape has the room and never shrinks. A zero rate shows no percent, so it grows.
+                val showsPercent = text.isNotEmpty() && !zeroRate
+                val valueStyle = if (wideLandscape || !showsPercent) chipValueTextStyle else MaterialTheme.typography.titleMedium
                 if (rate != null) Text(
                     text = if (zeroRate) "0" else formatBasalRate(rate),
                     color = iconColor,
