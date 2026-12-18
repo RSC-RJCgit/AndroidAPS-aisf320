@@ -5,12 +5,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
@@ -34,7 +38,9 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.aaps.core.data.format.NumberFormat
 import app.aaps.core.interfaces.InterfacesStrings
 import app.aaps.core.keys.interfaces.TextRef
@@ -249,7 +255,26 @@ fun NumberInputRow(
                         }
                     }
                 },
-                label = if (label.isNotEmpty()) ({ Text(label) }) else null,
+                // The label shrinks rather than breaks. At 320 dp and font 2.0 the field is narrow
+                // enough that "Carbs" wrapped between "Car" and "bs" (2026-12-18). The size comes from
+                // the style Material gives the label, so it still follows the user's font and the
+                // large-to-small animation of the field; it is only reduced when the word does not fit,
+                // down to two thirds, and ellipsized after that.
+                label = if (label.isNotEmpty()) ({
+                    val labelStyle = LocalTextStyle.current
+                    val maxFontSize = labelStyle.fontSize.takeIf { it.isSp } ?: 16.sp
+                    BasicText(
+                        text = label,
+                        style = labelStyle.copy(color = LocalContentColor.current),
+                        autoSize = TextAutoSize.StepBased(
+                            minFontSize = (maxFontSize.value * 2 / 3).coerceAtLeast(9f).sp,
+                            maxFontSize = maxFontSize,
+                            stepSize = 1.sp
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }) else null,
                 singleLine = true,
                 enabled = enabled,
                 isError = isError,
