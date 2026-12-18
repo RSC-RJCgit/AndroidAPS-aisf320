@@ -3,6 +3,7 @@ package app.aaps.ui.compose.overview.chips
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.heightIn
@@ -15,12 +16,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import app.aaps.core.interfaces.navigation.ElementType
 import app.aaps.core.interfaces.overview.IsfStep
@@ -86,15 +90,37 @@ internal fun SensitivityChip(
                 tint = ElementType.SENSITIVITY.color(),
                 modifier = Modifier.size(AapsSpacing.chipIconSize)
             )
-            // 2026-12-06, per explicit request: the values scroll by themselves when they do not fit, like long profile names
+            // 2026-12-06, per explicit request: the values scroll by themselves when they do not fit, like long profile names.
+            // 2026-12-19, per explicit request: the normal size comes back before they start moving. The large size is
+            // measured against the width left in the row, and the values drop to the normal size when they do not fit, so
+            // the marquee only runs when even the normal size is too wide.
+            BoxWithConstraints(modifier = Modifier.weight(1f, fill = false)) {
+            val measurer = rememberTextMeasurer()
+            val largeStyle = chipValueTextStyle
+            val density = LocalDensity.current
+            val gapPx = with(density) { AapsSpacing.medium.toPx() }
+            val arrowPx = with(density) { 16.dp.toPx() }
+            val neededPx = remember(state.asText, state.isfFrom, state.isfTo, largeStyle, gapPx, arrowPx) {
+                var width = 0f
+                if (state.asText.isNotEmpty()) width += measurer.measure(state.asText, largeStyle).size.width + gapPx
+                if (state.asText.isNotEmpty() && state.isfFrom.isNotEmpty()) width += gapPx
+                if (state.isfFrom.isNotEmpty()) {
+                    width += measurer.measure(state.isfFrom, largeStyle).size.width
+                    width += measurer.measure(state.isfTo, largeStyle).size.width
+                    width += arrowPx
+                }
+                width
+            }
+            val valueStyle = if (neededPx <= with(density) { maxWidth.toPx() }) largeStyle
+            else MaterialTheme.typography.titleMedium
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f, fill = false).basicMarquee()
+                modifier = Modifier.basicMarquee()
             ) {
             if (state.asText.isNotEmpty()) {
                 Text(
                     text = state.asText,
-                    style = chipValueTextStyle, // large in large mode again (2026-12-06, per explicit request), see the marquee row below
+                    style = valueStyle,
                     color = textColor,
                     modifier = Modifier.padding(start = AapsSpacing.medium)
                 )
@@ -105,7 +131,7 @@ internal fun SensitivityChip(
             if (state.isfFrom.isNotEmpty()) {
                 Text(
                     text = state.isfFrom,
-                    style = chipValueTextStyle, // large in large mode again (2026-12-06, per explicit request), see the marquee row below
+                    style = valueStyle,
                     color = textColor
                 )
                 Icon(
@@ -116,9 +142,10 @@ internal fun SensitivityChip(
                 )
                 Text(
                     text = state.isfTo,
-                    style = chipValueTextStyle, // large in large mode again (2026-12-06, per explicit request), see the marquee row below
+                    style = valueStyle,
                     color = textColor
                 )
+            }
             }
             }
         }

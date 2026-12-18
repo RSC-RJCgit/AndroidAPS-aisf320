@@ -142,15 +142,17 @@ fun OverviewChipsColumn(
                 modifier = Modifier.weight(1f)
             )
         }
-        // Simple / Detailed graphs (2026-11-21, per explicit request): a small S or D at the end of the sensitivity row (it was
-        // next to AIV on the client card, where it made that row wrap). A tap switches; this device only.
+        // The graph mode at the end of the sensitivity row (2026-11-21, per explicit request; it was next to AIV on the client
+        // card, where it made that row wrap). The three S/U/D chips since 2026-12-19, per explicit request: the same control
+        // the top bar shows in landscape, so the current mode is visible and a tap goes straight to another one. This device
+        // only. Left out in landscape, where the top bar has them.
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             SensitivityChipBlock(
                 state = sensitivityUiState,
                 onDoubleClick = onSensitivityChipDoubleClick,
                 modifier = Modifier.weight(1f)
             )
-            SimpleGraphsSwitch(large = largeQuickLaunch)
+            if (!LocalHideGraphModeChips.current) GraphModeChips()
         }
     }
 }
@@ -269,46 +271,6 @@ private fun GlucoseChipTooltip(description: String, modifier: Modifier, content:
 }
 
 /**
- * The mode a tap switches to (2026-11-21, per explicit request; it showed the current mode before): "D" while the graphs are
- * Simple, "S" while they are Detailed. Screen readers hear "Switch to detailed graphs" or "Switch to simple graphs".
- */
-// 2026-11-27, per explicit request: three modes, D -> S -> U -> D. U draws the main and IOB graphs with upstream's own code.
-@Composable
-private fun SimpleGraphsSwitch(large: Boolean) {
-    if (LocalInspectionMode.current) return
-    // 2026-12-09, per explicit request: in the wide landscape layout the S/U/D chips in the top bar replace this letter
-    if (LocalHideGraphModeLetter.current) return
-    val preferences = LocalPreferences.current
-    val simpleGraphs by preferences.observe(BooleanNonKey.ApsAutoIsfSimpleGraphs).collectAsStateWithLifecycle()
-    val upstreamGraphs by preferences.observe(BooleanNonKey.ApsAutoIsfUpstreamGraphs).collectAsStateWithLifecycle()
-    val upstreamMode = upstreamGraphs && !simpleGraphs
-    val name = when {
-        simpleGraphs -> "Switch to upstream graphs"
-        upstreamMode -> stringResource(UiStrings.graph_mode_detailed)
-        else         -> stringResource(UiStrings.graph_mode_simple)
-    }
-    Text(
-        text = when {
-            simpleGraphs -> "U"
-            upstreamMode -> stringResource(UiStrings.graph_mode_detailed_short)
-            else         -> stringResource(UiStrings.graph_mode_simple_short)
-        },
-        style = if (large) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleMedium,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier
-            .clickable(role = Role.Button) {
-                setGraphMode(preferences, when {
-                    simpleGraphs -> "U"
-                    upstreamMode -> "D"
-                    else         -> "S"
-                })
-            }
-            .padding(horizontal = if (large) 12.dp else 8.dp, vertical = if (large) 6.dp else 4.dp)
-            .semantics { contentDescription = name }
-    )
-}
-
-/**
  * The profile row, on its own line above the BG circle and the chips (2026-12-04, per explicit request; it was the top line
  * of the chips, beside the circle). The profile starts at the left edge; the tier chip and the loop icon are at the right,
  * clear of the layout switch button (see [LocalTopEndButtonInset]).
@@ -384,8 +346,12 @@ internal val LocalTopEndButtonInset = compositionLocalOf<Dp> { 0.dp }
  */
 internal val LocalOverviewWideLandscape = compositionLocalOf<MutableState<Boolean>?> { null }
 
+/** Set by the overview in any landscape layout: the top bar then shows the S/U/D chips (2026-12-19). */
+internal val LocalOverviewLandscapeChips = compositionLocalOf<MutableState<Boolean>?> { null }
+
 /** True inside the wide landscape overview, where the top bar's S/U/D chips replace the letter in the sensitivity row. */
-internal val LocalHideGraphModeLetter = compositionLocalOf { false }
+/** True where the top bar shows the S/U/D chips (any landscape layout), so the sensitivity row leaves them out. */
+internal val LocalHideGraphModeChips = compositionLocalOf { false }
 
 /** Puts the graphs in mode "S" (simple), "U" (upstream) or "D" (detailed). This device only. */
 private fun setGraphMode(preferences: Preferences, mode: String) {
@@ -406,8 +372,9 @@ private fun setGraphMode(preferences: Preferences, mode: String) {
 }
 
 /**
- * The S/U/D chips beside the search field in the wide landscape layout (2026-12-09, per explicit request): the current graph
- * mode is selected and a tap goes straight to that mode. Same settings as the letter in the sensitivity row.
+ * The S/U/D chips: beside the search field in landscape (2026-12-09, per explicit request; every landscape layout since
+ * 2026-12-19), and at the end of the sensitivity row in portrait. The current graph mode is selected and a tap goes
+ * straight to that mode. This device only.
  */
 @Composable
 internal fun GraphModeChips() {
@@ -420,12 +387,17 @@ internal fun GraphModeChips() {
         upstreamGraphs -> "U"
         else           -> "D"
     }
+    val modes = listOf(
+        Triple("S", stringResource(UiStrings.graph_mode_simple_short), stringResource(UiStrings.graph_mode_simple_name)),
+        Triple("U", stringResource(UiStrings.graph_mode_upstream_short), stringResource(UiStrings.graph_mode_upstream_name)),
+        Triple("D", stringResource(UiStrings.graph_mode_detailed_short), stringResource(UiStrings.graph_mode_detailed_name))
+    )
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-        for ((mode, name) in listOf("S" to "Simple graphs", "U" to "Upstream graphs", "D" to "Detailed graphs")) {
+        for ((mode, letter, name) in modes) {
             FilterChip(
                 selected = mode == current,
                 onClick = { setGraphMode(preferences, mode) },
-                label = { Text(mode, fontWeight = FontWeight.Bold) },
+                label = { Text(letter, fontWeight = FontWeight.Bold) },
                 modifier = Modifier.semantics { contentDescription = name }
             )
         }

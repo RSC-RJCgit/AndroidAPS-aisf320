@@ -270,7 +270,12 @@ fun OverviewScreen(
         val wideLandscapeFlag = LocalOverviewWideLandscape.current
         SideEffect { wideLandscapeFlag?.value = wideLandscape }
         DisposableEffect(wideLandscapeFlag) { onDispose { wideLandscapeFlag?.value = false } }
-        CompositionLocalProvider(LocalTopEndButtonInset provides topEndInset, LocalHideGraphModeLetter provides wideLandscape) {
+        // 2026-12-19, per explicit request: the split landscape layouts get the top bar chips too, so every landscape layout
+        // has them. Kept apart from wideLandscape above, which says that the chips column has room to grow its text.
+        val landscapeChipsFlag = LocalOverviewLandscapeChips.current
+        SideEffect { landscapeChipsFlag?.value = landscape }
+        DisposableEffect(landscapeChipsFlag) { onDispose { landscapeChipsFlag?.value = false } }
+        CompositionLocalProvider(LocalTopEndButtonInset provides topEndInset, LocalHideGraphModeChips provides landscape) {
         if (layout == OverviewLayout.TABLET) {
             OverviewScreenTablet(
                 profileName = profileName,
