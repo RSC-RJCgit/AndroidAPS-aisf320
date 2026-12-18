@@ -62,6 +62,21 @@ class CalculationWorkflowImpl @Inject constructor(
     ) {
         aapsLogger.debug(LTag.WORKER, "Starting calculation worker: $reason to ${dateUtil.dateAndTimeAndSecondsString(end)}")
 
+        // 2026-12-19, per explicit request: keep the graph window rolling while the screen is off.
+        // Every prepare worker below builds its series against overviewData.fromTime/toTime/endTime
+        // (PrepareBgDataWorker queries that range, PrepareBasalDataWorker walks it minute by minute),
+        // but initRange() is called from OverviewFragment.updateGraph(), which only runs while the
+        // fragment is drawing. With the screen off the window froze at the last on-screen redraw, so
+        // every run of this chain filled the series for an old right-hand edge. On unlock the fragment
+        // re-anchored the window while the series still stopped short, and the graph looked behind until
+        // the resume rebuild (see OverviewFragment.onResume) caught up - "the graph has to refresh as
+        // though it has not been updating", reported 2026-12-19.
+        // Only when the overview is off screen: while it is on screen the fragment re-anchors on every
+        // redraw anyway, and initRange() resets endTime to toTime, which would take away the prediction
+        // room that OverviewFragment.extendEndTimeForPredictions() adds. History browsing is untouched,
+        // because it runs as HISTORY_CALCULATION with its own OverviewData.
+        if (job == MAIN_CALCULATION && !overviewData.overviewResumed) overviewData.initRange()
+
         WorkManager.getInstance(context)
             .beginUniqueWork(
                 job, ExistingWorkPolicy.REPLACE,
