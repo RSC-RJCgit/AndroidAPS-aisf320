@@ -61,7 +61,12 @@ fun Nav24hGraphCompose(
     val nowColor = MaterialTheme.colorScheme.onSurface
 
     val rangeStart = derivedTimeRange?.first ?: return
-    val rangeEnd = derivedTimeRange.second
+    // The current time, not the end of the window the main graph uses. With predictions on, that window reaches hours into
+    // the future, and the strip then ended well past now: the band stopped short of the right edge while the graphs were
+    // still following the current time (2026-12-18, reported). The maxOf keeps the whole band in view when the main graph
+    // is dragged forward into the forecast.
+    val rangeEnd = maxOf(nowTimestamp, visibleRange?.second ?: nowTimestamp)
+        .coerceAtMost(derivedTimeRange.second)
     if (rangeEnd <= rangeStart) return
     val span = (rangeEnd - rangeStart).toDouble()
 
