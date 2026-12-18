@@ -18,6 +18,27 @@ class MjCycleTest {
         assertNull(pp50Off(bg = 100.0))
     }
 
+    // 2026-12-19: block 7. 5.5 mmol is 99.1 mg/dL and a delta of 0.02 mmol per 5 minutes is 0.36 mg/dL.
+    @Test
+    fun pp50OffReleasesAt55InTheDeepNight() {
+        assertEquals("7", pp50Off(bg = 99.1, minuteOfDay = 2 * 60, delta = 0.36, shortDelta = 0.54, longDelta = 0.54))
+    }
+
+    @Test
+    fun pp50OffKeepsThe50WhenFallingAt55() {
+        assertNull(pp50Off(bg = 99.1, minuteOfDay = 2 * 60, delta = -0.36, shortDelta = 0.54, longDelta = 0.54))
+    }
+
+    @Test
+    fun pp50OffStaysClosedBefore2am() {
+        assertNull(pp50Off(bg = 99.1, minuteOfDay = 60 + 30, delta = 0.36, shortDelta = 0.54, longDelta = 0.54))
+    }
+
+    @Test
+    fun pp50OffStaysClosedAfter5am() {
+        assertNull(pp50Off(bg = 99.1, minuteOfDay = 5 * 60, delta = 0.36, shortDelta = 0.54, longDelta = 0.54))
+    }
+
     @Test
     fun moreMjHypoPathSetsMj2() {
         assertEquals("MJ2", moreMj())
@@ -85,15 +106,21 @@ class MjCycleTest {
         assertFalse(mj3OldShouldFire(ready = true, mj2 = true, minuteOfDay = 2 * 60 + 30))
     }
 
-    private fun pp50Off(bg: Double = 120.0): String? =
+    private fun pp50Off(
+        bg: Double = 120.0,
+        minuteOfDay: Int = 10 * 60,
+        delta: Double = 0.0,
+        shortDelta: Double = 0.0,
+        longDelta: Double = 0.0,
+    ): String? =
         pp50OffBlock(
             ready = true,
             lowBgRecent = true,
-            minuteOfDay = 10 * 60,
+            minuteOfDay = minuteOfDay,
             bg = bg,
-            delta = 0.0,
-            shortDelta = 0.0,
-            longDelta = 0.0,
+            delta = delta,
+            shortDelta = shortDelta,
+            longDelta = longDelta,
             iob = 1.0,
             cob = 0.0,
             cannulaHours = 1.0,

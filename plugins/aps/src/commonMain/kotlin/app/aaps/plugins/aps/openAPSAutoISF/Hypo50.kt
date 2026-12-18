@@ -136,6 +136,13 @@ internal fun pp50OffBlock(
         delta > 0.9 && shortDelta > 0.9 && longDelta > 0.9 && cannulaH >= 3.0
     val block5 = overnight && bg >= 117.1 && delta > 0.9 && shortDelta > 0.9 && longDelta > 0.9
     val block6 = acceWeight <= 0.1 && bg >= 99.1 && delta > 1.8 && shortDelta > 1.8
+    // Block 7, 2026-12-19: the deep night releases at 5.5, not at 6.0. Blocks 1 to 4 need 6.0 and block 5 needs 6.5, so
+    // after 01:00 the 50% is held until the glucose has climbed to 6.0, which makes the release late by exactly the time
+    // that climb takes. The tier rules queue behind it, because nightLowFloorMinutes() needs a plain permanent 100%
+    // profile. 19 Dec Live: Set50 started 23:45, the glucose left 5.5 at about 02:10, PP50.Off fired at 02:44, the night
+    // floor at 02:45 and the standard switch at 03:03. All three deltas must be above zero, so a glucose drifting down at
+    // 5.5 keeps the 50%.
+    val block7 = minuteInWindow(minuteOfDay, 2 * 60, 5 * 60) && bg >= 99.1 && delta > 0.0 && shortDelta > 0.0 && longDelta > 0.0
     return when {
         block1 -> "1"
         block2 -> "2"
@@ -143,6 +150,7 @@ internal fun pp50OffBlock(
         block4 -> "4"
         block5 -> "5"
         block6 -> "6"
+        block7 -> "7"
         else -> null
     }
 }
