@@ -1234,6 +1234,29 @@ fun GraphsSection(
                         shareScroll(finger, driverAt(fingerIndex), fingerIndex)
                     }
                 }
+                // A graph can be left behind. Its layout was not known when the others were moved, so the copy was
+                // skipped (see scrollForGraph), and nothing put it right afterwards: it stayed where it was, usually
+                // on its own last pixel, while the main graph showed another time. Seen on the iPhone on 19 Dec at
+                // 23:13: graph 4 sat on its own maximum with the main graph some hours back, and no touch moved it.
+                // Once the finger is off the graphs, line every graph up with the main one again. This cannot fight a
+                // drag, because it waits for the touch window to pass, and it does nothing when a graph is already
+                // where it belongs.
+                if (!recentTouch() && dateUtil.now() > skipInteractionUntilMs[0] && !zoomSettling) {
+                    suspend fun realign(state: VicoScrollState, name: String) {
+                        val want = scrollForGraph(bgScroll, state) ?: return
+                        val own = state.value
+                        if (!own.isFinite() || !want.isFinite() || abs(own - want) <= 1f) return
+                        graphViewModel.graphSyncLog(
+                            "realign",
+                            "$name was left at $own, its own max is ${state.maxValue}, the main graph is at $bgScroll of $bgMax - putting it at $want"
+                        )
+                        state.copyPixelsIfDifferent(want, null)
+                    }
+                    realign(beltScrollState, "belt")
+                    realign(iobScrollState, "graph 0 (iob)")
+                    if (showGraph5Now.value) realign(g5ScrollState, "graph 5")
+                    for (i in 0 until activeCount) realign(secScrollStates[i], "graph ${i + 1} (sec$i)")
+                }
                 // A pinch on any graph sets the same width on every graph, including the main one.
                 // A small change counts. The old check waited for a big jump, so a normal pinch was
                 // written back and the other graphs never changed width.
