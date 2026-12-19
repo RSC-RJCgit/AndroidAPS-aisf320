@@ -1047,9 +1047,17 @@ fun GraphsSection(
                         // Those two need opposite repairs. now == asked says the copy landed and was undone; now == max says it
                         // did not take. Read it with the "ignored" line of the same tick.
                         if (stuck != null) {
+                            // 2026-12-19, per explicit request: which scroll state object this is. The settled line showed the
+                            // copy landing to the decimal and the graph back on its own maximum five seconds later, and Vico
+                            // cannot be the one putting it back: its auto scroll is off by default, it applies the initial
+                            // scroll once, and its only other move needs the first time or the step to change, which the log
+                            // shows constant. Nothing here scrolls a lower graph to its end after it is made, so the open
+                            // question is whether the state object itself is new. A new object starts on Scroll.Absolute.End,
+                            // which is exactly where the graph keeps turning up. An id that changes from tick to tick says the
+                            // state is being built again; an id that stays says something else writes the value.
                             graphViewModel.graphSyncLog(
                                 "shareScroll settled",
-                                "graph $graphIndex asked=$asked now=${stuck.value} max=${stuck.maxValue}"
+                                "graph $graphIndex asked=$asked now=${stuck.value} max=${stuck.maxValue} id=${stuck.hashCode()}"
                             )
                         }
                         return

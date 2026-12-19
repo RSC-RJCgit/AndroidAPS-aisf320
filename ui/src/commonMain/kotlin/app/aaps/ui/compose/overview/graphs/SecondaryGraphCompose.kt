@@ -1061,7 +1061,10 @@ fun SecondaryGraphCompose(
             style = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 10.sp)
         ),
         guideline = LineComponent(fill = Fill(AapsTheme.generalColors.graphGrid))
-    ).takeUnless { simpleGraph } // Simple graphs: no time axis at all, so its space goes to the plot (2026-11-21, per explicit request)
+    )
+    // Simple graphs had no time axis at all from 2026-11-21, so its space went to the plot. Back on every graph
+    // (2026-12-19, per explicit request): with the graph heights raised there is room for it, and without the axis the
+    // dotted hour lines went too, so a spike on the steps graph could not be lined up against the main graph.
 
     val latestStepsData by rememberUpdatedState(stepsData)
     val display by viewModel.graphDisplay.collectAsStateWithLifecycle()
