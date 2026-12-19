@@ -553,7 +553,26 @@ fun GraphsSection(
     }
     val allGraphsRendered = expectedGraphs.all { renderedGraphs[it] == true }
     val latestAllGraphsRendered by rememberUpdatedState(allGraphsRendered)
-    var graphsReady by remember(bgScrollState, bgZoomState, graphConfig, showGraph5, basalSnapshot, derivedTimeRange) { mutableStateOf(false) }
+    // 2026-12-19: basalSnapshot and derivedTimeRange are deliberately NOT keys here. A client that follows a busy
+    // master gets a new TemporaryBasal row every second or two, and each one reset this to false, so holdGraphFrame
+    // kept drawing the frame from before and the graphs looked frozen for minutes on end (iPhone 19 Dec 19:17-19:21,
+    // fifteen rebuilds in four minutes, and no touch reached the graphs at all in that time). Data that only changes
+    // what a chart draws is updated in place. The held frame is for a real rebuild: a new scroll state, a config
+    // change, or graph 5 appearing.
+    var graphsReady by remember(bgScrollState, bgZoomState, graphConfig, showGraph5) { mutableStateOf(false) }
+    // How often the basal data changed since the graphs were last built, for the "ready" line below (2026-12-19).
+    val basalChanges = remember(bgScrollState, bgZoomState) { intArrayOf(0) }
+    LaunchedEffect(basalSnapshot) { basalChanges[0]++ }
+    // What made the graphs build again, so the log tells a rebuild from a freeze (2026-12-19). The first pass is
+    // the first build, not a rebuild, so it says nothing.
+    val rebuildSeen = remember { booleanArrayOf(false) }
+    LaunchedEffect(graphConfig, showGraph5) {
+        if (!rebuildSeen[0]) {
+            rebuildSeen[0] = true
+            return@LaunchedEffect
+        }
+        graphViewModel.graphSyncLog("rebuild", "graph config or graph 5 changed - every graph is built again")
+    }
     val graphsHiddenSince = remember(bgScrollState, bgZoomState) { dateUtil.now() }
     val positionSettled = placedOnNow || (bgScrollState.maxValue.isFinite() && bgScrollState.maxValue <= 24f)
     // U mode: upstream's IOB graph does not report its visible range
@@ -569,7 +588,10 @@ fun GraphsSection(
         withFrameNanos { }
         if (!latestAllGraphsRendered) return@LaunchedEffect
         graphsReady = true
-        graphViewModel.graphSyncLog("ready", "all graph models drawn after ${dateUtil.now() - graphsHiddenSince} ms")
+        graphViewModel.graphSyncLog(
+            "ready",
+            "all graph models drawn after ${dateUtil.now() - graphsHiddenSince} ms, basal changes since the graphs were made: ${basalChanges[0]}"
+        )
     }
     // 2026-11-27, per explicit request: never stay hidden. 27 Nov 21:53 (Windows client) the graphs stayed hidden for 3 minutes
     // because one graph never reported it was drawn, until a D/S/U switch rebuilt them. With data in place, they are shown
@@ -857,7 +879,7 @@ fun GraphsSection(
     var lastMainZoom by remember { mutableFloatStateOf(Float.NaN) }
     val lastFollowerScroll = remember { FloatArray(8) { Float.NaN } }
     val lastFollowerZoom = remember { FloatArray(8) { Float.NaN } }
-    // Which graphs are parked on their own last pixel right now (2026-12-19, for the freeze watch below).
+    // Which graphs are parked on their own last pixel right now (2026-12-19, for the stuck log below).
     val followerPinned = remember { BooleanArray(8) }
     // When any graph's zoom last changed, see ZOOM_SETTLE_MS
     val lastZoomChangeMs = remember { longArrayOf(0L) }
