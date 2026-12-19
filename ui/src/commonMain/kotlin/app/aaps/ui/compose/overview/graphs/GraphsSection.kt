@@ -857,6 +857,8 @@ fun GraphsSection(
     var lastMainZoom by remember { mutableFloatStateOf(Float.NaN) }
     val lastFollowerScroll = remember { FloatArray(8) { Float.NaN } }
     val lastFollowerZoom = remember { FloatArray(8) { Float.NaN } }
+    // Which graphs are parked on their own last pixel right now (2026-12-19, for the freeze watch below).
+    val followerPinned = remember { BooleanArray(8) }
     // When any graph's zoom last changed, see ZOOM_SETTLE_MS
     val lastZoomChangeMs = remember { longArrayOf(0L) }
     // 2026-10-20: why the main graph was set up again. A whole new graph area ("sectionShown") is a new screen; a
@@ -900,6 +902,30 @@ fun GraphsSection(
                 if (!bgScroll.isFinite() || !bgMax.isFinite()) return@collect
                 val bgZoom = bgZoomState.value
                 val zoomOk = bgZoom.isFinite() && bgZoom > 0f
+                // 2026-12-19: a graph sitting on its own last pixel cannot move, so it never reports a place, and
+                // every other line in this log stays silent about it. That is the freeze seen on the phone: the graph
+                // under the finger does not follow. Log it once when it starts and once when it ends, not every tick.
+                if (placedOnNow && bgMax > 24f) {
+                    val followers = buildList {
+                        add("iob" to iobScrollState)
+                        for (i in 0 until activeCount) add("sec$i" to secScrollStates[i])
+                        if (showGraph5Now.value) add("g5" to g5ScrollState)
+                    }
+                    // The main graph is well away from its own end, so no other graph should be parked on its end.
+                    val mainAwayFromEnd = bgMax - bgScroll > 48f
+                    followers.forEachIndexed { i, (name, state) ->
+                        val own = state.value
+                        val ownMax = state.maxValue
+                        val pinned = mainAwayFromEnd && own.isFinite() && ownMax.isFinite() && ownMax > 24f && ownMax - own <= 1f
+                        if (i < followerPinned.size && pinned != followerPinned[i]) {
+                            followerPinned[i] = pinned
+                            graphViewModel.graphSyncLog(
+                                if (pinned) "stuck started" else "stuck ended",
+                                "graph $i ($name) own=$own ownMax=$ownMax bgScroll=$bgScroll bgMax=$bgMax"
+                            )
+                        }
+                    }
+                }
                 // The first layout often stores the start as 0, or at the axis end, which can be
                 // the next hour. Once there is a real width, put the current time on the right edge.
                 if (!placedOnNow && bgMax > 24f && (fitWholeWindow || range != null)) {
