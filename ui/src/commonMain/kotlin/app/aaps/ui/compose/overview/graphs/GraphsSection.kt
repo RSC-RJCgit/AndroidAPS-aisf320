@@ -1020,11 +1020,22 @@ fun GraphsSection(
                     val count = activeCount
                     return if (secondaryIndex < count) secScrollStates[secondaryIndex] else g5ScrollState
                 }
-                suspend fun shareScroll(place: Float, driver: VicoScrollState?) {
+                suspend fun shareScroll(place: Float, driver: VicoScrollState?, graphIndex: Int = -1) {
                     if (!recentTouch() || (followNow && dateUtil.now() <= skipInteractionUntilMs[0])) {
                         // No finger on the graphs: a lower graph moved by itself (startup position, rebuild). It must not
                         // pull the main graph away from the current time. Put the lower graphs back on the main graph's place.
-                        graphViewModel.graphSyncLog("shareScroll ignored", "place=$place bgScroll=$bgScroll bgMax=$bgMax")
+                        // 2026-12-19, per explicit request: which graph reported the place, and what the copy below tries to
+                        // put on it. The iPhone log showed this line every 2 seconds with an unchanged place (19 Dec 11:30 local,
+                        // 35 s and then 70 s), so the copy was not holding, but the line said neither which graph it was nor what
+                        // value it was given. graphIndex is the place in the list this tick reads: 0 is the IOB graph, 1 upwards
+                        // are the secondary graphs in order, and the last one is graph 5 while it is shown. -1 means the caller
+                        // had no index, so the place came from an earlier share and not from one graph.
+                        val stuck = if (graphIndex >= 0) driverAt(graphIndex) else null
+                        graphViewModel.graphSyncLog(
+                            "shareScroll ignored",
+                            "graph $graphIndex place=$place bgScroll=$bgScroll bgMax=$bgMax " +
+                                "own=${stuck?.value} ownMax=${stuck?.maxValue} copying=${stuck?.let { scrollForGraph(bgScroll, it) }}"
+                        )
                         beltScrollState.copyPixelsIfDifferent(scrollForGraph(bgScroll, beltScrollState), null)
                         iobScrollState.copyPixelsIfDifferent(scrollForGraph(bgScroll, iobScrollState), null)
                         if (showGraph5Now.value) g5ScrollState.copyPixelsIfDifferent(scrollForGraph(bgScroll, g5ScrollState), null)
@@ -1073,7 +1084,7 @@ fun GraphsSection(
                         }
                     }
                     if (newer != null) {
-                        shareScroll(newer, driverAt(newerIndex))
+                        shareScroll(newer, driverAt(newerIndex), newerIndex)
                     } else {
                         val place = pendingScroll[0]
                         shareScroll(place, drivingScroll[0])
@@ -1103,7 +1114,7 @@ fun GraphsSection(
                         }
                     }
                     if (finger != null && finger.isFinite()) {
-                        shareScroll(finger, driverAt(fingerIndex))
+                        shareScroll(finger, driverAt(fingerIndex), fingerIndex)
                     }
                 }
                 // A pinch on any graph sets the same width on every graph, including the main one.
@@ -1162,7 +1173,7 @@ fun GraphsSection(
                             // graph ended the same width but on a different time, until a drag lined them up again.
                             val pinchedPlace = states.getOrNull(zoomFingerIndex)?.first
                             graphViewModel.graphSyncLog("pinch", "graph=$zoomFingerIndex zoom=$zoomFinger place=$pinchedPlace bgScroll=$bgScroll")
-                            if (pinchedPlace != null && pinchedPlace.isFinite()) shareScroll(pinchedPlace, driverAt(zoomFingerIndex))
+                            if (pinchedPlace != null && pinchedPlace.isFinite()) shareScroll(pinchedPlace, driverAt(zoomFingerIndex), zoomFingerIndex)
                         } else if (lastMainZoom.isNaN()) {
                             lastMainZoom = bgZoom
                             appliedZoom[0] = bgZoom
