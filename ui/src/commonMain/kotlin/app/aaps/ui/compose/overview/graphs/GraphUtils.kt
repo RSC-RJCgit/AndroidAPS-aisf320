@@ -1442,6 +1442,12 @@ class ChartGeometry(
 class ChartGeometryHolder {
 
     var value: ChartGeometry? = null
+
+    /**
+     * How many times the graph has been drawn (2026-12-19, for the graph sync log). A plain counter, not Compose state,
+     * so reading it starts no recomposition. It says whether the graph was drawn again between two ticks of the sync.
+     */
+    var draws: Int = 0
 }
 
 /**
@@ -1454,6 +1460,7 @@ class ChartGeometryReporter(private val holder: ChartGeometryHolder) : Decoratio
         with(context) {
             val xStep = ranges.xStep
             if (xStep == 0.0 || zoom <= 0f || layerDimensions.xSpacing <= 0f) return
+            holder.draws++
             holder.value = ChartGeometry(
                 minX = ranges.minX,
                 xStep = xStep,

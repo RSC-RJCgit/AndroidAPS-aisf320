@@ -476,6 +476,8 @@ fun GraphsSection(
     // graph's big markers give it other pixel steps than the lower graphs, so the same pixels or zoom factor meant another time.
     // The sync below works in main (BG) graph units: a lower graph's values are turned into them when read, and back into
     // that graph's own units when written. A graph without a layout yet (or the belt, which is not drawn) is left as it is.
+    // A scope for the graph sync log alone, declared here because the sync runs above zoomScope (2026-12-19).
+    val graphLogScope = rememberCoroutineScope()
     val bgGeometry = remember { ChartGeometryHolder() }
     val iobGeometry = remember { ChartGeometryHolder() }
     val g5Geometry = remember { ChartGeometryHolder() }
@@ -485,6 +487,13 @@ fun GraphsSection(
         scroll === iobScrollState -> iobGeometry.value
         scroll === g5ScrollState  -> g5Geometry.value
         else                      -> secScrollStates.indexOfFirst { it === scroll }.takeIf { it >= 0 }?.let { secGeometry[it].value }
+    }
+    // The holder itself, not only its value: the graph sync log reads its draw counter (2026-12-19).
+    fun holderOf(scroll: VicoScrollState): ChartGeometryHolder? = when {
+        scroll === bgScrollState  -> bgGeometry
+        scroll === iobScrollState -> iobGeometry
+        scroll === g5ScrollState  -> g5Geometry
+        else                      -> secScrollStates.indexOfFirst { it === scroll }.takeIf { it >= 0 }?.let { secGeometry[it] }
     }
     fun geometryOfZoom(zoom: VicoZoomState): ChartGeometry? = when {
         zoom === bgZoomState  -> bgGeometry.value
@@ -1072,6 +1081,25 @@ fun GraphsSection(
                                 "shareScroll settled",
                                 "graph $graphIndex asked=$asked now=${stuck.value} max=${stuck.maxValue} id=${stuck.hashCode()}"
                             )
+                            // 2026-12-19, per explicit request: the same value read again a moment later, and how many times
+                            // the graph was drawn in between. The copy lands to the decimal and the graph is back on its own
+                            // maximum five seconds later, and nothing in Vico can be writing it: its auto scroll is off, it
+                            // applies the initial scroll once, the state object is never built again (the id holds), its one
+                            // other move needs the first x or the step to change and the log shows both unchanged, and its
+                            // clamp can only pull a value down. So this splits the question in two. Still the asked value
+                            // after the wait means the copy holds and something resets it later in the five seconds. Back on
+                            // the maximum already means the reset comes with the next frame, and the draw count says whether
+                            // the graph was drawn in between. Read in its own job so the sync does not wait for it.
+                            val holder = holderOf(stuck)
+                            val drawsBefore = holder?.draws
+                            graphLogScope.launch {
+                                delay(300)
+                                graphViewModel.graphSyncLog(
+                                    "shareScroll later",
+                                    "graph $graphIndex asked=$asked after300ms=${stuck.value} max=${stuck.maxValue} " +
+                                        "drawsBefore=$drawsBefore drawsNow=${holder?.draws}"
+                                )
+                            }
                         }
                         return
                     }
