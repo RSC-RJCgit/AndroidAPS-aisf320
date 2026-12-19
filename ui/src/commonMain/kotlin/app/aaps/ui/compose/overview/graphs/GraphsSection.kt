@@ -1031,15 +1031,27 @@ fun GraphsSection(
                         // are the secondary graphs in order, and the last one is graph 5 while it is shown. -1 means the caller
                         // had no index, so the place came from an earlier share and not from one graph.
                         val stuck = if (graphIndex >= 0) driverAt(graphIndex) else null
+                        val asked = stuck?.let { scrollForGraph(bgScroll, it) }
                         graphViewModel.graphSyncLog(
                             "shareScroll ignored",
                             "graph $graphIndex place=$place bgScroll=$bgScroll bgMax=$bgMax " +
-                                "own=${stuck?.value} ownMax=${stuck?.maxValue} copying=${stuck?.let { scrollForGraph(bgScroll, it) }}"
+                                "own=${stuck?.value} ownMax=${stuck?.maxValue} copying=$asked"
                         )
                         beltScrollState.copyPixelsIfDifferent(scrollForGraph(bgScroll, beltScrollState), null)
                         iobScrollState.copyPixelsIfDifferent(scrollForGraph(bgScroll, iobScrollState), null)
                         if (showGraph5Now.value) g5ScrollState.copyPixelsIfDifferent(scrollForGraph(bgScroll, g5ScrollState), null)
                         for (i in 0 until activeCount) secScrollStates[i].copyPixelsIfDifferent(scrollForGraph(bgScroll, secScrollStates[i]), null)
+                        // 2026-12-19, per explicit request: what the graph reads back straight after the copy. The line above
+                        // showed graph 1 on its own maximum on every tick, 72 px away from the value it had just been given, so
+                        // either the copy lands and something puts it back before the next tick, or the copy never takes at all.
+                        // Those two need opposite repairs. now == asked says the copy landed and was undone; now == max says it
+                        // did not take. Read it with the "ignored" line of the same tick.
+                        if (stuck != null) {
+                            graphViewModel.graphSyncLog(
+                                "shareScroll settled",
+                                "graph $graphIndex asked=$asked now=${stuck.value} max=${stuck.maxValue}"
+                            )
+                        }
                         return
                     }
                     graphViewModel.graphSyncLog("shareScroll", "place=$place bgScroll=$bgScroll bgMax=$bgMax placedOnNow=$placedOnNow followNowWas=$followNow")
