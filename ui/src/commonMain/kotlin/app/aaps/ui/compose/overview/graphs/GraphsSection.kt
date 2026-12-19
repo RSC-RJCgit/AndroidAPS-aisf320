@@ -508,11 +508,19 @@ fun GraphsSection(
         else                      -> secScrollStates.indexOfFirst { it === scroll }.takeIf { it >= 0 }?.let { secZoomStates[it].value } ?: 0f
     }
     /** A main graph scroll as the scroll that shows the same time on [target]. */
-    fun scrollForGraph(mainScroll: Float, target: VicoScrollState): Float =
-        convertScroll(mainScroll, bgGeometry.value, bgZoomState.value, geometryOf(target), zoomFor(target))
-    /** [scroll] of [source] in main graph units. */
+    // Null when the target graph's layout or zoom is not known yet, so the copy sites leave it alone rather than
+    // writing the main graph's own pixels into a graph of a different width (2026-12-19).
+    fun scrollForGraph(mainScroll: Float, target: VicoScrollState): Float? =
+        convertScrollOrNull(mainScroll, bgGeometry.value, bgZoomState.value, geometryOf(target), zoomFor(target))
+    /**
+     * [scroll] of [source] in main graph units, or NaN when that cannot be worked out.
+     *
+     * NaN rather than the scroll itself (2026-12-19): a graph reports a zoom of 0 until it has been measured once, and
+     * handing its own pixels back as though they were the main graph's made the sync read a move the graph never made.
+     * The scan below skips a graph whose place is not finite, so it is left alone until it has a layout.
+     */
     fun scrollInMain(scroll: Float, source: VicoScrollState): Float =
-        convertScroll(scroll, geometryOf(source), zoomFor(source), bgGeometry.value, bgZoomState.value)
+        convertScrollOrNull(scroll, geometryOf(source), zoomFor(source), bgGeometry.value, bgZoomState.value) ?: Float.NaN
     fun zoomForGraph(mainZoom: Float, target: VicoZoomState): Float = convertZoom(mainZoom, bgGeometry.value, geometryOfZoom(target))
     fun zoomInMain(zoom: Float, source: VicoZoomState): Float = convertZoom(zoom, geometryOfZoom(source), bgGeometry.value)
 
@@ -2296,10 +2304,10 @@ internal fun GraphSeriesBottomSheet(
 // Vico waits until the finger is off a chart before scroll() runs. Calling it on the chart
 // under the finger blocks every chart copied after that one, so the drag never reaches them.
 // `skip` is that chart. A chart already at the target is left alone too.
-private suspend fun VicoScrollState.copyPixelsIfDifferent(place: Float, skip: VicoScrollState? = null) {
-    if (this === skip) return
+private suspend fun VicoScrollState.copyPixelsIfDifferent(place: Float?, skip: VicoScrollState? = null) {
+    if (this === skip || place == null) return
     val current = value
-    if (!current.isFinite() || abs(current - place) <= 1f) return
+    if (!current.isFinite() || !place.isFinite() || abs(current - place) <= 1f) return
     scroll(Scroll.Absolute.pixels(place))
 }
 

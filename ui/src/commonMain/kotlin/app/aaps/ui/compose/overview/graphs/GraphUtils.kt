@@ -1482,10 +1482,21 @@ fun rememberChartGeometryReporter(holder: ChartGeometryHolder?): ChartGeometryRe
  * The [scroll] of a graph laid out as [from] (at zoom [fromZoom]) turned into the scroll that shows the same time at the
  * left edge of a graph laid out as [to] (at [toZoom]). Without both layouts it is returned as it is.
  */
-fun convertScroll(scroll: Float, from: ChartGeometry?, fromZoom: Float, to: ChartGeometry?, toZoom: Float): Float {
-    if (from == null || to == null || !scroll.isFinite() || fromZoom <= 0f || toZoom <= 0f) return scroll
+fun convertScroll(scroll: Float, from: ChartGeometry?, fromZoom: Float, to: ChartGeometry?, toZoom: Float): Float =
+    convertScrollOrNull(scroll, from, fromZoom, to, toZoom) ?: scroll
+
+/**
+ * [scroll] of [from] in [to]'s own pixels, or null when it cannot be worked out.
+ *
+ * Null where [convertScroll] gives the scroll back unchanged. A caller that only compares may use the unchanged
+ * value, but a caller that WRITES must not: the two graphs have different widths, so the main graph's pixels put a
+ * lower graph in the wrong place, and the sync then reads that as the graph moving itself and copies over it
+ * (2026-12-19, found on the desktop: the IOB graph kept jumping back to the main graph's own scroll value).
+ */
+fun convertScrollOrNull(scroll: Float, from: ChartGeometry?, fromZoom: Float, to: ChartGeometry?, toZoom: Float): Float? {
+    if (from == null || to == null || !scroll.isFinite() || fromZoom <= 0f || toZoom <= 0f) return null
     val converted = to.scrollFor(from.xAt(scroll, fromZoom), toZoom)
-    return if (converted.isFinite()) converted else scroll
+    return if (converted.isFinite()) converted else null
 }
 
 /** A zoom factor for [from] turned into the factor that shows the same minutes per width on [to]. */
