@@ -275,6 +275,9 @@ const val STARTUP_GUARD_GAP_MINUTES = 2.0
  * Calls [onGesture] during a horizontal drag or pinch, again when it ends, and on a
  * horizontal or modified mouse wheel event. Vertical page scrolling does not count.
  *
+ * [onGestureEnd] is called every time the last finger leaves, a vertical page scroll included, so a caller
+ * that blocks itself while a page scroll runs can let itself go again.
+ *
  * Taps do not count. Scroll or zoom changes made by code do not reach here, which is the point: the
  * "use scroll or zoom on BG chart" objective must only be completed by the user.
  *
@@ -283,8 +286,9 @@ const val STARTUP_GUARD_GAP_MINUTES = 2.0
  */
 fun Modifier.onScrollOrZoomGesture(
     onVerticalScroll: () -> Unit = {},
+    onGestureEnd: () -> Unit = {},
     onGesture: () -> Unit
-): Modifier = pointerInput(onGesture, onVerticalScroll) {
+): Modifier = pointerInput(onGesture, onVerticalScroll, onGestureEnd) {
     awaitPointerEventScope {
         var downPosition: Offset? = null
         var moved = false
@@ -302,6 +306,13 @@ fun Modifier.onScrollOrZoomGesture(
 
                 pressed.isEmpty()                     -> {
                     if (moved) onGesture()
+                    // Every lift, a vertical page scroll included. onGesture fires on a lift only after a horizontal drag,
+                    // so a page scroll left the caller's "page scrolling" flag set until the next horizontal drag. The graph
+                    // sync then read the next place any graph reported as a move the graph made by itself and pulled every
+                    // graph back to the main graph's place, which is the jump back after a scroll (2026-12-19). A callback
+                    // of its own, not onGesture: onGesture also stamps the last touch time, and a page scroll must not earn
+                    // permission to navigate time.
+                    onGestureEnd()
                     downPosition = null
                     moved = false
                     verticalDrag = false

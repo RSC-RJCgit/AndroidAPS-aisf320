@@ -1374,10 +1374,17 @@ fun GraphsSection(
             }
             .graphPinchZoom { ratio, bias -> latestPinchZoom(ratio, bias) }
             .graphZoomControls(zoomStep, panStep, isHolding = { inspect.fingerDown })
-            .onScrollOrZoomGesture(onVerticalScroll = {
-                // Cancel any recent horizontal drag/fling permission as soon as a page scroll starts.
-                pageScrolling[0] = true
-            }) {
+            .onScrollOrZoomGesture(
+                onVerticalScroll = {
+                    // Cancel any recent horizontal drag/fling permission as soon as a page scroll starts.
+                    pageScrolling[0] = true
+                },
+                // The finger has left the screen, so the page scroll is over. Without this the flag stayed set until the
+                // next horizontal drag or pinch, and recentTouch() returned false the whole time, so a graph the user then
+                // dragged was pushed straight back (2026-12-19, seen in the iPhone log at 14:27 local: the steps graph
+                // reported 4646 with a finger on it and was put back to 18873).
+                onGestureEnd = { pageScrolling[0] = false }
+            ) {
                 pageScrolling[0] = false
                 lastTouchMs[0] = dateUtil.now()
             }
