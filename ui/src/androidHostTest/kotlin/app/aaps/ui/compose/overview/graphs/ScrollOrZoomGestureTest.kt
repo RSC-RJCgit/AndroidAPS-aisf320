@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
@@ -28,6 +29,10 @@ import org.robolectric.annotation.GraphicsMode
  * The "use scroll or zoom on BG chart" objective must be completed only by a real gesture. These tests check
  * that a tap does not count, that a scroll and a pinch do, and that a child which consumes the drag (as the
  * Vico chart does) does not hide the gesture.
+ *
+ * The last tests here guard the page scroll flag. The graphs block themselves from sharing a move while a page
+ * scroll runs, and before 2026-12-19 nothing told them it had ended: the flag stayed set until the next sideways
+ * drag, and in between a graph the user dragged was pushed straight back.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -38,6 +43,11 @@ class ScrollOrZoomGestureTest {
     val compose = createComposeRule()
 
     private var calls = 0
+    private var verticalCalls = 0
+    private var endCalls = 0
+
+    /** The flag the graphs keep, wired exactly as GraphsSection wires it. */
+    private var pageScrolling = false
 
     private fun setContent() {
         compose.setContent {
@@ -45,7 +55,19 @@ class ScrollOrZoomGestureTest {
                 modifier = Modifier
                     .size(300.dp)
                     .testTag("chart")
-                    .onScrollOrZoomGesture { calls++ }
+                    .onScrollOrZoomGesture(
+                        onVerticalScroll = {
+                            verticalCalls++
+                            pageScrolling = true
+                        },
+                        onGestureEnd = {
+                            endCalls++
+                            pageScrolling = false
+                        }
+                    ) {
+                        calls++
+                        pageScrolling = false
+                    }
             ) {
                 // Consumes the drag, like the chart's own scroll handling.
                 Box(
@@ -86,5 +108,46 @@ class ScrollOrZoomGestureTest {
         }
         compose.waitForIdle()
         assertThat(calls).isAtLeast(2)
+    }
+
+    @Test
+    fun verticalScroll_isNotReportedAsAGesture() {
+        setContent()
+        compose.onNodeWithTag("chart").performTouchInput { swipeUp() }
+        compose.waitForIdle()
+        assertThat(verticalCalls).isAtLeast(1)
+        assertThat(calls).isEqualTo(0)
+    }
+
+    /** The regression test for the stuck flag: a page scroll must let go once the finger leaves. */
+    @Test
+    fun verticalScroll_clearsThePageScrollFlagOnLift() {
+        setContent()
+        compose.onNodeWithTag("chart").performTouchInput { swipeUp() }
+        compose.waitForIdle()
+        assertThat(endCalls).isAtLeast(1)
+        assertThat(pageScrolling).isFalse()
+    }
+
+    @Test
+    fun horizontalScroll_leavesThePageScrollFlagClear() {
+        setContent()
+        compose.onNodeWithTag("chart").performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+        assertThat(endCalls).isAtLeast(1)
+        assertThat(pageScrolling).isFalse()
+    }
+
+    /** A page scroll and then a sideways drag: the drag must be reported, not swallowed by the flag. */
+    @Test
+    fun scrollAfterAPageScroll_isStillReported() {
+        setContent()
+        compose.onNodeWithTag("chart").performTouchInput { swipeUp() }
+        compose.waitForIdle()
+        calls = 0
+        compose.onNodeWithTag("chart").performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+        assertThat(calls).isAtLeast(2)
+        assertThat(pageScrolling).isFalse()
     }
 }
