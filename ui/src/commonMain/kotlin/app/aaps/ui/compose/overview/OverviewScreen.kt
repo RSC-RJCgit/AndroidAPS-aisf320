@@ -178,6 +178,15 @@ fun OverviewScreen(
 ) {
     val preferences = LocalPreferences.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    // 2026-12-19, per explicit request: when the whole overview screen comes and goes. The graph section was removed while the
+    // app was in the foreground and stayed away for 27 s once and for 2 min 46 s once (19 Dec, 12:52 and 12:56 local), and each
+    // of the three layouts below builds its own graph section, so the log could not say whether the section went because the
+    // layout changed under the overview or because the overview itself was replaced. A "sectionGone" with no "overviewGone"
+    // here means the overview stayed and only the layout changed.
+    DisposableEffect(Unit) {
+        graphViewModel.graphSyncLog("overviewShown", "overview screen shown")
+        onDispose { graphViewModel.graphSyncLog("overviewGone", "overview screen removed") }
+    }
     // 2026-11-27, per explicit request: every app start opens the graphs in Simple (loop phone, Virtual and clients); D/S/U still
     // switch until the next start
     if (!simpleGraphsChosenAtAppStart) {
@@ -262,6 +271,15 @@ fun OverviewScreen(
         val preferences = LocalPreferences.current
         val layoutChoice by preferences.observe(StringKey.OverviewLandscapeLayout).collectAsState()
         val layout = overviewLayout(layoutChoice, landscape, tabletScreen, splitFits, wideDesktopWindow)
+        // 2026-12-19, per explicit request: which layout is drawn, and what it was chosen from. Each of the three layouts
+        // below calls GraphsSection itself, so every change here throws away all the graph positions and zooms and builds
+        // them again. Read it with "sectionGone": the two together say whether a rotation caused the rebuild.
+        LaunchedEffect(layout, landscape, windowWidthDp) {
+            graphViewModel.graphSyncLog(
+                "overviewLayout",
+                "layout $layout landscape=$landscape widthDp=$windowWidthDp choice=$layoutChoice tablet=$tabletScreen splitFits=$splitFits"
+            )
+        }
 
         // 2026-11-26, per explicit request: keep the profile row's tier chip clear of the layout switch button below
         val topEndInset = if (landscape && splitFits && layout != OverviewLayout.SPLIT) 48.dp else 0.dp
