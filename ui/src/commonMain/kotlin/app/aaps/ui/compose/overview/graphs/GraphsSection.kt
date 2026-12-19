@@ -464,6 +464,23 @@ fun GraphsSection(
         graphConfig.secondaryGraphs.size.coerceAtMost(GraphConfig.MAX_SECONDARY_GRAPHS)
     )
 
+    // Which secondary graphs the layout below actually draws. hideG2ThroughG4 leaves the first three out, so nothing is
+    // composed for them and no chart is attached to their scroll states: scroll() does nothing and their own max never
+    // changes. The sync wrote to them all the same, and once the realign arrived it asked them to move every few seconds
+    // for as long as the app ran (iPhone 19 Dec: graph 1 left at 9551.0 with its own max stuck at 9574.0 for half an
+    // hour, fourteen realign lines, not one of which could take). Every loop in the sync reads this (2026-12-20).
+    val drawnSecondaries by rememberUpdatedState((0 until activeCount).filter { !hideG2ThroughG4 || it >= 3 })
+
+    // What each secondary graph shows, for the log, so a line names the graph rather than only its number: a reader had
+    // to guess which index was the steps graph, and guessed wrong (2026-12-20). Held in state so the log lines written
+    // from the long-lived coroutines below use the current configuration, not the one the coroutine started with.
+    val secondaryNames by rememberUpdatedState(
+        (0 until GraphConfig.MAX_SECONDARY_GRAPHS).map { i ->
+            val series = graphConfig.secondaryGraphs.getOrNull(i)?.series.orEmpty()
+            if (series.isEmpty()) "graph ${i + 1} (sec$i)" else "graph ${i + 1} (sec$i, ${series.joinToString("+") { it.name }})"
+        }
+    )
+
     // All secondary scroll/zoom states in arrays for indexed access (keyed to rebuild if state identity changes)
     val secScrollStates = remember(sec0scroll, sec1scroll, sec2scroll, sec3scroll, sec4scroll) {
         arrayOf(sec0scroll, sec1scroll, sec2scroll, sec3scroll, sec4scroll)
@@ -673,7 +690,7 @@ fun GraphsSection(
             .conflate()
             .collect { (scroll, zoom) ->
                 val skip = drivingScroll[0]
-                val count = activeCount
+                val drawn = drawnSecondaries
                 // NaN is not equal to NaN, so an unready zoom would be copied on every tick.
                 // A zoom that is not a real number is left alone. Multiplying it keeps the NaN,
                 // and the chart crashes.
@@ -683,7 +700,7 @@ fun GraphsSection(
                     if (beltZoomState.value.isFinite()) beltZoomState.copyFactorIfDifferent(zoomForGraph(zoom, beltZoomState))
                     if (iobZoomState.value.isFinite()) iobZoomState.copyFactorIfDifferent(zoomForGraph(zoom, iobZoomState))
                     if (showGraph5Now.value && g5ZoomState.value.isFinite()) g5ZoomState.copyFactorIfDifferent(zoomForGraph(zoom, g5ZoomState))
-                    for (i in 0 until count) {
+                    for (i in drawn) {
                         if (secZoomStates[i].value.isFinite()) secZoomStates[i].copyFactorIfDifferent(zoomForGraph(zoom, secZoomStates[i]))
                     }
                 }
@@ -699,7 +716,7 @@ fun GraphsSection(
                     beltScrollState.copyPixelsIfDifferent(scrollForGraph(scroll, beltScrollState), skip)
                     iobScrollState.copyPixelsIfDifferent(scrollForGraph(scroll, iobScrollState), skip)
                     if (showGraph5Now.value) g5ScrollState.copyPixelsIfDifferent(scrollForGraph(scroll, g5ScrollState), skip)
-                    for (i in 0 until count) secScrollStates[i].copyPixelsIfDifferent(scrollForGraph(scroll, secScrollStates[i]), skip)
+                    for (i in drawn) secScrollStates[i].copyPixelsIfDifferent(scrollForGraph(scroll, secScrollStates[i]), skip)
                 }
             }
     }
@@ -717,13 +734,13 @@ fun GraphsSection(
         if (!mainScroll.isFinite() || bgScrollState.maxValue <= 1f) return@LaunchedEffect
         val skip = drivingScroll[0]
         val mainZoom = bgZoomState.value
-        val count = activeCount
+        val drawn = drawnSecondaries
         if (mainZoom.isFinite() && mainZoom > 0f) {
-            for (i in 0 until count) {
+            for (i in drawn) {
                 if (secZoomStates[i].value.isFinite()) secZoomStates[i].copyFactorIfDifferent(zoomForGraph(mainZoom, secZoomStates[i]))
             }
         }
-        for (i in 0 until count) secScrollStates[i].copyPixelsIfDifferent(scrollForGraph(mainScroll, secScrollStates[i]), skip)
+        for (i in drawn) secScrollStates[i].copyPixelsIfDifferent(scrollForGraph(mainScroll, secScrollStates[i]), skip)
     }
 
     // Back in the foreground (2026-11-16, per explicit request): on iOS the graphs stay alive in the background, so after
@@ -818,7 +835,7 @@ fun GraphsSection(
                 beltScrollState.copyPixelsIfDifferent(scrollForGraph(mainScroll, beltScrollState), null)
                 iobScrollState.copyPixelsIfDifferent(scrollForGraph(mainScroll, iobScrollState), null)
                 if (showGraph5Now.value) g5ScrollState.copyPixelsIfDifferent(scrollForGraph(mainScroll, g5ScrollState), null)
-                for (i in 0 until activeCount) secScrollStates[i].copyPixelsIfDifferent(scrollForGraph(mainScroll, secScrollStates[i]), null)
+                for (i in drawnSecondaries) secScrollStates[i].copyPixelsIfDifferent(scrollForGraph(mainScroll, secScrollStates[i]), null)
             }
             if (visible == null) continue
             // Now off either edge (2026-11-16): a window that starts after now does not show it either. Compared as times
@@ -888,7 +905,10 @@ fun GraphsSection(
     val lastFollowerScroll = remember { FloatArray(8) { Float.NaN } }
     val lastFollowerZoom = remember { FloatArray(8) { Float.NaN } }
     // Which graphs are parked on their own last pixel right now (2026-12-19, for the stuck log below).
-    val followerPinned = remember { BooleanArray(8) }
+    // Keyed by the graph's name, not by its place in the list below: that list grows and shrinks with the graph count
+    // and with graph 5, so a flag read at one length described a different graph at another. That is why one "stuck
+    // started" for the IOB graph in the log of 19 Dec has no end (2026-12-20).
+    val followerPinned = remember { mutableMapOf<String, Boolean>() }
     // When any graph's zoom last changed, see ZOOM_SETTLE_MS
     val lastZoomChangeMs = remember { longArrayOf(0L) }
     // 2026-10-20: why the main graph was set up again. A whole new graph area ("sectionShown") is a new screen; a
@@ -906,7 +926,7 @@ fun GraphsSection(
 
     LaunchedEffect(bgScrollState, bgZoomState) {
         snapshotFlow {
-            val count = activeCount
+            val drawn = drawnSecondaries
             Triple(
                 // The main graph's width rides along (2026-11-12, per explicit request): without it, a width that arrived
                 // after the first check waited for the next 30 s clock tick, and the graphs stayed hidden until then
@@ -916,7 +936,7 @@ fun GraphsSection(
                 // In main graph units (2026-10-24), so every comparison below is between equal units
                 buildList {
                     add(scrollInMain(iobScrollState.value, iobScrollState) to zoomInMain(iobZoomState.value, iobZoomState))
-                    for (i in 0 until count) {
+                    for (i in drawn) {
                         add(scrollInMain(secScrollStates[i].value, secScrollStates[i]) to zoomInMain(secZoomStates[i].value, secZoomStates[i]))
                     }
                     if (showGraph5Now.value) add(scrollInMain(g5ScrollState.value, g5ScrollState) to zoomInMain(g5ZoomState.value, g5ZoomState))
@@ -937,21 +957,21 @@ fun GraphsSection(
                 // under the finger does not follow. Log it once when it starts and once when it ends, not every tick.
                 if (placedOnNow && bgMax > 24f) {
                     val followers = buildList {
-                        add("iob" to iobScrollState)
-                        for (i in 0 until activeCount) add("sec$i" to secScrollStates[i])
-                        if (showGraph5Now.value) add("g5" to g5ScrollState)
+                        add("graph 0 (iob)" to iobScrollState)
+                        for (i in drawnSecondaries) add(secondaryNames[i] to secScrollStates[i])
+                        if (showGraph5Now.value) add("graph 5" to g5ScrollState)
                     }
                     // The main graph is well away from its own end, so no other graph should be parked on its end.
                     val mainAwayFromEnd = bgMax - bgScroll > 48f
-                    followers.forEachIndexed { i, (name, state) ->
+                    followers.forEach { (name, state) ->
                         val own = state.value
                         val ownMax = state.maxValue
                         val pinned = mainAwayFromEnd && own.isFinite() && ownMax.isFinite() && ownMax > 24f && ownMax - own <= 1f
-                        if (i < followerPinned.size && pinned != followerPinned[i]) {
-                            followerPinned[i] = pinned
+                        if (pinned != (followerPinned[name] ?: false)) {
+                            followerPinned[name] = pinned
                             graphViewModel.graphSyncLog(
                                 if (pinned) "stuck started" else "stuck ended",
-                                "graph $i ($name) own=$own ownMax=$ownMax bgScroll=$bgScroll bgMax=$bgMax"
+                                "$name own=$own ownMax=$ownMax bgScroll=$bgScroll bgMax=$bgMax"
                             )
                         }
                     }
@@ -1081,9 +1101,11 @@ fun GraphsSection(
                 // A jump back to the start while the main graph is still showing hours is a rebuild.
                 fun driverAt(index: Int): VicoScrollState {
                     if (index <= 0) return iobScrollState
+                    // The scan above lists only the graphs that are drawn, so step through that same list. Counting
+                    // every graph here picked the wrong one whenever a graph was hidden (2026-12-20).
+                    val drawn = drawnSecondaries
                     val secondaryIndex = index - 1
-                    val count = activeCount
-                    return if (secondaryIndex < count) secScrollStates[secondaryIndex] else g5ScrollState
+                    return if (secondaryIndex < drawn.size) secScrollStates[drawn[secondaryIndex]] else g5ScrollState
                 }
                 suspend fun shareScroll(place: Float, driver: VicoScrollState?, graphIndex: Int = -1) {
                     if (!recentTouch() || (followNow && dateUtil.now() <= skipInteractionUntilMs[0])) {
@@ -1118,7 +1140,7 @@ fun GraphsSection(
                         beltScrollState.copyPixelsIfDifferent(scrollForGraph(bgScroll, beltScrollState), null)
                         iobScrollState.copyPixelsIfDifferent(scrollForGraph(bgScroll, iobScrollState), null)
                         if (showGraph5Now.value) g5ScrollState.copyPixelsIfDifferent(scrollForGraph(bgScroll, g5ScrollState), null)
-                        for (i in 0 until activeCount) secScrollStates[i].copyPixelsIfDifferent(scrollForGraph(bgScroll, secScrollStates[i]), null)
+                        for (i in drawnSecondaries) secScrollStates[i].copyPixelsIfDifferent(scrollForGraph(bgScroll, secScrollStates[i]), null)
                         // 2026-12-19, per explicit request: what the graph reads back straight after the copy. The line above
                         // showed graph 1 on its own maximum on every tick, 72 px away from the value it had just been given, so
                         // either the copy lands and something puts it back before the next tick, or the copy never takes at all.
@@ -1176,8 +1198,7 @@ fun GraphsSection(
                     beltScrollState.copyPixelsIfDifferent(scrollForGraph(place, beltScrollState), driver)
                     iobScrollState.copyPixelsIfDifferent(scrollForGraph(place, iobScrollState), driver)
                     if (showGraph5Now.value) g5ScrollState.copyPixelsIfDifferent(scrollForGraph(place, g5ScrollState), driver)
-                    val count = activeCount
-                    for (i in 0 until count) secScrollStates[i].copyPixelsIfDifferent(scrollForGraph(place, secScrollStates[i]), driver)
+                    for (i in drawnSecondaries) secScrollStates[i].copyPixelsIfDifferent(scrollForGraph(place, secScrollStates[i]), driver)
                 }
                 if (!pendingScroll[0].isNaN()) {
                     var newer: Float? = null
@@ -1255,7 +1276,7 @@ fun GraphsSection(
                     realign(beltScrollState, "belt")
                     realign(iobScrollState, "graph 0 (iob)")
                     if (showGraph5Now.value) realign(g5ScrollState, "graph 5")
-                    for (i in 0 until activeCount) realign(secScrollStates[i], "graph ${i + 1} (sec$i)")
+                    for (i in drawnSecondaries) realign(secScrollStates[i], secondaryNames[i])
                 }
                 // A pinch on any graph sets the same width on every graph, including the main one.
                 // A small change counts. The old check waited for a big jump, so a normal pinch was
