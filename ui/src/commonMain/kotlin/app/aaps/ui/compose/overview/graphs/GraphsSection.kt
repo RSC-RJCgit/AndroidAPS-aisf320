@@ -1032,10 +1032,23 @@ fun GraphsSection(
                         // had no index, so the place came from an earlier share and not from one graph.
                         val stuck = if (graphIndex >= 0) driverAt(graphIndex) else null
                         val asked = stuck?.let { scrollForGraph(bgScroll, it) }
+                        // 2026-12-19, per explicit request: this graph's own x range beside the main graph's. The id added
+                        // earlier stayed the same over six ticks, so the state is not built again and the place it starts on
+                        // is not the cause. The copy lands and the value is back on the graph's own maximum to the pixel five
+                        // seconds later, and landing on exactly the maximum is what Vico's own clamp does: it holds the scroll
+                        // inside zero to the maximum, so anything worked out past the end becomes the end. The one place left
+                        // in Vico that works the scroll out again runs only when this chart's own first x or its step moves.
+                        // So: if ownMinX walks while mainMinX stays put, that is it, and a place in pixels must not be copied
+                        // to a graph whose x range differs. If both stay put, Vico is not the one writing it and the search
+                        // has to start again.
+                        val stuckGeometry = stuck?.let { geometryOf(it) }
                         graphViewModel.graphSyncLog(
                             "shareScroll ignored",
                             "graph $graphIndex place=$place bgScroll=$bgScroll bgMax=$bgMax " +
-                                "own=${stuck?.value} ownMax=${stuck?.maxValue} copying=$asked"
+                                "own=${stuck?.value} ownMax=${stuck?.maxValue} copying=$asked " +
+                                "ownMinX=${stuckGeometry?.minX} ownStep=${stuckGeometry?.xStep} " +
+                                "ownSpacing=${stuckGeometry?.baseSpacing} " +
+                                "mainMinX=${bgGeometry.value?.minX} mainStep=${bgGeometry.value?.xStep}"
                         )
                         beltScrollState.copyPixelsIfDifferent(scrollForGraph(bgScroll, beltScrollState), null)
                         iobScrollState.copyPixelsIfDifferent(scrollForGraph(bgScroll, iobScrollState), null)
