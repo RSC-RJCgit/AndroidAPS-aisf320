@@ -1264,12 +1264,18 @@ fun GraphsSection(
                 // where it belongs.
                 if (!recentTouch() && dateUtil.now() > skipInteractionUntilMs[0] && !zoomSettling) {
                     suspend fun realign(state: VicoScrollState, name: String) {
-                        val want = scrollForGraph(bgScroll, state) ?: return
+                        // The main graph is read here and not taken from the top of this tick: the scan and the copies
+                        // above suspend, and the main graph can move a long way in between. A stale place was written to
+                        // a graph, and the next tick then read that graph as having moved itself and copied over it
+                        // (iPhone 19 Dec 22:25:18: the IOB graph was put at 2075 while the main graph was at 10174).
+                        val mainNow = bgScrollState.value
+                        if (!mainNow.isFinite()) return
+                        val want = scrollForGraph(mainNow, state) ?: return
                         val own = state.value
                         if (!own.isFinite() || !want.isFinite() || abs(own - want) <= 1f) return
                         graphViewModel.graphSyncLog(
                             "realign",
-                            "$name was left at $own, its own max is ${state.maxValue}, the main graph is at $bgScroll of $bgMax - putting it at $want"
+                            "$name was left at $own, its own max is ${state.maxValue}, the main graph is at $mainNow of ${bgScrollState.maxValue} - putting it at $want"
                         )
                         state.copyPixelsIfDifferent(want, null)
                     }
@@ -1621,7 +1627,7 @@ fun GraphsSection(
                     bgGraphPlace[0] = "at ${b.left.roundToInt()},${b.top.roundToInt()} size ${coordinates.size.width}x${coordinates.size.height}" +
                         if (coordinates.isAttached) "" else " (detached)"
                 }
-                .graphInspectTouch(inspect)
+                .graphInspectTouch(inspect, "main")
         ) {
             if (upstreamMode) UpstreamBgGraphCompose(
                 viewModel = graphViewModel,
@@ -1841,7 +1847,7 @@ fun GraphsSection(
         val iobPanelHeight = iobHeight.dp * graphHeightScale * desktopGraphScale * iosDetailedMainScale * (if (hideG1Basal) 0.67f else 1f)
         // Fork (restored after the 2026-10-16 merge): the graphs below BG keep their time labels and full height,
         // each drawn 8 dp higher as before. Upstream's pull-up covered the BG graph's own time labels.
-        Box(modifier = Modifier.offset(y = (-8).dp).graphInspectTouch(inspect)) {
+        Box(modifier = Modifier.offset(y = (-8).dp).graphInspectTouch(inspect, "graph 0 (iob)")) {
             if (upstreamMode) UpstreamSecondaryGraphCompose(
                 viewModel = graphViewModel,
                 // 2026-11-27, per explicit request: COB and Activity too when ticked in the IOB graph's options (upstream draws
@@ -1938,7 +1944,7 @@ fun GraphsSection(
         for (i in 0 until activeCount) {
             if (hideG2ThroughG4 && i < 3) continue
             val secondary = graphConfig.secondaryGraphs[i]
-            Box(modifier = Modifier.offset(y = (-8).dp).graphInspectTouch(inspect)) {
+            Box(modifier = Modifier.offset(y = (-8).dp).graphInspectTouch(inspect, secondaryNames[i])) {
                 SecondaryGraphCompose(
                     viewModel = graphViewModel,
                     masterZone = masterZone,
@@ -2020,7 +2026,7 @@ fun GraphsSection(
             var editingGraph5 by remember { mutableStateOf(false) }
             // Press and hold shows the same pill and time line as the other graphs (2026-10-29, per explicit request).
             // Simple graphs: drawn 8 dp higher like the graphs above it, so no gap opens before it (2026-11-21, per explicit request)
-            Box(modifier = Modifier.then(if (simpleGraphs) Modifier.offset(y = (-8).dp) else Modifier).graphInspectTouch(inspect)) {
+            Box(modifier = Modifier.then(if (simpleGraphs) Modifier.offset(y = (-8).dp) else Modifier).graphInspectTouch(inspect, "graph 5")) {
                 BgGraphCompose(
                     viewModel = graphViewModel,
                     masterZone = masterZone,

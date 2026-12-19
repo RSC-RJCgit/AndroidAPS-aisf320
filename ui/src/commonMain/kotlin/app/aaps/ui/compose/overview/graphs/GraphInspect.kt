@@ -401,7 +401,7 @@ fun rememberInspectLine(state: GraphInspectState?, dotOnReading: Boolean = false
  * for the marker, but not for scrolling.
  * The parent watches release for every graph, so moving between graphs cannot leave a held state.
  */
-fun Modifier.graphInspectTouch(state: GraphInspectState): Modifier = pointerInput(state) {
+fun Modifier.graphInspectTouch(state: GraphInspectState, graph: String): Modifier = pointerInput(state) {
     awaitPointerEventScope {
         while (true) {
             val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -435,12 +435,18 @@ fun Modifier.graphInspectTouch(state: GraphInspectState): Modifier = pointerInpu
         val mouse = down.type == PointerType.Mouse
         if (mouse && !currentEvent.buttons.isPrimaryPressed) return@awaitEachGesture
         val slop = viewConfiguration.touchSlop
+        // How far the finger went, and on which graph (2026-12-20). Without this the log could not tell a drag that the
+        // graphs refused from an ordinary drag on the main graph, which moves everything through another path and writes
+        // nothing: 54 presses and 9 shares in one log said nothing either way. A mostly up or down drag is the page
+        // scrolling, which is not meant to move the graphs at all.
+        var moved = Offset.Zero
         val stopped: String? = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis + BACKUP_HOLD_EXTRA_MS) {
             var reason: String? = null
             while (reason == null) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
                 val changes = event.changes
                 val change = changes.firstOrNull { it.id == down.id }
+                if (change != null) moved = change.position - down.position
                 val held = change != null && (if (mouse) event.buttons.isPrimaryPressed else change.pressed)
                 reason = when {
                     !mouse && changes.count { it.pressed } > 1             -> "second finger"
@@ -457,7 +463,15 @@ fun Modifier.graphInspectTouch(state: GraphInspectState): Modifier = pointerInpu
             state.startHoldAt(down.position.x) -> "hold by the backup"
             else                             -> "no hold (${state.pressState()})"
         }
-        state.log("Graph inspect: ${if (mouse) "mouse" else "finger"} press, $outcome")
+        val way = when {
+            abs(moved.x) <= slop && abs(moved.y) <= slop -> "still"
+            abs(moved.y) > abs(moved.x)                  -> "up or down"
+            else                                         -> "sideways"
+        }
+        state.log(
+            "Graph inspect: ${if (mouse) "mouse" else "finger"} press on $graph, $outcome, " +
+                "$way dx=${moved.x.roundToInt()} dy=${moved.y.roundToInt()}"
+        )
     }
 }
 

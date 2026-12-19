@@ -33,6 +33,7 @@ import platform.AVFAudio.AVAudioSessionInterruptionNotification
 import platform.AVFAudio.AVAudioSessionInterruptionTypeEnded
 import platform.AVFAudio.AVAudioSessionInterruptionTypeKey
 import platform.AVFAudio.AVAudioSessionMediaServicesWereResetNotification
+import platform.AVFAudio.AVAudioSessionRouteChangeNotification
 import platform.AVFAudio.setActive
 import platform.Foundation.NSData
 import platform.Foundation.NSError
@@ -152,6 +153,12 @@ class IosBackgroundKeepAlive(
                 resume()
             }
         }
+        // A route change stops playback at once: headphones or a car unplugged, another device taking over. iOS reports
+        // this instead of an interruption, so without it the silent sound stayed stopped and the app was suspended a few
+        // seconds later, which the once-a-minute check above is then too late to catch (2026-12-20).
+        center.addObserverForName(AVAudioSessionRouteChangeNotification, null, NSOperationQueue.mainQueue) { _ ->
+            resume()
+        }
         // The audio system restarted: the old player is dead, make a new one.
         center.addObserverForName(AVAudioSessionMediaServicesWereResetNotification, null, NSOperationQueue.mainQueue) { _ ->
             player = null
@@ -184,7 +191,17 @@ class IosBackgroundKeepAlive(
         if (stoppedNoticeJob?.isActive == true) return
         stoppedNoticeJob = scope.launch {
             while (isActive) {
-                if (player?.playing == true) scheduleStoppedNotice()
+                if (player?.playing == true) {
+                    scheduleStoppedNotice()
+                } else if (!alarmPlaying && !heartbeatConnected && preferences.get(BooleanKey.IosKeepRunningInBackground)) {
+                    // The sound stopped for a reason iOS did not report as an interruption. Until now nothing started it
+                    // again until the app was opened or put in the background, so the app could be stopped and the notice
+                    // above was all the user got. LoopFollow starts its player again here, and so do we (2026-12-20).
+                    // This is a backstop, not a cure: it can only run while the app is still awake, and iOS stops an app
+                    // a few seconds after its sound ends, so the route change below is what catches the usual causes.
+                    aapsLogger.debug(LTag.CORE, "Keep alive: the silent sound stopped on its own, starting it again")
+                    resume()
+                }
                 delay(STOPPED_NOTICE_MOVE_MS)
             }
         }
