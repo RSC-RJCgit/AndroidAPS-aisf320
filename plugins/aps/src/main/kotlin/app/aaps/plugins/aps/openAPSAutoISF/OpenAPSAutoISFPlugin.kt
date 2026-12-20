@@ -162,6 +162,19 @@ import org.json.JSONArray
  *  not fire (2026-10-28, per explicit request). */
 private const val MEAL_BOOST_CAP_MINUTES = 45
 
+/**
+ * How big a Tier 3 UAM boost has to be, as a share of max IOB, before its protein/fat series is scheduled as well
+ * (2026-12-20, per explicit request; was a flat 1 U and Virtual pump only). A share, not a fixed number of units, so it keeps
+ * step with the max IOB setting instead of drifting away from it. See insertUamTier3PseudoWizardEntry.
+ */
+private const val UAM_BOOST_FPU_MAX_IOB_SHARE = 0.10
+
+/**
+ * When the first part of that series is due, in minutes (2026-12-20, per explicit request). An hour, not the usual half, so
+ * the first check reads what the boost itself did rather than the rise that caused it.
+ */
+private const val UAM_BOOST_FPU_FIRST_DELAY_MIN = 60
+
 /** EarlyDawnSlowRise / StuckRisingSlowly: most TTs per block in any rolling 30 minutes (2026-11-28, per explicit request). */
 private const val REARM_MAX = 3
 
@@ -4080,7 +4093,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             notes = "UAM Tier3 pseudo-wizard FPU",
             protein = pseudoProteinG,
             fat = pseudoFatG
-        ).scheduleFpuSeriesOnly()
+        ).scheduleFpuSeriesOnly(firstDelayMinutes = UAM_BOOST_FPU_FIRST_DELAY_MIN)
     }
 
     private fun todOffsetCarePortalNote(value: Double): String {
@@ -11840,8 +11853,22 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             // see insertUamTier3PseudoWizardEntry()'s own doc comment for why no Bolus/Carbs record
             // is inserted alongside it.
             // 2026-10-16, per explicit request: full AAPS on the Virtual pump only. On 16 Oct it ran on Live (a real pump).
+            // 2026-12-20, per explicit request: on the real pump as well, and the size that starts it is 10% of max IOB
+            // instead of a flat 1 U, so it follows the setting rather than a number that drifts away from it. On 20 Dec both
+            // Tier 3 boosts (1.4 U at 09:38, 1.75 U at 14:36) were over that line with max IOB around 9.3. The parts
+            // themselves are unchanged: the pseudo fat and protein below size them, each one is checked on its own, and the
+            // series starts an hour after the boost rather than half an hour.
             (lastAPSResult?.smb ?: 0.0).let { smbDelivered ->
-                if (smbDelivered >= 1.0 && activePlugin.activePump is VirtualPump && !config.AAPSCLIENT) insertUamTier3PseudoWizardEntry(smbDelivered)
+                val maxIob = constraintsChecker.getMaxIOBAllowed().value()
+                val boostFpuFloor = UAM_BOOST_FPU_MAX_IOB_SHARE * maxIob
+                if (boostFpuFloor > 0.0 && smbDelivered >= boostFpuFloor && !config.AAPSCLIENT) {
+                    aapsLogger.info(
+                        LTag.APS,
+                        "UamBoost FPU: SMB ${round(smbDelivered, 2)}U is at or over ${round(boostFpuFloor, 2)}U " +
+                            "(${(UAM_BOOST_FPU_MAX_IOB_SHARE * 100).toInt()}% of max IOB ${round(maxIob, 2)}U) - scheduling the series"
+                    )
+                    insertUamTier3PseudoWizardEntry(smbDelivered)
+                }
             }
         }
         // T3AcceISF CarePortal note removed 2026-08-27 (block itself removed in DetermineBasalAutoISF.kt,

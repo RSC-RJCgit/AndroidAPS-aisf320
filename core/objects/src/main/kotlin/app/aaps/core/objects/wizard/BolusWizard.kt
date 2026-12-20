@@ -1444,10 +1444,21 @@ class BolusWizard @Inject constructor(
      * cancels doses still pending from an earlier wizard and is cancelled by a later one, and each part keeps its BG and
      * insulinReq checks. No immediate dose and no carbs record. Call it after doCalc() with carbs = 0 and only protein and fat.
      */
-    fun scheduleFpuSeriesOnly() {
+    fun scheduleFpuSeriesOnly(firstDelayMinutes: Int = 0) {
         if (insulinFromProteinOnly + insulinFromFatOnly <= 0.0) return
+        fpuFirstDelayMinutes = firstDelayMinutes
         scheduleSplitProteinFatDoses()
     }
+
+    /**
+     * When the first part of a [scheduleFpuSeriesOnly] series is due, in minutes, or 0 for the usual one interval.
+     *
+     * 2026-12-20, per explicit request: a Tier 3 UAM boost's series starts at 60 minutes, not 30. The boost fires on a fast
+     * rise, so 30 minutes later the rise is often already turning and the first part would be judged on the rise that caused
+     * the boost rather than on what the boost did. An hour later the boost's own effect is in the readings the gates read.
+     * Every later part keeps the plan's own spacing.
+     */
+    private var fpuFirstDelayMinutes: Int = 0
 
     private fun scheduleSplitProteinFatDoses() {
         // A combined insulin/carbs entry can report success from both pump delivery and
@@ -1560,11 +1571,13 @@ class BolusWizard @Inject constructor(
                 for (i in 1..plan.numDoses) {
                     val part = parts[i - 1]
                     if (part <= 0.0) continue
-                    val delayMins = if (plan.numDoses == 1) plan.durationMinutes.coerceAtLeast(1)
-                    else minOf(i * plan.intervalMinutes, plan.durationMinutes)
+                    // The whole series slides by this much when the caller asked for a later start; see fpuFirstDelayMinutes.
+                    val startOffset = (fpuFirstDelayMinutes - plan.intervalMinutes).coerceAtLeast(0)
+                    val delayMins = if (plan.numDoses == 1) plan.durationMinutes.coerceAtLeast(1) + startOffset
+                    else minOf(i * plan.intervalMinutes, plan.durationMinutes) + startOffset
                     // When the NEXT part is due: a failed check on this part is re-checked every 10 min until 10 min before it.
                     val nextIndex = (i + 1..plan.numDoses).firstOrNull { parts[it - 1] > 0.0 }
-                    val nextDueAt = nextIndex?.let { scheduledAt + T.mins(minOf(it * plan.intervalMinutes, plan.durationMinutes).toLong()).msecs() }
+                    val nextDueAt = nextIndex?.let { scheduledAt + T.mins((minOf(it * plan.intervalMinutes, plan.durationMinutes) + startOffset).toLong()).msecs() }
                     // 2026-10-14, per explicit request: the label is only shown text (notes, Treatments row, calculation
                     // record, log), so it says which part this is and marks the last one, e.g. "fpu2 of 4", "fpu4 (last of 4)".
                     val partLabel = if (i == lastPart) "fpu$i (last of ${plan.numDoses})" else "fpu$i of ${plan.numDoses}"
@@ -1577,6 +1590,7 @@ class BolusWizard @Inject constructor(
                 totalProjectedFutureSplitDoses += scheduledTotal
                 noteDetails.add(
                     "protein+fat ${decimalFormatter.to2Decimal(plan.totalInsulin)}U over ${plan.durationMinutes}min " +
+                        (if (fpuFirstDelayMinutes > 0) "starting in ${fpuFirstDelayMinutes}min " else "") +
                         "(${plan.numDoses}x, Warsaw FPU=${decimalFormatter.to2Decimal(plan.fpu)})" +
                         (leftover?.let { ", incl. ${decimalFormatter.to2Decimal(it.units)}U left from the ${dateUtil.timeString(it.bolusTime)} bolus" } ?: "")
                 )
