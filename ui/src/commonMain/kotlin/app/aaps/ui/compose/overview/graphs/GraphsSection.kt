@@ -224,12 +224,11 @@ private val PREDICTION_SPOKEN_ORDER = listOf(
 
 /** Series types available as BG graph overlays */
 private val BG_OVERLAY_SERIES =
-    listOf(SeriesType.ACTIVITY, SeriesType.PREDICTIONS, SeriesType.RAW_BG, SeriesType.UKF_BG, SeriesType.BG_PARABOLA, SeriesType.HP1)
+    listOf(SeriesType.ACTIVITY, SeriesType.PREDICTIONS, SeriesType.RAW_BG, SeriesType.UKF_BG, SeriesType.BG_PARABOLA)
 
 /** Series types available for user-configurable secondary graphs (IOB + UI-only overlays excluded) */
 internal val CONFIGURABLE_SERIES = SeriesType.entries.filter {
-    it != SeriesType.IOB && it != SeriesType.PREDICTIONS && it != SeriesType.RAW_BG && it != SeriesType.UKF_BG && it != SeriesType.BG_PARABOLA &&
-        it != SeriesType.HP1
+    it != SeriesType.IOB && it != SeriesType.PREDICTIONS && it != SeriesType.RAW_BG && it != SeriesType.UKF_BG && it != SeriesType.BG_PARABOLA
 }
 
 @OptIn(FlowPreview::class)
@@ -2065,6 +2064,7 @@ fun GraphsSection(
                     inspect = inspect,
                     topBandLines = true,
                     bglOnly = graph5BglOnly,
+                    isGraph5 = true,
                     basalSnapshot = basalSnapshot,
                     onRenderReady = { renderedGraphs = renderedGraphs + (-3 to it) },
                     modifier = Modifier
@@ -2243,7 +2243,6 @@ private fun seriesShortNameId(type: SeriesType): TextRef = when (type) {
     SeriesType.RAW_BG          -> CoreUiStrings.raw_bg_shortname
     SeriesType.UKF_BG          -> CoreUiStrings.ukf_bg_shortname
     SeriesType.BG_PARABOLA     -> CoreUiStrings.bgParabola_shortname
-    SeriesType.HP1             -> CoreUiStrings.hp1_shortname
 }
 
 // =========================================================================

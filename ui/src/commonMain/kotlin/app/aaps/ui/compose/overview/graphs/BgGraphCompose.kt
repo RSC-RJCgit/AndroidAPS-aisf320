@@ -399,6 +399,11 @@ fun BgGraphCompose(
     topBandLines: Boolean = false,
     /** Graph 5 only (2026-11-16, per explicit request): no insulin activity and no carb lines. */
     bglOnly: Boolean = false,
+    /**
+     * True for graph 5 only (2026-12-20, per explicit request). Graph 5 has no series list of its own - its lines are fixed -
+     * so the lines that belong to it alone are chosen here rather than by a tick. HP1 is one of those.
+     */
+    isGraph5: Boolean = false,
     automaticCleanGraph: Boolean = false,
     /** With [automaticCleanGraph]: also hide the text lines (the "Clean graph hides text lines" setting). */
     cleanGraphHidesTextLines: Boolean = false,
@@ -481,10 +486,11 @@ fun BgGraphCompose(
         else rawBgParabola.fit.asBg() to (if (showPredictions) rawBgParabola.extrapolation.asBg() else emptyList())
     }
     // HP1 (2026-12-20, per explicit request): the hypo prediction the FPU and HP1-override gates read, drawn on the glucose
-    // scale so it can be compared with the BG line directly. Graph 5 draws it too, unless its "BGL only" setting is on, which
-    // is how the user keeps that graph to the reading alone. The clean graph and Simple graphs leave it out like every other
-    // extra line. The points come from the stored loop rows, so on a client they are the loop phone's own values.
-    val showHp1 = SeriesType.HP1 in bgOverlays && !bglOnly && !automaticCleanGraph && !superClean
+    // scale so it can be compared with the BG line directly. Graph 5 only, and always on there: it is not a tick in the main
+    // graph's series list, because the main graph was never meant to carry it. Graph 5's own "BGL only" setting still turns it
+    // off, which is how that graph is kept to the reading alone, and the clean graph and Simple graphs leave it out like every
+    // other extra line. The points come from the stored loop rows, so on a client they are the loop phone's own values.
+    val showHp1 = isGraph5 && !bglOnly && !automaticCleanGraph && !superClean
     val rawBasalData = basalSnapshot ?: viewModel.basalGraphFlow.collectAsStateWithLifecycle().value
     val targetData by viewModel.targetLineFlow.collectAsStateWithLifecycle()
 
