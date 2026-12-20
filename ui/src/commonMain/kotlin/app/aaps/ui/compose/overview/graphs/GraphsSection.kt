@@ -182,6 +182,16 @@ private val GRAPH_EDIT_BUTTON_SIZE = 28.dp
 // screen edge (2026-12-19, per explicit request). The same 36 dp the graph labels in this file use to clear the value axis.
 private val NAV24H_START_INDENT = 36.dp
 
+/**
+ * The day navigator's right margin (2026-12-20, per explicit request).
+ *
+ * Not the same as the left one, and it cannot be. The left 36 dp clears the graphs' value axis, which is real width the plots
+ * do not have. On the right the graphs have no axis at all - their end axis is not drawn - so their plots run to the screen
+ * edge and "the same as the other graphs" strictly means nothing at all. This is a small tidiness margin instead, so the
+ * strip does not sit hard against the edge. Change the number freely; it lines the strip up with nothing in particular.
+ */
+private val NAV24H_END_INDENT = 8.dp
+
 /** Which way a predicted curve is travelling, which decides the sentence spoken for it. */
 internal enum class PredictionDirection { UP, DOWN, FLAT }
 
@@ -963,7 +973,12 @@ fun GraphsSection(
                         if (showGraph5Now.value) add("graph 5" to g5ScrollState)
                     }
                     // The main graph is well away from its own end, so no other graph should be parked on its end.
-                    val mainAwayFromEnd = bgMax - bgScroll > 48f
+                    // 2026-12-20, per explicit request: 96 px, not 48. The main graph rests with the current time on the right
+                    // edge, and the axis runs about 73 px past that time, so at rest it always sits about 73 px short of its own
+                    // end. At 48 px that resting state counted as "well away", and every lower graph sitting quietly on its end
+                    // was reported as stuck - dozens a day, each ending a second or two later when nothing had happened. The
+                    // threshold has to be wider than the resting gap or the line reports the graphs standing still.
+                    val mainAwayFromEnd = bgMax - bgScroll > 96f
                     followers.forEach { (name, state) ->
                         val own = state.value
                         val ownMax = state.maxValue
@@ -1860,7 +1875,7 @@ fun GraphsSection(
                     // 2026-12-19, per explicit request: indented on the left like the other graphs, so the strip starts where
                     // their plots start instead of at the screen edge. The graphs keep their value axis there, and 36 dp is
                     // what the labels in this file already use to clear it.
-                    .padding(start = NAV24H_START_INDENT)
+                    .padding(start = NAV24H_START_INDENT, end = NAV24H_END_INDENT)
                     // 2026-12-20, per explicit request: lower than it was (84 dp), closer to LoopFollow's own strip.
                     .height(56.dp * graphHeightScale * desktopGraphScale)
             )
