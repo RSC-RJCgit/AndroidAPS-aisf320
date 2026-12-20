@@ -128,9 +128,16 @@ class WarsawFpuTest {
         // 2026-11-15: 7.0 mmol or more and not falling goes too (15 Nov fpu9: BG 7.5, deltas -0.01 / +0.02)
         assertTrue(warsawDoseBgAllows(7.5 * mmol, -0.01 * mmol, 0.02 * mmol))
         assertTrue(warsawDoseBgAllows(7.01 * mmol, 0.0, 0.0))
-        // Falling by 0.05 mmol or more on either delta still stops it (15 Nov fpu8: BG 8.1, delta -0.07)
+        // Falling by 0.05 mmol or more on the 5 minute delta still stops it (15 Nov fpu8: BG 8.1, delta -0.07)
         assertFalse(warsawDoseBgAllows(8.1 * mmol, -0.07 * mmol, 0.01 * mmol))
-        assertFalse(warsawDoseBgAllows(8.1 * mmol, 0.01 * mmol, -0.06 * mmol))
+        // 2026-12-20: the short delta reaches to -0.20, so a BG flat now but drifted down over the quarter hour goes
+        // (20 Dec fpu7: BG 8.0, delta -0.03, short delta -0.16)
+        assertTrue(warsawDoseBgAllows(8.0 * mmol, -0.03 * mmol, -0.16 * mmol))
+        assertTrue(warsawDoseBgAllows(8.1 * mmol, 0.01 * mmol, -0.06 * mmol))
+        assertTrue(warsawDoseBgAllows(7.5 * mmol, 0.0, -0.19 * mmol))
+        // Past -0.20 the short delta stops it again, and the 5 minute delta keeps its own tighter floor
+        assertFalse(warsawDoseBgAllows(8.1 * mmol, 0.01 * mmol, -0.21 * mmol))
+        assertFalse(warsawDoseBgAllows(8.1 * mmol, -0.06 * mmol, -0.10 * mmol))
         // Below 7.0 a flat BG is still not enough
         assertFalse(warsawDoseBgAllows(6.9 * mmol, 0.0, 0.0))
     }

@@ -130,18 +130,32 @@ fun warsawAllowedAt(percent: Int): Boolean = percent >= 100 || percent == 50
  *
  * Or glucose 7.0 mmol or more and not falling: neither delta -0.05 mmol or lower (2026-11-15, per explicit request; on 15 Nov
  * parts 8 and 9 were cancelled while BG sat flat at 7.5-8). The insulinReq cap still decides how much, if any.
+ *
+ * 2026-12-20, per explicit request: the short delta side of that second rule reaches to -0.20 mmol instead of -0.05, the same
+ * floor the high-and-slowly-falling rule already uses. On 20 Dec part 7 of the 11:37 bolus was cancelled at BG 8.0 with delta
+ * -0.03 and short delta -0.16: flat at that moment, having drifted down a little over the quarter hour, which is what the
+ * short delta measures. Only the short delta moves. The 5 minute delta stays at -0.05, so "not falling now" still has to hold.
  */
 fun warsawDoseBgAllows(glucoseMgdl: Double?, delta: Double?, shortDelta: Double?): Boolean {
     if (glucoseMgdl == null || delta == null || shortDelta == null) return false
     val toMmol = Constants.MGDL_TO_MMOLL
     val rising = glucoseMgdl * toMmol > 5.5 && delta * toMmol >= WARSAW_MIN_DELTA_MMOL && shortDelta * toMmol >= WARSAW_MIN_DELTA_MMOL
     val highNotFalling = glucoseMgdl * toMmol >= WARSAW_HIGH_MMOL &&
-        delta * toMmol > -WARSAW_MIN_DELTA_MMOL && shortDelta * toMmol > -WARSAW_MIN_DELTA_MMOL
+        delta * toMmol > -WARSAW_MIN_DELTA_MMOL && shortDelta * toMmol > -WARSAW_SHORT_DELTA_FLOOR_MMOL
     return rising || highNotFalling
 }
 
 /** From this glucose, in mmol, a flat (not falling) BG also lets a delayed protein/fat dose go. */
 const val WARSAW_HIGH_MMOL = 7.0
+
+/**
+ * How far the short delta may be below zero and still count as not falling, in mmol (2026-12-20, per explicit request).
+ *
+ * Wider than the 5 minute delta's own floor because the short delta averages the last quarter hour: a BG that fell earlier in
+ * that window and is flat now reads about -0.16 there while the 5 minute delta reads about zero. The same 0.2 the
+ * high-and-slowly-falling rule uses, so the two rules do not disagree about what "slowly falling" means.
+ */
+const val WARSAW_SHORT_DELTA_FLOOR_MMOL = 0.20
 
 /** Smallest rise per 5 min, in mmol, that still lets a delayed protein/fat dose go. */
 const val WARSAW_MIN_DELTA_MMOL = 0.05
