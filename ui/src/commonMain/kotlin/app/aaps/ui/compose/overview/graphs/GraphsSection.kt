@@ -970,9 +970,15 @@ fun GraphsSection(
                         val pinned = mainAwayFromEnd && own.isFinite() && ownMax.isFinite() && ownMax > 24f && ownMax - own <= 1f
                         if (pinned != (followerPinned[name] ?: false)) {
                             followerPinned[name] = pinned
+                            // 2026-12-20, per explicit request: the drawing width of both graphs. The x scales already agree in
+                            // this log (same minX, xStep and spacing) and every graph is handed the same time range, so equal
+                            // content with unequal maximum scrolls can only mean unequal drawing widths. These two numbers say
+                            // which graph is the narrow one and by how much, which is the last thing the log does not report.
                             graphViewModel.graphSyncLog(
                                 if (pinned) "stuck started" else "stuck ended",
-                                "$name own=$own ownMax=$ownMax bgScroll=$bgScroll bgMax=$bgMax"
+                                "$name own=$own ownMax=$ownMax bgScroll=$bgScroll bgMax=$bgMax " +
+                                    "ownWidth=${geometryOf(state)?.layerWidth?.toInt() ?: "?"} " +
+                                    "mainWidth=${bgGeometry.value?.layerWidth?.toInt() ?: "?"}"
                             )
                         }
                     }
@@ -1136,6 +1142,8 @@ fun GraphsSection(
                                 "own=${stuck?.value} ownMax=${stuck?.maxValue} copying=$asked " +
                                 "ownMinX=${stuckGeometry?.minX} ownStep=${stuckGeometry?.xStep} " +
                                 "ownSpacing=${stuckGeometry?.baseSpacing} " +
+                                "ownWidth=${stuckGeometry?.layerWidth?.toInt() ?: "?"} " +
+                                "mainWidth=${bgGeometry.value?.layerWidth?.toInt() ?: "?"} " +
                                 "mainMinX=${bgGeometry.value?.minX} mainStep=${bgGeometry.value?.xStep}"
                         )
                         beltScrollState.copyPixelsIfDifferent(scrollForGraph(bgScroll, beltScrollState), null)
