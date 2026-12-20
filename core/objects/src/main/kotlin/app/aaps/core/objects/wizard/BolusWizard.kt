@@ -2382,7 +2382,12 @@ class BolusWizard @Inject constructor(
             // 2026-11-15, per explicit request (15 Nov: parts 8 and 9 cancelled while BG sat flat at 7.5-8): also BG 7.0 or more and
             // not falling (neither delta -0.05 mmol or lower), as v4. The insulinReq cap below still decides how much, if any.
             val rising = gs != null && gs.glucose > 99.1 /* 5.5 mmol */ && gs.delta >= 0.90 /* 0.05 mmol */ && gs.shortAvgDelta >= 0.90 /* 0.05 mmol */
-            val highNotFalling = gs != null && gs.glucose >= 126.0 /* 7.0 mmol */ && gs.delta > -0.90 /* -0.05 mmol */ && gs.shortAvgDelta > -0.90 /* -0.05 mmol */
+            // 2026-12-20, per explicit request: the short delta may reach -0.20 mmol, the same floor the high-and-slowly-falling
+            // rule below already uses. On 20 Dec part 7 of the 11:37 bolus was cancelled at BG 8.0 with delta -0.03 and short
+            // delta -0.16: flat at that moment, having drifted down a little over the quarter hour, which is what the short delta
+            // measures. Only the short delta moves; the 5 minute delta stays at -0.05, so "not falling now" still has to hold.
+            val highNotFalling = gs != null && gs.glucose >= 126.0 /* 7.0 mmol */ && gs.delta > -0.90 /* -0.05 mmol */ &&
+                gs.shortAvgDelta > -3.60 /* -0.20 mmol */
             // 2026-11-29, per explicit request: or BG over 8.0 mmol, both deltas above -0.2 mmol and a fresh HP1 of 6.0 or more
             val hp1At = preferences.get(LongKey.ApsAutoIsfLastCycleHp1At)
             val hp1 = preferences.get(LongKey.ApsAutoIsfLastCycleHp1MilliMmol)
