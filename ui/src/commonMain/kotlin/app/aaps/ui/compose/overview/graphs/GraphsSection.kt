@@ -279,6 +279,7 @@ fun GraphsSection(
     val wideLandscapeZoom = remember { Zoom.x(WIDE_LANDSCAPE_START_ZOOM_MINUTES) }
     val wideLandscape = isLandscape() && !splitLayout && !fitWholeWindow
     val startPreferences = LocalPreferences.current
+    val fitIobCob by startPreferences.observe(BooleanNonKey.FitIobCobToWindow).collectAsStateWithLifecycle()
     LaunchedEffect(wideLandscape) {
         if (!wideLandscape) return@LaunchedEffect
         startPreferences.put(BooleanNonKey.ApsAutoIsfSimpleGraphs, false)
@@ -1924,6 +1925,7 @@ fun GraphsSection(
                 masterZone = masterZone,
                 seriesTypes = listOf(SeriesType.IOB),
                 cobOverlay = SeriesType.COB in graphConfig.iobOverlays,
+                fitIobCob = fitIobCob,
                 scrollState = iobScrollState,
                 zoomState = iobZoomState,
                 geometryHolder = iobGeometry,
@@ -1979,6 +1981,7 @@ fun GraphsSection(
             GraphSeriesBottomSheet(
                 title = stringResource(CoreUiStrings.iob) + " / " + stringResource(CoreUiStrings.basal_shortname),
                 selectedSeries = graphConfig.iobOverlays,
+                showIobCobScale = !upstreamMode,
                 availableSeries = listOf(SeriesType.ACTIVITY, SeriesType.COB),
                 height = graphViewModel.editorHeight(GraphHeightTarget.Iob, simpleIosOrDesktop),
                 onHeightChange = { h -> graphViewModel.editHeight(GraphHeightTarget.Iob, h) },
@@ -2002,6 +2005,7 @@ fun GraphsSection(
                     masterZone = masterZone,
                     inspect = inspect,
                     seriesTypes = secondary.series,
+                    fitIobCob = fitIobCob,
                     basalSnapshot = basalSnapshot,
                     onRenderReady = { renderedGraphs = renderedGraphs + (i to it) },
                     showSmbDoseLabels = i == 0 && !simpleGraphs,
@@ -2135,6 +2139,7 @@ fun GraphsSection(
             GraphSeriesBottomSheet(
                 title = stringResource(CoreUiStrings.graph_number, index + 2),
                 selectedSeries = editing.series,
+                showIobCobScale = editing.series.singleOrNull() == SeriesType.COB,
                 availableSeries = CONFIGURABLE_SERIES,
                 height = graphViewModel.editorHeight(GraphHeightTarget.Secondary(index, editing.series), simpleIosOrDesktop),
                 // GraphViewModel.editHeight uses the current config, not a captured one, see GraphHeightTarget.Secondary
@@ -2339,7 +2344,8 @@ internal fun GraphSeriesBottomSheet(
     onHeightChange: (Int) -> Unit,
     onToggle: (SeriesType) -> Unit,
     onDismiss: () -> Unit,
-    onRemoveGraph: (() -> Unit)? = null
+    onRemoveGraph: (() -> Unit)? = null,
+    showIobCobScale: Boolean = false
 ) {
     val sheetState = rememberModalBottomSheetState()
     ModalBottomSheet(
@@ -2388,6 +2394,15 @@ internal fun GraphSeriesBottomSheet(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
                 modifier = Modifier.padding(bottom = 16.dp)
             ) {
+                if (showIobCobScale) {
+                    val preferences = LocalPreferences.current
+                    val fit by preferences.observe(BooleanNonKey.FitIobCobToWindow).collectAsStateWithLifecycle()
+                    FilterChip(
+                        selected = fit,
+                        onClick = { preferences.put(BooleanNonKey.FitIobCobToWindow, !fit) },
+                        label = { Text(stringResource(UiStrings.graph_fit_iob_cob)) }
+                    )
+                }
                 for (type in availableSeries) {
                     FilterChip(
                         selected = type in selectedSeries,

@@ -569,6 +569,7 @@
     <string name="graph_mode_simple_name" comment="Spoken name of the S chip, for screen readers">Simple graphs</string>
     <string name="graph_mode_upstream_name" comment="Spoken name of the U chip, for screen readers">Upstream graphs</string>
     <string name="graph_mode_detailed_name" comment="Spoken name of the D chip, for screen readers">Detailed graphs</string>
+    <string name="graph_fit_iob_cob">Fit IOB and COB to visible time</string>
     <string name="graph_scale_lookback_description">Graph scaling lookback in hours</string>
     <string name="autoisf_split_title" comment="Title of the panel a tap on AIV opens: the AutoISF factors of the newest loop run">AutoISF split</string>
     <string name="autoisf_split_none" comment="Shown in that panel when no loop result from the last 30 minutes has AutoISF values">No AutoISF values from the last 30 minutes.</string>

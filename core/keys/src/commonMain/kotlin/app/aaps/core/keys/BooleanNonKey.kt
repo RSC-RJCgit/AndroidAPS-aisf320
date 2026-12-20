@@ -108,6 +108,7 @@ enum class BooleanNonKey(
     // 2026-11-27, per explicit request: the "U" graph mode, the main and IOB graphs drawn by upstream's own code (graphs/upstream).
     // Only while Simple graphs is off. This phone only.
     ApsAutoIsfUpstreamGraphs("autoisf_upstream_graphs", false, exportable = false),
+    FitIobCobToWindow("fit_iob_cob_to_window", true, exportable = false),
 
     // The one card that says AAPS has its own BG alarms now, shown once after the update (`_docs/ALARMS.md`, step 2).
     BgAlarmsIntroShown("bg_alarms_intro_shown", false, exportable = false),

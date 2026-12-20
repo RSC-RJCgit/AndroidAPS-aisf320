@@ -222,6 +222,7 @@ fun SecondaryGraphCompose(
     scaleTimeRange: Pair<Long, Long>? = null,
     activityOverlay: Boolean = false,
     cobOverlay: Boolean = false,
+    fitIobCob: Boolean = true,
     hideBasal: Boolean = false,
     showSmbDoseLabels: Boolean = false,
     secondaryMarks: SecondaryMarks = SecondaryMarks.NONE,
@@ -300,6 +301,7 @@ fun SecondaryGraphCompose(
 
     val hasIob = primaryType == SeriesType.IOB
     val hasCob = primaryType == SeriesType.COB
+    val fitWindow = fitIobCob && orderedTypes.size == 1 && (hasIob || hasCob)
 
     // Collect flows for primary series (includes share flow for DEV and BGI if together on the same graph with shareAxis true)
     val iobData = if (hasIob) viewModel.iobGraphFlow.collectAsStateWithLifecycle().value else null
@@ -461,7 +463,7 @@ fun SecondaryGraphCompose(
     }
 
     // IOB treatment overlays processing
-    val processedIobTreatments = remember(lastTreatmentData.value, stableTimeRange, simpleGraph) {
+    val processedIobTreatments = remember(lastTreatmentData.value, stableTimeRange, simpleGraph, hasIob) {
         if (!hasRealTimeRange || !hasIob || simpleGraph) return@remember ProcessedIobOverlays.EMPTY
         processIobOverlays(lastTreatmentData.value, minTimestamp, minX, maxX)
     }
@@ -476,7 +478,7 @@ fun SecondaryGraphCompose(
     }
 
     // COB carbs overlay processing
-    val processedCarbs = remember(lastTreatmentData.value, stableTimeRange) {
+    val processedCarbs = remember(lastTreatmentData.value, stableTimeRange, hasCob) {
         if (!hasRealTimeRange || !hasCob) return@remember emptyList()
         val pts = lastTreatmentData.value.carbs.map { timestampToX(it.timestamp, minTimestamp) to it.amount }
         filterToRange(pts, minX, maxX)
@@ -508,14 +510,9 @@ fun SecondaryGraphCompose(
 
     val hasBasalLayer = hasIob && basalData != null && !isDualAxis
 
-    // COB drawn on the IOB axis so the basal columns stay. Scaled like the activity overlay.
-    val processedCobOverlay = remember(cobOverlay, hasIob, cobOverlayData, processedIob, stableTimeRange) {
-        if (!hasRealTimeRange || !cobOverlay || !hasIob || cobOverlayData == null) return@remember emptyList()
-        val pts = processPoints(cobOverlayData.cob, minTimestamp, minX, maxX)
-        val maxCob = pts.maxOfOrNull { it.second }?.coerceAtLeast(0.1) ?: return@remember emptyList()
-        val iobMaxY = processedIob.maxOfOrNull { it.second }?.coerceAtLeast(0.1) ?: 0.1
-        val scale = iobMaxY * 0.5 / maxCob
-        pts.map { it.first to it.second * scale }
+    val rawCobOverlay = remember(cobOverlayData, stableTimeRange) {
+        if (!hasRealTimeRange || cobOverlayData == null) emptyList()
+        else processPoints(cobOverlayData.cob, minTimestamp, minX, maxX).filter { it.second.isFinite() }
     }
 
     // Process secondary (right axis) series
@@ -591,6 +588,23 @@ fun SecondaryGraphCompose(
     val visibleMinX = visibleRange?.first
     val visibleMaxX = visibleRange?.second
 
+    // Use the same settled window as the synced plots. The old lookback and the extra screen
+    // on each side are only for the legacy IOB scale.
+    val mealScale = remember(fitWindow, hasIob, processedIob, processedCob, processedIobTreatments, rawCobOverlay, settledMinX, settledMaxX, hasBasalLayer) {
+        if (!fitWindow) null else mealGraphScale(
+            hasIob, if (hasIob) processedIob else processedCob.first, processedIobTreatments.extBoluses,
+            processedCob.second, rawCobOverlay, settledMinX, settledMaxX, hasBasalLayer
+        )
+    }
+    val processedCobOverlay = remember(rawCobOverlay, processedIob, mealScale) {
+        if (mealScale != null) rawCobOverlay.map { it.first to mealScale.project(it.second) }
+        else {
+            val peak = rawCobOverlay.maxOfOrNull { it.second }?.coerceAtLeast(0.1) ?: return@remember emptyList()
+            val iobTop = processedIob.maxOfOrNull { it.second }?.coerceAtLeast(0.1) ?: 0.1
+            rawCobOverlay.map { it.first to it.second * (iobTop * 0.5 / peak) }
+        }
+    }
+
     // Union of Y values across all primary-layer series (IOB, COB, simple series, DevSlope-min,
     // deviation lines), windowed to the visible scroll/zoom range — computed once here since the
     // IOB+basal scale, the activity overlay scale, the dual-axis alignment, the single-axis
@@ -619,8 +633,9 @@ fun SecondaryGraphCompose(
     val nowMinute = nowTimestamp / 60_000L
     val primaryYValues = remember(
         processedIob, processedCob, processedCarbs, processedSimpleSeries, processedDevSlopeMin, processedDeviationLines, axisMinX, axisMaxX,
-        primaryType, minTimestamp, nowMinute, scaleLookbackHours, visibleMinX, visibleMaxX
+        primaryType, minTimestamp, nowMinute, scaleLookbackHours, visibleMinX, visibleMaxX, fitWindow
     ) {
+        if (fitWindow) return@remember emptyList<Double>()
         fun windowed(fromX: Double?, toX: Double?) =
             windowedPrimaryY(fromX, toX, processedIob, processedCob.first, processedCarbs, processedSimpleSeries, processedDevSlopeMin, processedDeviationLines)
         val dayValues = windowed(axisMinX, axisMaxX)
@@ -683,12 +698,19 @@ fun SecondaryGraphCompose(
     // see fractionAlignedNiceRange — so the curve is sized a little conservatively but still sits
     // inside the frame with its zero on the axis' zero.
     // Fork (kept over upstream's low-mark scaling in the 2026-10-16 merge): the peak sits at 80% of the IOB top, as on 3426.
-    val processedActivityOverlay = remember(activityOverlay, hasIob, activityData, processedIob, stableTimeRange) {
+    val processedActivityOverlay = remember(activityOverlay, hasIob, activityData, processedIob, stableTimeRange, mealScale, settledMinX, settledMaxX) {
         if (!hasRealTimeRange || !activityOverlay || !hasIob || activityData == null) return@remember Pair(emptyList(), emptyList())
         val maxAct = activityData.maxActivity
         if (maxAct <= 0.0) return@remember Pair(emptyList(), emptyList())
         val iobMaxY = processedIob.maxOfOrNull { it.second }?.coerceAtLeast(0.1) ?: 0.1
-        val scale = iobMaxY * 0.8 / maxAct
+        val scale = if (mealScale == null) iobMaxY * 0.8 / maxAct else {
+            val all = (activityData.activity + activityData.activityPrediction).filter { it.value.isFinite() }
+            val visible = all.filter {
+                val x = timestampToX(it.timestamp, minTimestamp)
+                (settledMinX == null || x >= settledMinX) && (settledMaxX == null || x <= settledMaxX)
+            }
+            mealScale.activityFactor(visible.ifEmpty { all }.map { it.value })
+        }
         val hist = activityData.activity
             .map { timestampToX(it.timestamp, minTimestamp) to (it.value * scale) }
             .let { filterToRange(it, minX, maxX) }
@@ -788,11 +810,13 @@ fun SecondaryGraphCompose(
     val stepsTapReporter = stepsTapTarget.takeIf { stepsData != null }
     val renderReporter = remember { GraphRenderReporter() }
     // Labels and decorations (2026-11-19): in their own function, so this one stays small enough for Android to compile
-    val decorations = rememberSecondaryGraphDecorations(
+    val baseDecorations = rememberSecondaryGraphDecorations(
         viewModel, showSmbDoseLabels, secondaryMarks, treatmentData, iobData, basalData, basalSnapshot, hasBasalLayer, minTimestamp,
         nowTimestamp, masterZone, seriesColors, geometryHolder, cornerLabel, renderReporter, nowLine, visibleRangeReporter, inspectLine,
         stepsTapReporter, simpleGraph,
     )
+
+    val decorations = withGramLabels(baseDecorations, mealScale, seriesColors.cob)
 
     // Dual-axis zero alignment.
     // Why: Vico computes each vertical axis range independently, so y=0 on the
@@ -861,9 +885,10 @@ fun SecondaryGraphCompose(
     // Dynamic tick step for the start axis' ItemPlacer — null falls back to Vico's own automatic
     // spacing for series that don't have a "nice" rule yet.
     val primaryYStep = iobBasalScale?.step ?: primarySingleAxisScale?.step
-    val primaryRangeProvider = remember(maxX, iobBasalScale, dualAxisRanges, hasPrimaryData, primarySingleAxisScale, primaryConstantRange, primaryAutoRange) {
+    val primaryRangeProvider = remember(maxX, mealScale, iobBasalScale, dualAxisRanges, hasPrimaryData, primarySingleAxisScale, primaryConstantRange, primaryAutoRange) {
         when {
-            // Basal overlay case takes precedence (reserves the top BASAL_HEIGHT_FRACTION of axis for basal)
+            mealScale != null -> CartesianLayerRangeProvider.fixed(minX = 0.0, maxX = maxX, minY = mealScale.left.min, maxY = mealScale.plotTop)
+            // Legacy basal overlay reserves the top band for basal.
             iobBasalScale != null        -> CartesianLayerRangeProvider.fixed(minX = 0.0, maxX = maxX, minY = iobBasalScale.min, maxY = iobBasalScale.max)
             // Dual-axis: use zero-aligned primary range so zeros line up with secondary axis
             dualAxisRanges != null       -> CartesianLayerRangeProvider.fixed(minX = 0.0, maxX = maxX, minY = dualAxisRanges.aMin, maxY = dualAxisRanges.aMax)
@@ -934,7 +959,8 @@ fun SecondaryGraphCompose(
     )
 
     // Common axis components
-    val startAxisItemPlacer = remember(primaryYStep, iobDataMax, dualAxisRanges?.primaryLabelFloor) {
+    val startAxisItemPlacer = remember(primaryYStep, iobDataMax, dualAxisRanges?.primaryLabelFloor, mealScale) {
+        if (mealScale != null) return@remember mealScale.leftPlacer()
         val stepPlacer = VerticalAxis.ItemPlacer.step({ primaryYStep })
         val dataMax = iobDataMax
         val labelFloor = dualAxisRanges?.primaryLabelFloor
