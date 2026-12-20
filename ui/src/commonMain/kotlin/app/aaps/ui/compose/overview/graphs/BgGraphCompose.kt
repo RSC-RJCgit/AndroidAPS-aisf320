@@ -546,7 +546,8 @@ fun BgGraphCompose(
 
     // Insulin-total columns (2026-11-19/20, per explicit request), shared by the column layer and their value labels: a twelfth of
     // the shown span per column, on a grid from the loaded range's start, each in the ISF colour of the reading nearest its start.
-    // Full height is the day's largest slice, at most the max bolus setting + 0.3 U (insulinColumnTop).
+    // Keep the startup scale until the shared viewport is available. Once settled, fit only
+    // intersecting columns, including partial slices at either edge, without moving the grid.
     val insulinColumnData = remember(
         insulinColumns, visibleTimeRange, basalData, treatments, bgReadings, minTimestamp, maxTimestamp, maxBolusSetting,
         nowTimestamp / 60_000L, scaleLookbackHours
@@ -559,9 +560,16 @@ fun BgGraphCompose(
                 minTimestamp, maxTimestamp, sliceMs, nowTimestamp, basalData.actualBasal, treatments.boluses, treatments.extendedBoluses
             )
             // The ISF colours stay in the clean graph too (2026-11-20, per explicit request), as on the IOB graph's basal
-            // Use the recent window when the day's largest slice exceeds 1.5 U.
-            insulinColumnsOf(totals, sliceMs, bgReadings, coloured = true) to insulinColumnTopLookBack(totals, maxBolusSetting, nowTimestamp, scaleLookbackHours)
+            val columns = insulinColumnsOf(totals, sliceMs, bgReadings, coloured = true)
+            val top = visibleTimeRange?.let { visibleInsulinTop(columns, it) }
+                ?: insulinColumnTopLookBack(totals, maxBolusSetting, nowTimestamp, scaleLookbackHours)
+            columns to top
         }
+    }
+
+    // Only Graph 5 uses a linear visible basal scale. The main graph's ordinary basal stays logarithmic.
+    val graph5Top = remember(isGraph5, basalData, visibleTimeRange) {
+        if (isGraph5 && visibleTimeRange != null) visibleBasalTop(basalData, visibleTimeRange) else null
     }
 
     // Single model producer shared by all layers
@@ -705,14 +713,13 @@ fun BgGraphCompose(
 
             // Block 2 → Basal layer (layer 1, end axis)
             lineModel {
-                // Each rate as its height on the fixed basal scale (2026-11-19, per explicit request), see basalScaleHeight
-                val basalTop = basalScaleTop(currentBasalData)
-                fun addBasalSeries(points: List<GraphDataPoint>, top: Double = basalTop, linear: Boolean = false) {
+                val basalTop = graph5Top ?: basalScaleTop(currentBasalData)
+                fun addBasalSeries(points: List<GraphDataPoint>, top: Double = basalTop, linear: Boolean = graph5Top != null) {
                     if (points.size >= 2) {
                         val pts = points
                             .map {
                                 timestampToX(it.timestamp, minTimestamp) to
-                                    if (linear) (if (it.value > 0.0) (it.value / top).coerceAtMost(1.0) else 0.0)
+                                    if (linear) linearColumnHeight(it.value, top)
                                     else basalScaleHeight(it.value, top)
                             }
                             .sortedBy { it.first }
@@ -906,7 +913,7 @@ fun BgGraphCompose(
     val rebuildInputs = listOf<Any?>(
         insulinColumnData, bgReadings, bucketedData, predictionsByType, rawPoints, ukfPoints, hp1Points, bgParabolaPoints, basalData, targetData, epsPoints, activityData, showActivity,
         showCarbModel, chartConfig, stableTimeRange, visibleTimeRange, treatments, graphDisplay.uniformGreenBg, autoIsfGraph, rawBasalData,
-        topBandLines, topBandLines5, showBasalOnBgGraph, insulinColumns, maxBolusSetting
+        topBandLines, topBandLines5, showBasalOnBgGraph, insulinColumns, maxBolusSetting, graph5Top
     )
     val renderToken = remember(rebuildInputs) { GraphRenderToken() }
     ReportGraphReady(renderReporter, renderToken, derivedTimeRange == null || visibleTimeRange != null, onRenderReady)
@@ -1110,7 +1117,7 @@ fun BgGraphCompose(
     val decorations = rememberBgGraphDecorations(
         treatments, bgReadings, bucketedData, graphDisplay, minTimestamp, maxTimestamp, nowTimestamp, lowMark, epsLabelAnchors,
         seriesRegistry, showRaw, showUkf, showHp1, basalData, showBasalOnBgGraph && !insulinColumns, tapTargets, topBandTap, topBandLines, geometryHolder, masterZone,
-        renderReporter, inRangeBox, nowLine, inspectLine, insulinColumnData, superClean
+        renderReporter, inRangeBox, nowLine, inspectLine, insulinColumnData, graph5Top, superClean
     )
 
     // =========================================================================
@@ -1660,6 +1667,7 @@ private fun rememberBgGraphDecorations(
     nowLine: Decoration,
     inspectLine: Decoration?,
     insulinColumnData: Pair<List<InsulinColumn>, Double>,
+    graph5Top: Double?,
     superClean: Boolean,
 ): List<Decoration> {
     val decimalFormatter = LocalDecimalFormatter.current
@@ -1922,12 +1930,15 @@ private fun rememberBgGraphDecorations(
         // 2026-11-20, per explicit request: also every column above the profile basal
         if (showBasalOnBgGraph) basalLabelPoints(basalData.actualBasal, basalData.profileBasal, nowTimestamp) else emptyList()
     }
-    val basalPeakLabel = remember(basalPeaks, minTimestamp, smbText, basalColor, basalData) {
-        val basalTop = basalScaleTop(basalData)
+    val basalPeakLabel = remember(basalPeaks, minTimestamp, smbText, basalColor, basalData, graph5Top) {
+        val basalTop = graph5Top ?: basalScaleTop(basalData)
         basalPeaks.takeIf { it.isNotEmpty() }?.let { peaks ->
             RecentPeakLabels(
                 // At the column's own height on the basal scale; the text stays the real rate (2026-11-19)
-                peaks.map { PeakMark(timestampToX(it.timestamp, minTimestamp), basalScaleHeight(it.value, basalTop), decimalFormatter.to2Decimal(it.value)) },
+                peaks.map {
+                    val height = if (graph5Top == null) basalScaleHeight(it.value, basalTop) else linearColumnHeight(it.value, graph5Top)
+                    PeakMark(timestampToX(it.timestamp, minTimestamp), height, decimalFormatter.to2Decimal(it.value))
+                },
                 basalColor, smbText, endAxis = true
             )
         }
@@ -1941,7 +1952,7 @@ private fun rememberBgGraphDecorations(
                 shown.map { column ->
                     PeakMark(
                         timestampToX(column.start + (column.end - column.start) / 2, minTimestamp),
-                        (column.units / columnTop).coerceAtMost(1.0),
+                        linearColumnHeight(column.units, columnTop),
                         insulinTotalText(column.units),
                         if (column.isf == DominantIsf.NONE) basalColor else isfColor(column.isf)
                     )
