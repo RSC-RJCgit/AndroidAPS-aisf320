@@ -36,7 +36,14 @@ enum class SeriesType {
     UKF_BG,
 
     /** AutoISF fork: the BG parabola, an overlay of the BG graph only (2026-11-14, from blaqone's AAPS-autoISF) */
-    BG_PARABOLA
+    BG_PARABOLA,
+
+    /**
+     * HP1, the hypo prediction the FPU and HP1-override gates read, an overlay of the glucose graphs only
+     * (2026-12-20, per explicit request). In glucose units, so it reads against the BG line itself. The status
+     * text line shows HP2 instead, which differs only in taking the UKF 5 minute change in place of the raw one.
+     */
+    HP1
 }
 
 /**

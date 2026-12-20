@@ -223,11 +223,13 @@ private val PREDICTION_SPOKEN_ORDER = listOf(
 )
 
 /** Series types available as BG graph overlays */
-private val BG_OVERLAY_SERIES = listOf(SeriesType.ACTIVITY, SeriesType.PREDICTIONS, SeriesType.RAW_BG, SeriesType.UKF_BG, SeriesType.BG_PARABOLA)
+private val BG_OVERLAY_SERIES =
+    listOf(SeriesType.ACTIVITY, SeriesType.PREDICTIONS, SeriesType.RAW_BG, SeriesType.UKF_BG, SeriesType.BG_PARABOLA, SeriesType.HP1)
 
 /** Series types available for user-configurable secondary graphs (IOB + UI-only overlays excluded) */
 internal val CONFIGURABLE_SERIES = SeriesType.entries.filter {
-    it != SeriesType.IOB && it != SeriesType.PREDICTIONS && it != SeriesType.RAW_BG && it != SeriesType.UKF_BG && it != SeriesType.BG_PARABOLA
+    it != SeriesType.IOB && it != SeriesType.PREDICTIONS && it != SeriesType.RAW_BG && it != SeriesType.UKF_BG && it != SeriesType.BG_PARABOLA &&
+        it != SeriesType.HP1
 }
 
 @OptIn(FlowPreview::class)
@@ -1538,7 +1540,23 @@ fun GraphsSection(
                 // next horizontal drag or pinch, and recentTouch() returned false the whole time, so a graph the user then
                 // dragged was pushed straight back (2026-12-19, seen in the iPhone log at 14:27 local: the steps graph
                 // reported 4646 with a finger on it and was put back to 18873).
-                onGestureEnd = { pageScrolling[0] = false }
+                onGestureEnd = { pageScrolling[0] = false },
+                // 2026-12-20, per explicit request: say which way a drag was judged and on what movement. A drag judged
+                // vertical is a page scroll for the whole of its life, so anything a graph then moves is put straight back and
+                // the drag does nothing. Read with the press line of the same second, which names the graph under the finger.
+                onDragJudged = { vertical, dx, dy ->
+                    graphViewModel.graphSyncLog(
+                        "drag judged",
+                        "${if (vertical) "page scroll, locked for the rest of this drag" else "graph drag"} " +
+                            "at dx=${dx.roundToInt()} dy=${dy.roundToInt()}"
+                    )
+                },
+                onVerticalDragEnded = { dx, dy ->
+                    graphViewModel.graphSyncLog(
+                        "drag judged",
+                        "the page scroll ended having moved dx=${dx.roundToInt()} dy=${dy.roundToInt()}"
+                    )
+                }
             ) {
                 pageScrolling[0] = false
                 lastTouchMs[0] = dateUtil.now()
@@ -1688,13 +1706,16 @@ fun GraphsSection(
                     )
             )
             val mainAutoIsf by graphViewModel.autoIsfGraphFlow.collectAsStateWithLifecycle()
-            // 2026-11-24, per explicit request: on a master and a client, Detailed and Simple. A current loop row shows "HP=6.2";
-            // a late one (a client waiting on a slow master upload) still shows, with its age, up to 2 h: "HP=6.2 (23m)".
+            // 2026-11-24, per explicit request: on a master and a client, Detailed and Simple. A current loop row shows "HP2=6.2";
+            // a late one (a client waiting on a slow master upload) still shows, with its age, up to 2 h: "HP2=6.2 (23m)".
+            // 2026-12-20, per explicit request: named HP2, not HP, because this is the hypo prediction built with the UKF 5
+            // minute change. The HP1 overlay on the graph is the other one, built with the raw change, and it is the value the
+            // FPU and HP1-override gates read. Both were on screen as "HP" and could not be told apart.
             val hpText = mainAutoIsf.hypoPrediction?.let { hp ->
                 val ageMin = mainAutoIsf.hypoPredictionAt?.let { ((nowTimestamp - it) / 60_000L).coerceAtLeast(0L) }
                 when {
-                    mainAutoIsf.statusIsf != null      -> "HP=${oneDecimalText(hp)}"
-                    ageMin != null && ageMin <= 120L   -> "HP=${oneDecimalText(hp)} (${ageMin}m)"
+                    mainAutoIsf.statusIsf != null      -> "HP2=${oneDecimalText(hp)}"
+                    ageMin != null && ageMin <= 120L   -> "HP2=${oneDecimalText(hp)} (${ageMin}m)"
                     else                               -> null
                 }
             }
@@ -1833,7 +1854,8 @@ fun GraphsSection(
                     // their plots start instead of at the screen edge. The graphs keep their value axis there, and 36 dp is
                     // what the labels in this file already use to clear it.
                     .padding(start = NAV24H_START_INDENT)
-                    .height(84.dp * graphHeightScale * desktopGraphScale)
+                    // 2026-12-20, per explicit request: lower than it was (84 dp), closer to LoopFollow's own strip.
+                    .height(56.dp * graphHeightScale * desktopGraphScale)
             )
         }
         // Fixed IOB graph (Graph 1) with optional Activity overlay
@@ -2221,6 +2243,7 @@ private fun seriesShortNameId(type: SeriesType): TextRef = when (type) {
     SeriesType.RAW_BG          -> CoreUiStrings.raw_bg_shortname
     SeriesType.UKF_BG          -> CoreUiStrings.ukf_bg_shortname
     SeriesType.BG_PARABOLA     -> CoreUiStrings.bgParabola_shortname
+    SeriesType.HP1             -> CoreUiStrings.hp1_shortname
 }
 
 // =========================================================================

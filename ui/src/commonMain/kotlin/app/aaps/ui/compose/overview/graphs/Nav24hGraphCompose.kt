@@ -4,7 +4,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -52,13 +51,19 @@ fun Nav24hGraphCompose(
     val lowColor = AapsTheme.generalColors.bgLow
     val inRangeColor = AapsTheme.generalColors.bgInRange
     val highColor = AapsTheme.generalColors.bgHigh
-    val bandColor = AapsTheme.generalColors.bgTargetRangeArea
+    // 2026-12-20, per explicit request: the strip has a black background and no green in-range band, as in LoopFollow. The
+    // low and high marks are kept as two faint lines, so the range can still be read without the filled colour. Black is
+    // written here rather than taken from the theme because LoopFollow's strip is black in both themes, which is the point.
+    val backgroundColor = Color.Black
+    val markColor = AapsTheme.generalColors.graphGrid
     val targetColor = AapsTheme.elementColors.tempTarget
     val insulinColor = AapsTheme.elementColors.insulin
     val carbsColor = AapsTheme.elementColors.carbs
     val iobColor = AapsTheme.generalColors.iobPrediction
-    val frameColor = AapsTheme.generalColors.graphGrid
-    val nowColor = MaterialTheme.colorScheme.onSurface
+    // On the black background the frame and the current-time line have to be light in both themes, so they are not taken
+    // from the theme either: in the light theme onSurface is nearly black and both lines disappeared.
+    val frameColor = Color.White
+    val nowColor = Color.White
 
     val rangeStart = derivedTimeRange?.first ?: return
     // The current time, not the end of the window the main graph uses. With predictions on, that window reaches hours into
@@ -120,12 +125,17 @@ fun Nav24hGraphCompose(
         val ySpan = (yMax - yMin).takeIf { it > 0.0 } ?: 1.0
         fun y(value: Double): Float = (bgBottom - ((value - yMin) / ySpan) * bgBottom).toFloat()
 
-        // In-range band
-        drawRect(
-            color = bandColor,
-            topLeft = Offset(0f, y(chartConfig.highMark)),
-            size = Size(width, y(chartConfig.lowMark) - y(chartConfig.highMark))
-        )
+        // The black background, then the low and high marks as two faint lines in place of the old filled band
+        drawRect(color = backgroundColor, topLeft = Offset(0f, 0f), size = Size(width, height))
+        listOf(chartConfig.lowMark, chartConfig.highMark).forEach { mark ->
+            val py = y(mark)
+            drawLine(
+                color = markColor.copy(alpha = 0.45f),
+                start = Offset(0f, py),
+                end = Offset(width, py),
+                strokeWidth = 1.dp.toPx()
+            )
+        }
 
         // Target line, a step through the stored transition points
         val targets = targetData.targets.filter { it.timestamp in rangeStart..rangeEnd }

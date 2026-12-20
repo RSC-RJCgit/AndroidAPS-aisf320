@@ -222,6 +222,15 @@ data class AutoIsfGraphData(
     val loopIob: List<GraphDataPoint> = emptyList(),
     /** The running profile and tier at each loop row ("Standard 2 · tAS"), blank rows left out; see the long-press panel (2026-12-06). */
     val profileTiers: List<Pair<Long, String>> = emptyList(),
+    /**
+     * HP1 at every loop row, in the user's glucose units, for the glucose graph (2026-12-20, per explicit request).
+     *
+     * This is the hypo prediction the FPU and HP1-override gates read, the one built with the raw (Libre) 5 minute change:
+     * `(BG - IOB) + 0.25 * short delta + 0.25 * raw 5 minute change + COB / 12`. It is the same helper the AutoISF history's
+     * own "HP" column uses, so the graph and that column cannot drift apart. Rows whose raw change cannot be worked out are
+     * left out rather than guessed. Note [hypoPrediction] below is HP2, built with the UKF change instead.
+     */
+    val hp1: List<GraphDataPoint> = emptyList(),
     /** Latest hypo prediction in mmol, or null when the UKF 5 minute change is missing. */
     val hypoPrediction: Double? = null,
     /** Time of the loop row [hypoPrediction] came from (2026-11-24), so a late one can be shown with its age. */

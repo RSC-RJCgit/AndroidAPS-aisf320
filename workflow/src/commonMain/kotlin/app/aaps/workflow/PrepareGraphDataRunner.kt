@@ -62,7 +62,9 @@ import app.aaps.core.keys.StringKey
 import app.aaps.core.keys.UnitDoubleKey
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.objects.aps.IsfForCarbs
+import app.aaps.core.objects.autoisf.hypoPredictionMgdl
 import app.aaps.core.objects.autoisf.mjStateFromNote
+import app.aaps.core.objects.autoisf.rawDelta5Mgdl
 import app.aaps.core.objects.autoisf.ukfDeltaMgdl
 import app.aaps.core.objects.extensions.combine
 import app.aaps.core.utils.carbModelRatePer5Min
@@ -980,6 +982,18 @@ class PrepareGraphDataRunner(
             runCatching { result.json()?.get("insulinReq")?.jsonPrimitive?.doubleOrNull }.getOrNull()
                 ?.takeIf { it.isFinite() }?.let { GraphDataPoint(result.date, it) }
         }.sortedBy { it.timestamp }
+        // HP1 at every loop row, for the glucose graph (2026-12-20, per explicit request). The raw (Libre) change comes from the
+        // same place the AutoISF history's HP column reads it: the noise field of the glucose readings, newest first, with the
+        // window reaching back before the first row so the oldest row has something to compare with. A row whose raw change
+        // cannot be worked out is left out, so the line has a gap there instead of a made-up value. The points are in the
+        // user's glucose units, like every other point the glucose graph draws.
+        val rawReadingsForHp1 = persistenceLayer
+            .getBgReadingsDataFromTimeToTime(fromTime - 10 * 60_000L, endTime, false)
+            .map { it.timestamp to it.noise?.takeIf { noise -> noise > 10.0 } }
+        val hp1Points = autoIsfRows.mapNotNull { row ->
+            rawDelta5Mgdl(row.timestamp, rawReadingsForHp1)
+                ?.let { GraphDataPoint(row.timestamp, profileUtil.fromMgdlToUnits(hypoPredictionMgdl(row, it))) }
+        }.sortedBy { it.timestamp }
         data.cache.updateAutoIsfGraph(
             AutoIsfGraphData(
                 acce = autoIsfRows.map { GraphDataPoint(it.timestamp, it.acceIsf) },
@@ -994,6 +1008,7 @@ class PrepareGraphDataRunner(
                 insulinReq = insulinReqPoints,
                 loopIob = autoIsfRows.map { GraphDataPoint(it.timestamp, it.iob) },
                 profileTiers = autoIsfRows.filter { it.profileTier.isNotBlank() }.map { it.timestamp to it.profileTier },
+                hp1 = hp1Points,
                 hypoPrediction = hypoPrediction,
                 hypoPredictionAt = latestAutoIsf?.timestamp,
                 statusTarget = currentAutoIsf?.let { statusTargetLine(it) },
@@ -1069,7 +1084,9 @@ class PrepareGraphDataRunner(
         val s30 = steps?.steps30min ?: 0
         val s60 = steps?.steps60min ?: 0
         val hp = hypo?.let { oneDecimal(it) } ?: "--"
-        return "S5=$s5 S15=$s15 S30=$s30 S60=$s60 MJ=${latestMjState(at)} HP=$hp"
+        // 2026-12-20, per explicit request: HP2, not HP. This is the hypo prediction built with the UKF 5 minute change; the
+        // HP1 overlay on the glucose graph is the raw-change one the FPU and HP1-override gates read.
+        return "S5=$s5 S15=$s15 S30=$s30 S60=$s60 MJ=${latestMjState(at)} HP2=$hp"
     }
 
     // Nearest AutoISF row about 5 minutes earlier, within 3 minutes. Null when none is close enough.

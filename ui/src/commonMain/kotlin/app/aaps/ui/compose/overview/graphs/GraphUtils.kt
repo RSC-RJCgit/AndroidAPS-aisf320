@@ -287,12 +287,27 @@ const val STARTUP_GUARD_GAP_MINUTES = 2.0
 fun Modifier.onScrollOrZoomGesture(
     onVerticalScroll: () -> Unit = {},
     onGestureEnd: () -> Unit = {},
+    /**
+     * The moment a drag is first judged, with the movement that decided it (2026-12-20, per explicit request). The judgement is
+     * made once, when the drag passes touch slop, and a drag judged vertical stays vertical however far sideways it then goes.
+     * While it is vertical the caller's page-scroll flag is set, the graph sync counts every graph move as the graph's own and
+     * puts it back, so a drag like that does nothing. This reports it so the log can show whether a drag that looked frozen was
+     * one of those, rather than leaving it to be guessed at. [vertical] true is a page scroll; dx and dy are in pixels.
+     */
+    onDragJudged: (vertical: Boolean, dx: Float, dy: Float) -> Unit = { _, _, _ -> },
+    /**
+     * Where a drag judged vertical had got to when the finger lifted (2026-12-20, per explicit request). Read with
+     * [onDragJudged]: a drag judged vertical on a few pixels that then ran a long way sideways is the case worth finding, and
+     * only the pair of lines shows it.
+     */
+    onVerticalDragEnded: (dx: Float, dy: Float) -> Unit = { _, _ -> },
     onGesture: () -> Unit
-): Modifier = pointerInput(onGesture, onVerticalScroll, onGestureEnd) {
+): Modifier = pointerInput(onGesture, onVerticalScroll, onGestureEnd, onDragJudged, onVerticalDragEnded) {
     awaitPointerEventScope {
         var downPosition: Offset? = null
         var moved = false
         var verticalDrag = false
+        var travelled = Offset.Zero
         while (true) {
             val event = awaitPointerEvent(PointerEventPass.Initial)
             val pressed = event.changes.filter { it.pressed }
@@ -305,6 +320,7 @@ fun Modifier.onScrollOrZoomGesture(
                 }
 
                 pressed.isEmpty()                     -> {
+                    if (verticalDrag) onVerticalDragEnded(travelled.x, travelled.y)
                     if (moved) onGesture()
                     // Every lift, a vertical page scroll included. onGesture fires on a lift only after a horizontal drag,
                     // so a page scroll left the caller's "page scrolling" flag set until the next horizontal drag. The graph
@@ -316,6 +332,7 @@ fun Modifier.onScrollOrZoomGesture(
                     downPosition = null
                     moved = false
                     verticalDrag = false
+                    travelled = Offset.Zero
                 }
 
                 start == null                         -> downPosition = pressed.first().position
@@ -327,17 +344,23 @@ fun Modifier.onScrollOrZoomGesture(
 
                 moved -> onGesture()
 
-                verticalDrag -> onVerticalScroll()
+                verticalDrag -> {
+                    travelled = pressed.first().position - start
+                    onVerticalScroll()
+                }
 
                 !verticalDrag -> {
                     val distance = pressed.first().position - start
                     if (distance.getDistance() > viewConfiguration.touchSlop) {
+                        travelled = distance
                         if (abs(distance.x) > abs(distance.y)) {
                             moved = true
+                            onDragJudged(false, distance.x, distance.y)
                             onGesture()
                         } else {
                             // Keep this page scroll vertical even if the finger later drifts sideways.
                             verticalDrag = true
+                            onDragJudged(true, distance.x, distance.y)
                             onVerticalScroll()
                         }
                     }

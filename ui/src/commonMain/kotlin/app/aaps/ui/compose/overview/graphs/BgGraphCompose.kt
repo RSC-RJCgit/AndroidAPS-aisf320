@@ -164,6 +164,7 @@ private const val SERIES_REGULAR = "regular"
 private const val SERIES_BUCKETED = "bucketed"
 private const val SERIES_RAW = "raw"
 private const val SERIES_UKF = "ukf"
+private const val SERIES_HP1 = "hp1"
 private const val SERIES_PRED_IOB = "pred_iob"
 private const val SERIES_PRED_COB = "pred_cob"
 private const val SERIES_PRED_ACOB = "pred_acob"
@@ -479,6 +480,11 @@ fun BgGraphCompose(
         if (SeriesType.BG_PARABOLA !in bgOverlays || automaticCleanGraph) emptyList<BgDataPoint>() to emptyList()
         else rawBgParabola.fit.asBg() to (if (showPredictions) rawBgParabola.extrapolation.asBg() else emptyList())
     }
+    // HP1 (2026-12-20, per explicit request): the hypo prediction the FPU and HP1-override gates read, drawn on the glucose
+    // scale so it can be compared with the BG line directly. Graph 5 draws it too, unless its "BGL only" setting is on, which
+    // is how the user keeps that graph to the reading alone. The clean graph and Simple graphs leave it out like every other
+    // extra line. The points come from the stored loop rows, so on a client they are the loop phone's own values.
+    val showHp1 = SeriesType.HP1 in bgOverlays && !bglOnly && !automaticCleanGraph && !superClean
     val rawBasalData = basalSnapshot ?: viewModel.basalGraphFlow.collectAsStateWithLifecycle().value
     val targetData by viewModel.targetLineFlow.collectAsStateWithLifecycle()
 
@@ -638,7 +644,7 @@ fun BgGraphCompose(
                     activeSeries.add(SERIES_BUCKETED)
                 }
 
-                for (extra in listOf(SERIES_RAW, SERIES_UKF)) {
+                for (extra in listOf(SERIES_RAW, SERIES_UKF, SERIES_HP1)) {
                     val extraPoints = seriesRegistry[extra]
                     if (!extraPoints.isNullOrEmpty()) {
                         val dataPoints = extraPoints
@@ -880,6 +886,10 @@ fun BgGraphCompose(
     val ukfPoints = if (showUkf) bgReadings.mapNotNull { point ->
         point.ukfValue.takeIf { it > 0.0 }?.let { point.copy(value = it) }
     } else emptyList()
+    val hp1Points = remember(autoIsfGraph, showHp1) {
+        if (!showHp1) emptyList()
+        else autoIsfGraph.hp1.map { BgDataPoint(it.timestamp, it.value, BgRange.IN_RANGE, BgType.REGULAR) }
+    }
     var epsLabelAnchors by remember { mutableStateOf(emptyList<SmbStackItem>()) }
 
     // One rebuild after the other, and none is cancelled half-way (upstream #5376, ported 2026-10-27). An effect keyed on
@@ -888,7 +898,7 @@ fun BgGraphCompose(
     // labels showed the new one. Now one collector lives as long as the graph: the newest input waits for the running
     // rebuild, and the inputs in between are skipped.
     val rebuildInputs = listOf<Any?>(
-        insulinColumnData, bgReadings, bucketedData, predictionsByType, rawPoints, ukfPoints, bgParabolaPoints, basalData, targetData, epsPoints, activityData, showActivity,
+        insulinColumnData, bgReadings, bucketedData, predictionsByType, rawPoints, ukfPoints, hp1Points, bgParabolaPoints, basalData, targetData, epsPoints, activityData, showActivity,
         showCarbModel, chartConfig, stableTimeRange, visibleTimeRange, treatments, graphDisplay.uniformGreenBg, autoIsfGraph, rawBasalData,
         topBandLines, topBandLines5, showBasalOnBgGraph, insulinColumns, maxBolusSetting
     )
@@ -900,6 +910,7 @@ fun BgGraphCompose(
         seriesRegistry[SERIES_BUCKETED] = bucketedData
         seriesRegistry[SERIES_RAW] = rawPoints
         seriesRegistry[SERIES_UKF] = ukfPoints
+        seriesRegistry[SERIES_HP1] = hp1Points
         seriesRegistry[SERIES_PARABOLA_FIT] = bgParabolaPoints.first
         seriesRegistry[SERIES_PARABOLA_EXTRAPOLATION] = bgParabolaPoints.second
         for ((key, points) in predictionsByType) {
@@ -940,9 +951,13 @@ fun BgGraphCompose(
         // well off the curve, so it widens the axis like a reading — otherwise it would be clamped
         // to the edge and lie about what the meter said.
         val measuredPoints = measuredGlucosePoints(treatments.calibrations, treatments.therapyEvents)
-        val allBgAndPredictionValues = (bgReadings + bucketedData + predictions + rawPoints + ukfPoints).map { it.value } +
+        // HP1 counts towards the axis like a reading: it is a glucose value and it often sits below the low mark, which is
+        // the whole point of looking at it. An axis sized without it would clamp the line to the bottom edge and hide how far
+        // under the mark the prediction went (2026-12-20).
+        val allBgAndPredictionValues = (bgReadings + bucketedData + predictions + rawPoints + ukfPoints + hp1Points).map { it.value } +
             measuredPoints.map { it.second }
-        val windowedValues = (bgReadings + bucketedData + predictions + rawPoints + ukfPoints).filter { inWindow(it.timestamp) }.map { it.value } +
+        val windowedValues = (bgReadings + bucketedData + predictions + rawPoints + ukfPoints + hp1Points)
+            .filter { inWindow(it.timestamp) }.map { it.value } +
             measuredPoints.filter { inWindow(it.first) }.map { it.second }
         val windowedOrFull = windowedValues.ifEmpty { allBgAndPredictionValues }
         val dataMax = maxOf(windowedOrFull.maxOrNull() ?: chartConfig.highMark, chartConfig.highMark)
@@ -1129,13 +1144,13 @@ fun BgGraphCompose(
         Column(
             modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 40.dp, top = 2.dp, bottom = 2.dp)
         ) {
-            // The last item of the first three lines (smb=, HP=, IOd5=) is left off the strip. It is still in the data, so the
+            // The last item of the first three lines (smb=, HP2=, IOd5=) is left off the strip. It is still in the data, so the
             // AutoISF detail dialog shows the whole line.
             autoIsfGraph.statusIsf?.let { line ->
                 IsfStatusLine(line.withoutLastItem("smb="), stripStyle, acceColor, bgIsfColor, ppColor, duraColor)
             }
             autoIsfGraph.statusSteps?.let { line ->
-                Text(text = line.withoutLastItem("HP="), color = duraColor, style = stripStyle)
+                Text(text = line.withoutLastItem("HP2="), color = duraColor, style = stripStyle)
             }
             // The DR line and the target offset line (the latter was in the corner of the IOB graph) follow, still off the plot.
             autoIsfGraph.statusRatio?.let { line ->
@@ -1275,7 +1290,7 @@ fun BgGraphCompose(
 /**
  * The hypoprediction line under the main graph (2026-11-24, per explicit request; it was moved into G1's − + row on 20 Nov and
  * then into the main graph's top row on 24 Nov, where it showed only with a loop row under 15 min old). Always shown:
- * "hypoprediction= 6.2", with the row's age when it is older than 15 min (a client waiting on a slow master upload), red under
+ * "HP2= 6.2", with the row's age when it is older than 15 min (a client waiting on a slow master upload), red under
  * 4.5 mmol, and "--" when there is no value at all (no AutoISF row in the graph range), so a missing value is visible too.
  */
 @Composable
@@ -1283,9 +1298,9 @@ private fun HypoPredictionLine(autoIsfGraph: AutoIsfGraphData, nowTimestamp: Lon
     val hp = autoIsfGraph.hypoPrediction
     val ageMin = autoIsfGraph.hypoPredictionAt?.let { ((nowTimestamp - it) / 60_000L).coerceAtLeast(0L) }
     val text = when {
-        hp == null                     -> "hypoprediction= --"
-        ageMin != null && ageMin > 15L -> "hypoprediction= ${oneDecimalText(hp)} (${ageMin}m old)"
-        else                           -> "hypoprediction= ${oneDecimalText(hp)}"
+        hp == null                     -> "HP2= --"
+        ageMin != null && ageMin > 15L -> "HP2= ${oneDecimalText(hp)} (${ageMin}m old)"
+        else                           -> "HP2= ${oneDecimalText(hp)}"
     }
     Text(
         text = text,
@@ -1379,6 +1394,15 @@ private fun rememberBgGraphLines(
         )
     }
 
+    // HP1: a dashed line, so it does not read as a measured curve. It is a prediction, not a reading.
+    val hp1Line = remember {
+        LineCartesianLayer.Line(
+            fill = LineCartesianLayer.LineFill.single(Fill(Color(0xFF00E5FF))),
+            stroke = LineCartesianLayer.LineStroke.Dashed(thickness = 1.5.dp, cap = StrokeCap.Round, dashLength = 3.dp, gapLength = 3.dp),
+            areaFill = null
+        )
+    }
+
     // AutoISF fork: BG parabola - the fitted part solid, the extrapolation dashed, as in AutoISF 3.2.1
     val bgParabolaColor = AapsTheme.generalColors.bgParabola
     val parabolaFitLine = remember(bgParabolaColor) {
@@ -1406,7 +1430,7 @@ private fun rememberBgGraphLines(
     }
 
     val bgLines = remember(
-        activeSeries, regularLine, bucketedLine, rawLine, ukfLine, parabolaFitLine, parabolaExtrapolationLine, iobPredLine, cobPredLine,
+        activeSeries, regularLine, bucketedLine, rawLine, ukfLine, hp1Line, parabolaFitLine, parabolaExtrapolationLine, iobPredLine, cobPredLine,
         aCobPredLine, uamPredLine, ztPredLine, bolusMarkLine, carbMarkLine, normalizerLine
     ) {
         buildList {
@@ -1414,6 +1438,7 @@ private fun rememberBgGraphLines(
             if (SERIES_BUCKETED in activeSeries) add(bucketedLine)
             if (SERIES_RAW in activeSeries) add(rawLine)
             if (SERIES_UKF in activeSeries) add(ukfLine)
+            if (SERIES_HP1 in activeSeries) add(hp1Line)
             // Same order as the series in the BG layer (after raw and UKF, before the predictions)
             if (SERIES_PARABOLA_FIT in activeSeries) add(parabolaFitLine)
             if (SERIES_PARABOLA_EXTRAPOLATION in activeSeries) add(parabolaExtrapolationLine)
@@ -1877,7 +1902,8 @@ private fun rememberBgGraphDecorations(
     }
     val tapReadings = bgReadings + bucketedData +
         (if (showRaw) seriesRegistry[SERIES_RAW].orEmpty() else emptyList()) +
-        (if (showUkf) seriesRegistry[SERIES_UKF].orEmpty() else emptyList())
+        (if (showUkf) seriesRegistry[SERIES_UKF].orEmpty() else emptyList()) +
+        (if (showHp1) seriesRegistry[SERIES_HP1].orEmpty() else emptyList())
     val tapReporter = remember(tapReadings, bgReadings, treatments, minTimestamp, lowMark) {
         GraphPointTapReporter(
             tapTargets, tapReadings, bgReadings, treatments.boluses.filter { it.bolusType == BolusType.NORMAL }, minTimestamp,
@@ -1986,6 +2012,7 @@ private fun BoxScope.BgGraphOverlays(
         val lineName = when {
             seriesRegistry[SERIES_UKF].orEmpty().any { it === reading } -> stringResource(CoreUiStrings.ukf_bg_shortname)
             seriesRegistry[SERIES_RAW].orEmpty().any { it === reading } -> stringResource(CoreUiStrings.raw_bg_shortname)
+            seriesRegistry[SERIES_HP1].orEmpty().any { it === reading } -> stringResource(CoreUiStrings.hp1_shortname)
             else                                                         -> null
         }
         Surface(modifier = Modifier.align(Alignment.TopStart).padding(8.dp), tonalElevation = 4.dp, shadowElevation = 4.dp) {
