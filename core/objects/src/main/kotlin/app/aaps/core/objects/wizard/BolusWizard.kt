@@ -1,5 +1,6 @@
 package app.aaps.core.objects.wizard
 
+import app.aaps.core.interfaces.queue.AutomaticBolusGate
 import app.aaps.core.keys.time.AppTimeZone
 import android.annotation.SuppressLint
 import android.content.Context
@@ -2100,6 +2101,8 @@ class BolusWizard @Inject constructor(
                 setSplitPendingRemaining(0.0)
                 return@postDelayed
             }
+            val gate = AutomaticBolusGate.shared
+            val cycle = gate.snapshot()
             fun holdThisCheck(reason: String) {
                 aapsLogger.info(LTag.CORE, "ReducedSplitBolus: $reason — waiting ${intervalMins}min, remaining ${remainingResidual}U")
                 scheduleReducedPartsSplitBolus(
@@ -2218,6 +2221,10 @@ class BolusWizard @Inject constructor(
                 recordSplitCheck(reducedResidual, reason, retryMins)
                 return@postDelayed
             }
+            if (!gate.claim(cycle, persistenceLayer.getNewestBolus(), dateUtil.now(), commandQueue.bolusInQueue())) {
+                holdThisCheck(AutomaticBolusGate.WAIT)
+                return@postDelayed
+            }
             DetailedBolusInfo().apply {
                 eventType = TE.Type.CORRECTION_BOLUS
                 insulin = thisDose
@@ -2234,6 +2241,7 @@ class BolusWizard @Inject constructor(
                 )
                 commandQueue.bolus(this, object : Callback() {
                     override fun run() {
+                        gate.finished(cycle, result.bolusDelivered > 0.0 || result.success && result.enacted)
                         calculation.note += " Pump result: success=${result.success}, delivered=${decimalFormatter.to2Decimal(result.bolusDelivered)}U. ${result.comment}"
                         persistenceLayer.insertOrUpdateBolusCalculatorResult(calculation).blockingGet()
                         if (!result.success)
@@ -2348,6 +2356,8 @@ class BolusWizard @Inject constructor(
                 decrementWarsawPendingRemaining(dose)
                 return@postDelayed
             }
+            val gate = AutomaticBolusGate.shared
+            val cycle = gate.snapshot()
             fun deferOrCancel(logReason: String, noteReason: String, withLabel: Boolean = true, forceRetry: Boolean = false, onExpired: (() -> Unit)? = null) {
                 val retryAt = dateUtil.now() + T.mins(10).msecs()
                 val deadline = nextDueAt?.let { it - T.mins(10).msecs() } ?: (firstDueAt + T.mins(30).msecs())
@@ -2441,6 +2451,11 @@ class BolusWizard @Inject constructor(
                 deferOrCancel(reason, reason, forceRetry = true)
                 return@postDelayed
             }
+            if (!gate.claim(cycle, persistenceLayer.getNewestBolus(), dateUtil.now(), commandQueue.bolusInQueue())) {
+                FpuCarryOver.add(myScheduleToken, carried)
+                deferOrCancel(AutomaticBolusGate.WAIT, AutomaticBolusGate.WAIT, forceRetry = true)
+                return@postDelayed
+            }
             // What the cap leaves and the walking cut, both held (2026-11-28; the walking cut was dropped before)
             val capResidual = Round.roundTo(max(0.0, sizedDose - thisDose), 0.001)
             val capRemaining = if (capResidual >= pumpStep / 2.0) capResidual else 0.0
@@ -2460,6 +2475,7 @@ class BolusWizard @Inject constructor(
                 decrementWarsawPendingRemaining(partDose - capRemainingSized)
                 commandQueue.bolus(this, object : Callback() {
                     override fun run() {
+                        gate.finished(cycle, result.bolusDelivered > 0.0 || result.success && result.enacted)
                         calculation.note += " Pump result: success=${result.success}, delivered=${decimalFormatter.to2Decimal(result.bolusDelivered)}U. ${result.comment}"
                         persistenceLayer.insertOrUpdateBolusCalculatorResult(calculation).blockingGet()
                         if (!result.success) {

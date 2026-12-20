@@ -1,5 +1,6 @@
 package app.aaps.plugins.aps.loop
 
+import app.aaps.core.interfaces.queue.AutomaticBolusGate
 import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -529,6 +530,9 @@ class LoopPlugin @Inject constructor(
             // Check if pump info is loaded
             if (pump.baseBasalRate < 0.01) return
             val usedAPS = activePlugin.activeAPS
+            val gate = AutomaticBolusGate.shared
+            val previousResult = usedAPS.lastAPSResult
+            val cycle = gate.begin(persistenceLayer.getNewestBolus(), dateUtil.now(), commandQueue.bolusInQueue())
             if (usedAPS.isEnabled()) {
                 usedAPS.invoke(initiator, tempBasalFallback)
                 apsResult = usedAPS.lastAPSResult
@@ -550,6 +554,7 @@ class LoopPlugin @Inject constructor(
             apsResult.percent = (apsResult.rate / profile.getBasal() * 100).toInt()
 
             // check rate for constraints
+            if (apsResult !== previousResult) gate.publish(cycle)
             val resultAfterConstraints = apsResult.newAndClone()
             resultAfterConstraints.rateConstraint = ConstraintObject(resultAfterConstraints.rate, aapsLogger)
             resultAfterConstraints.rate = constraintChecker.applyBasalConstraints(resultAfterConstraints.rateConstraint!!, profile).value()
@@ -690,7 +695,7 @@ class LoopPlugin @Inject constructor(
                                     resultAfterConstraints.deliverAt = lastRun.lastTBREnact
                                     rxBus.send(EventLoopUpdateGui())
                                     if (resultAfterConstraints.isBolusRequested)
-                                        applySMBRequest(resultAfterConstraints, object : Callback() {
+                                        applySMBRequest(resultAfterConstraints, cycle, object : Callback() {
                                             override fun run() {
                                                 // Callback is only called if a bolus was actually requested
                                                 if (result.enacted || result.success) {
@@ -918,7 +923,7 @@ class LoopPlugin @Inject constructor(
         }
     }
 
-    private fun applySMBRequest(request: APSResult, callback: Callback?) {
+    private fun applySMBRequest(request: APSResult, cycle: AutomaticBolusGate.Cycle?, callback: Callback?) {
         val pump = activePlugin.activePump
         val lastBolusTime = persistenceLayer.getNewestBolus()?.timestamp ?: 0L
         // 15s tolerance — same rationale as the constraints gate above (match determine's gate;
@@ -946,7 +951,14 @@ class LoopPlugin @Inject constructor(
 
         // deliver SMB
         val detailedBolusInfo = DetailedBolusInfo()
-        detailedBolusInfo.lastKnownBolusTime = persistenceLayer.getNewestBolus()?.timestamp ?: 0L
+        val latest = persistenceLayer.getNewestBolus()
+        val gate = AutomaticBolusGate.shared
+        if (!gate.claim(cycle, latest, dateUtil.now(), commandQueue.bolusInQueue())) {
+            aapsLogger.info(LTag.APS, AutomaticBolusGate.WAIT)
+            callback?.result(pumpEnactResultProvider.get().enacted(false).success(false))?.run()
+            return
+        }
+        detailedBolusInfo.lastKnownBolusTime = latest?.timestamp ?: 0L
         detailedBolusInfo.eventType = TE.Type.CORRECTION_BOLUS
         detailedBolusInfo.insulin = request.smb
         detailedBolusInfo.bolusType = BS.Type.SMB
@@ -954,7 +966,12 @@ class LoopPlugin @Inject constructor(
         aapsLogger.debug(LTag.APS, "applyAPSRequest: bolus()")
         if (request.smb > 0.0)
             uel.log(action = Action.SMB, source = Sources.Loop, value = ValueWithUnit.Insulin(detailedBolusInfo.insulin))
-        commandQueue.bolus(detailedBolusInfo, callback)
+        commandQueue.bolus(detailedBolusInfo, object : Callback() {
+            override fun run() {
+                gate.finished(cycle, result.bolusDelivered > 0.0 || result.success && result.enacted)
+                callback?.result(result)?.run()
+            }
+        })
     }
 
     private fun allowPercentage(): Boolean {

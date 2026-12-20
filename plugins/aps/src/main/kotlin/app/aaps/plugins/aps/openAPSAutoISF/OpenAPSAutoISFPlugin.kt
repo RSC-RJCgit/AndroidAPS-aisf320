@@ -5907,6 +5907,37 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         }
     }
 
+    // Observe completed APS results while the delayed plan is young. No worker, alarm or pump request.
+    // Keep the sensor timestamp so re-runs on the same sample can be distinguished in a replay.
+    private fun logDelayedCheckInputs(gs: GlucoseStatus, smb: Double) {
+        val until = preferences.get(LongKey.DelayedBolusBlockSmbUntil)
+        if (until <= 0L) return
+        val now = dateUtil.now()
+        val elapsed = now - (until - 85L * 60_000L)
+        if (elapsed !in 0L..1_200_000L) return
+        val hpAt = preferences.get(LongKey.ApsAutoIsfLastCycleHp1At)
+        val hp = preferences.get(LongKey.ApsAutoIsfLastCycleHp1MilliMmol)
+        val matchingHp = hpAt == gs.date && hpAt > 0L && hpAt == preferences.get(LongKey.ApsAutoIsfLastCycleHp1At)
+        // This is a glucose screen only. It never authorises delivery or reserves an APS calculation.
+        val age = now - gs.date
+        val hpOk = matchingHp && app.aaps.core.objects.wizard.splitHpCheck(hp, hpAt, now) ==
+            app.aaps.core.objects.wizard.SplitHpCheck.Allow
+        val glucoseOk = age in 0L..300_000L && gs.glucose > 5.0 * 18.0182 &&
+            gs.delta > 0.1 * 18.0182 && gs.shortAvgDelta > 0.1 * 18.0182 && gs.longAvgDelta > 0.0
+        val screen = when {
+            !glucoseOk -> "glucose"
+            !hpOk -> "prediction"
+            !smb.isFinite() || smb != 0.0 -> "SMB"
+            else -> "screenPassed"
+        }
+        aapsLogger.debug(
+            LTag.APS,
+            "DelayedCheckObservation screen=$screen elapsedMs=$elapsed sample=${gs.date} ageMs=${now - gs.date} " +
+                "bgMgdl=${gs.glucose} deltaMgdl=${gs.delta} shortMgdl=${gs.shortAvgDelta} longMgdl=${gs.longAvgDelta} " +
+                "hpMilliMmol=${if (matchingHp) hp.toString() else "unknown"} smbRequested=${smb > 0.0}"
+        )
+    }
+
     override fun invoke(initiator: String, tempBasalFallback: Boolean) {
         checkLiveLowStorage()
         // MJoff-3 and the tier A switch back only use these while MJ stays on
@@ -11804,6 +11835,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             determineBasalResult.oapsProfileAutoIsf = oapsProfile
             determineBasalResult.mealData = mealData
             lastAPSResult = determineBasalResult
+            logDelayedCheckInputs(glucoseStatus, determineBasalResult.smb)
             val followUpReq = it.insulinReq
             if (followUpReq != null && followUpReq.isFinite()) {
                 // 2026-10-18: less the SMB of this same cycle, see followUpRequirementMilliU

@@ -1,5 +1,6 @@
 package app.aaps.core.objects.wizard
 
+import app.aaps.core.interfaces.queue.AutomaticBolusGate
 import android.content.Context
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequest
@@ -419,6 +420,8 @@ class DelayedBolusWorker(
             return Result.success()
         }
 
+        val gate = AutomaticBolusGate.shared
+        val cycle = gate.snapshot()
         val gs = glucoseStatusProvider.glucoseStatusData
         val now = dateUtil.now()
         val bglFresh = gs != null && (now - gs.date) <= DELAYED_BGL_AGE_MS
@@ -534,6 +537,16 @@ class DelayedBolusWorker(
             // is still outstanding after it AND attempts remain -- the only case where the sequence should
             // stay alive rather than end here. SMBs stay blocked (not unblocked yet) while it's true, since
             // the delayed top-up decision is still pending, not resolved.
+            if (!gate.claim(cycle, persistenceLayer.getNewestBolus(), dateUtil.now(), commandQueue.bolusInQueue())) {
+                if (attempt < MAX_ATTEMPTS) {
+                    addCheckNote("$dbLabel wait: ${AutomaticBolusGate.WAIT}")
+                    enqueue(applicationContext, originalDose, fullRequired, attempt + 1, originalTime, originalCarbs, originalIob, deliveredSoFar, heldBackBy, overMaxBolus, sizingIc, sizingProfile, sizingUpOnly)
+                } else {
+                    addCheckNote("$dbLabel end: ${AutomaticBolusGate.WAIT}; $notGiven")
+                    unblockSmb("retry window ended")
+                }
+                return Result.success()
+            }
             val newDeliveredSoFar = deliveredSoFar + delayedDose
             val residualAfter = (heldBackSized - splitShare - newDeliveredSoFar).coerceAtLeast(0.0)
             // 2026-11-28, per explicit request: the part "still moving" held back (the walking cut) also keeps the checks going,
@@ -560,6 +573,7 @@ class DelayedBolusWorker(
                 )
                 commandQueue.bolus(this, object : Callback() {
                     override fun run() {
+                        gate.finished(cycle, result.bolusDelivered > 0.0 || result.success && result.enacted)
                         // Only pump-reported delivery qualifies, including a partial delivery.
                         // A request, waiting note, or failed zero-dose attempt must not arm slow-rise.
                         if (result.bolusDelivered > 0.0)
