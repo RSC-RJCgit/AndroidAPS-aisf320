@@ -137,8 +137,12 @@ interface MasterActionExecutor {
         treatmentNote: String? = null,
         recordOnly: Boolean = false,
         iCfg: ICfg? = null,
+        onPumpResult: ((Boolean) -> Unit)? = null,
         onSuccess: () -> Unit = {}
     )
+
+    /** A local pump request or a user confirmation is outstanding. */
+    fun bolusPending(): Boolean
 
     /**
      * Plain instant carbs at "now" (zero insulin, no duration) — `CARBS_CORRECTION` end state with an

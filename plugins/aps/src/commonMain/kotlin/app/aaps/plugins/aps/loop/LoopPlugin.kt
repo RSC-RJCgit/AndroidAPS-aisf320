@@ -1,5 +1,6 @@
 package app.aaps.plugins.aps.loop
 
+import app.aaps.core.interfaces.queue.AutomaticBolusGate
 import app.aaps.core.data.configuration.Constants
 import app.aaps.core.data.model.BS
 import app.aaps.core.data.model.DS
@@ -604,6 +605,9 @@ class LoopPlugin(
             // Check if pump info is loaded
             if (ch.fromPump(pump.baseBasalRate) < 0.01) return@withContext
             val usedAPS = activePlugin.activeAPS ?: return@withContext
+            val gate = AutomaticBolusGate.shared
+            val previousResult = usedAPS.lastAPSResult
+            val cycle = gate.begin(persistenceLayer.getNewestBolus(), dateUtil.now(), commandQueue.bolusInQueue())
             if (usedAPS.isEnabled()) {
                 usedAPS.invoke(initiator, tempBasalFallback)
                 apsResult = usedAPS.lastAPSResult
@@ -624,6 +628,7 @@ class LoopPlugin(
             apsResult.percent = (apsResult.rate / profile.getBasal() * 100).toInt()
 
             // check rate for constraints
+            if (apsResult !== previousResult) gate.publish(cycle)
             val resultAfterConstraints = apsResult.newAndClone()
             resultAfterConstraints.rateConstraint = ConstraintObject(resultAfterConstraints.rate, aapsLogger)
             resultAfterConstraints.rate = constraintChecker.applyBasalConstraints(resultAfterConstraints.rateConstraint!!, profile).value()
@@ -719,7 +724,14 @@ class LoopPlugin(
                                 resultAfterConstraints.deliverAt = lastRun.lastTBREnact
                                 rxBus.send(EventLoopUpdateGui())
                                 if (resultAfterConstraints.isBolusRequested) {
-                                    val smbResult = applySMBRequest(resultAfterConstraints)
+                                    val smbResult = if (gate.claim(cycle, persistenceLayer.getNewestBolus(), dateUtil.now(), commandQueue.bolusInQueue())) {
+                                        val outcome = applySMBRequest(resultAfterConstraints, cycle?.lastTime)
+                                        gate.finished(cycle, outcome.bolusDelivered > 0.0 || outcome.success && outcome.enacted)
+                                        outcome
+                                    } else {
+                                        aapsLogger.info(LTag.APS, AutomaticBolusGate.WAIT)
+                                        pumpEnactResultProvider().enacted(false).success(false)
+                                    }
                                     if (smbResult.enacted || smbResult.success) {
                                         lastRun.smbSetByPump = smbResult
                                         lastRun.lastSMBRequest = lastRun.lastAPSRun
@@ -957,7 +969,7 @@ class LoopPlugin(
     }
 
     // Internal for the tests of its checks, without driving a whole loop run to the SMB branch.
-    internal suspend fun applySMBRequest(request: APSResult): PumpEnactResult {
+    internal suspend fun applySMBRequest(request: APSResult, calculationBolusTime: Long? = null): PumpEnactResult {
         val pump = activePlugin.activePump
         // Safety check for multiple SMBs, independent of the APS. It runs after the temp basal, so it also
         // sees a bolus the pump driver wrote while the temp basal was being set.
@@ -984,7 +996,7 @@ class LoopPlugin(
 
         // deliver SMB
         val detailedBolusInfo = DetailedBolusInfo()
-        detailedBolusInfo.lastKnownBolusTime = lastBolusTime
+        detailedBolusInfo.lastKnownBolusTime = calculationBolusTime ?: lastBolusTime
         detailedBolusInfo.eventType = TE.Type.CORRECTION_BOLUS
         detailedBolusInfo.insulin = request.smb
         detailedBolusInfo.bolusType = BS.Type.SMB

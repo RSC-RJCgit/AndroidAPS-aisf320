@@ -1732,6 +1732,8 @@ class MasterActionExecutorImpl(
         }
     }
 
+    override fun bolusPending(): Boolean = commandQueue.bolusInQueue() || smbPause.isActive()
+
     override suspend fun deliverInsulin(
         insulin: Double,
         note: String?,
@@ -1741,6 +1743,7 @@ class MasterActionExecutorImpl(
         treatmentNote: String?,
         recordOnly: Boolean,
         iCfg: ICfg?,
+        onPumpResult: ((Boolean) -> Unit)?,
         onSuccess: () -> Unit
     ) {
         // Fixed-amount correction insulin: CORRECTION_BOLUS + BOLUS user entry. [note] is logged on the user
@@ -1761,6 +1764,7 @@ class MasterActionExecutorImpl(
                 bolusCalculatorResult = null,
                 source = source,
                 onError = onError,
+                onPumpResult = onPumpResult,
                 onSuccess = onSuccess,
                 recordOnly = recordOnly,
                 iCfg = iCfg
@@ -1866,7 +1870,8 @@ class MasterActionExecutorImpl(
         onError: (MasterActionExecutor.Failure) -> Unit,
         onSuccess: () -> Unit = {},
         recordOnly: Boolean = false,
-        iCfg: ICfg? = null
+        iCfg: ICfg? = null,
+        onPumpResult: ((Boolean) -> Unit)? = null
     ) {
         if (recordOnly) {
             // No pump command (AAPSCLIENT / uninitialized pump / loop forbids a bolus): persist the
@@ -1895,6 +1900,7 @@ class MasterActionExecutorImpl(
         if (detailedBolusInfo.insulin > 0) {
             // A prime is allowed while the pump is disconnected, a bolus is not (#5469)
             runningModeGuard.rejectionMessage(PumpCommandGate.bolusKind(detailedBolusInfo.bolusType))?.let {
+                onPumpResult?.invoke(false)
                 onError(MasterActionExecutor.Failure(it))
                 return
             }
@@ -1904,6 +1910,8 @@ class MasterActionExecutorImpl(
         detailedBolusInfo.eCarbs?.let { uel.log(action = eCarbsAction(it.durationHours), source = source, note = detailedBolusInfo.notes, listValues = eCarbsUelValues(it)) }
         appScope.launch {
             val result = commandQueue.bolus(detailedBolusInfo)
+            // Report partial delivery even when the user stopped the bolus or the pump reported failure.
+            onPumpResult?.invoke(result.bolusDelivered > 0.0 || result.success && result.enacted)
             if (!result.success && !bolusProgressData.isStopPressed) {
                 // Async delivery failure: the entry dialog is long gone, so surface it here — the single, reliable
                 // master-side message for EVERY bolus path, regardless of which UI started it. SMB stays silent

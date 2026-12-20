@@ -21,7 +21,7 @@ class SmbIntervalGateTest {
     }
 
     @Test
-    fun `at a 1-minute interval a bolus 50 s old is not too soon, 40 s old is`() {
+    fun `at a 1-minute interval a bolus 50 s old is not too soon but 40 s old is`() {
         // The loop runs 45 to 75 s apart and the pump records the bolus a few seconds late (2026-12-14).
         assertFalse(SmbIntervalGate.tooSoon(now - 50_000L, 1, now))
         assertTrue(SmbIntervalGate.tooSoon(now - 40_000L, 1, now))

@@ -505,6 +505,38 @@ open class OpenAPSAutoISFPlugin(
     private val accelerationCalculator = AccelerationCalculator()
 
 
+    // Observe completed APS results while the delayed plan is young. No worker, alarm or pump request.
+    // Keep the sensor timestamp so re-runs on the same sample can be distinguished in a replay.
+    private fun logDelayedCheckInputs(gs: GlucoseStatus, smb: Double) {
+        val until = preferences.get(LongNonKey.WizardDelayedBolusPendingUntil)
+        if (until <= 0L) return
+        val now = dateUtil.now()
+        val elapsed = now - (until - app.aaps.core.objects.wizard.DelayedBolus.PENDING_MINUTES * 60_000L)
+        if (elapsed !in 0L..1_200_000L) return
+        val hpAt = preferences.get(LongNonKey.ApsAutoIsfLastCycleHp1At)
+        val hp = preferences.get(LongNonKey.ApsAutoIsfLastCycleHp1MilliMmol)
+        val matchingHp = hpAt == gs.date && hpAt > 0L && hpAt == preferences.get(LongNonKey.ApsAutoIsfLastCycleHp1At)
+        // This is a glucose screen only. It never authorises delivery or reserves an APS calculation.
+        val age = now - gs.date
+        val hpOk = matchingHp && app.aaps.core.objects.wizard.splitHpCheck(hp, hpAt, now) ==
+            app.aaps.core.objects.wizard.SplitHpCheck.Allow
+        val glucoseOk = app.aaps.core.objects.wizard.DelayedBolus.gateOk(
+            gs.glucose, gs.delta, gs.shortAvgDelta, gs.longAvgDelta, age
+        )
+        val screen = when {
+            !glucoseOk -> "glucose"
+            !hpOk -> "prediction"
+            !smb.isFinite() || smb != 0.0 -> "SMB"
+            else -> "screenPassed"
+        }
+        aapsLogger.debug(
+            LTag.APS,
+            "DelayedCheckObservation screen=$screen elapsedMs=$elapsed sample=${gs.date} ageMs=${now - gs.date} " +
+                "bgMgdl=${gs.glucose} deltaMgdl=${gs.delta} shortMgdl=${gs.shortAvgDelta} longMgdl=${gs.longAvgDelta} " +
+                "hpMilliMmol=${if (matchingHp) hp.toString() else "unknown"} smbRequested=${smb > 0.0}"
+        )
+    }
+
     override suspend fun invoke(initiator: String, tempBasalFallback: Boolean) = withContext(Dispatchers.Default) {
         cycleNotes.setLength(0)
         aapsLogger.debug(LTag.APS, "invoke from $initiator tempBasalFallback: $tempBasalFallback")
@@ -1227,6 +1259,7 @@ open class OpenAPSAutoISFPlugin(
             determineBasalResult.oapsProfileAutoIsf = oapsProfile
             determineBasalResult.mealData = mealData
             lastAPSResult = determineBasalResult
+            logDelayedCheckInputs(fetchedGlucose ?: glucoseStatus, determineBasalResult.smb)
             val followUpReq = it.insulinReq
             if (followUpReq != null && followUpReq.isFinite()) {
                 preferences.put(LongNonKey.ApsAutoIsfFollowUpInsulinReqMilliU, followUpRequirementMilliU(followUpReq, determineBasalResult.smb))

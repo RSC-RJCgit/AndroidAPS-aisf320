@@ -1,5 +1,6 @@
 package app.aaps.core.objects.wizard
 
+import app.aaps.core.interfaces.queue.AutomaticBolusGate
 import app.aaps.core.data.configuration.Constants
 import app.aaps.core.data.format.NumberFormat
 import app.aaps.core.data.model.BCR
@@ -807,6 +808,7 @@ class BolusWizard(
     private suspend fun tryDeliverWarsawDose(
         planned: Double, iobBaseline: Double, source: Sources, allowProfile50: Boolean, token: Long, onCappedRemainder: (Double, Double) -> Unit
     ): String? {
+        val cycle = AutomaticBolusGate.shared.snapshot()
         if (loop.runningMode() == RM.Mode.SUPER_BOLUS) return "superbolus active"
         val profile = profileFunction.getProfile() ?: return "no profile"
         val percent = profileSwitchPercent(profile)
@@ -855,10 +857,14 @@ class BolusWizard(
             return if (dose == null) "insulinReq missing or stale" else "insulinReq cap is below one pump step"
         }
         // 2026-11-28, per explicit request: the walking cut is held with what the cap leaves (it was dropped since 2026-10-19)
+        if (!claimLater(cycle)) {
+            WarsawCarryOver.add(token, carried)
+            return AutomaticBolusGate.WAIT
+        }
         val capRemaining = Round.roundTo(max(0.0, sizedPlanned - dose), 0.001)
         if (walkFactor < 1.0)
             aapsLogger.info(LTag.CORE, "Warsaw dose: ${delayedDoseWalkingLevel(walkFactor)} (steps), dose x$walkFactor, ${Round.roundTo(sizedPlanned - walkingPlanned, 0.001)} U held")
-        deliverLaterDose(dose, source, rh.gs(InterfacesStrings.wizard_warsaw_dose), "Warsaw dose") {
+        deliverLaterDose(cycle, dose, source, rh.gs(InterfacesStrings.wizard_warsaw_dose), "Warsaw dose") {
             preferences.put(LongNonKey.ApsAutoIsfLastDelayedBolusAt, dateUtil.now())
             if (capRemaining >= step / 2.0) onCappedRemainder(capRemaining / icFactor, liveIob + dose)
         }
@@ -872,7 +878,11 @@ class BolusWizard(
     var trioLater: TrioLaterTarget? = null
 
     /** Hands a later dose over: to Trio when [trioLater] is set, else to the pump or AAPS master as before */
-    private suspend fun deliverLaterDose(dose: Double, source: Sources, treatmentNote: String, what: String, onSuccess: () -> Unit) {
+    private suspend fun claimLater(cycle: AutomaticBolusGate.Cycle?): Boolean =
+        trioLater != null || config.AAPSCLIENT ||
+            AutomaticBolusGate.shared.claim(cycle, persistenceLayer.getNewestBolus(), dateUtil.now(), masterActionExecutor.bolusPending())
+
+    private suspend fun deliverLaterDose(cycle: AutomaticBolusGate.Cycle?, dose: Double, source: Sources, treatmentNote: String, what: String, onSuccess: () -> Unit) {
         val trio = trioLater
         if (trio == null) {
             masterActionExecutor.deliverInsulin(
@@ -881,6 +891,7 @@ class BolusWizard(
                 source = source,
                 onError = { failure -> aapsLogger.info(LTag.CORE, "$what not delivered: ${failure.comment}") },
                 treatmentNote = treatmentNote,
+                onPumpResult = if (config.AAPSCLIENT) null else { delivered -> AutomaticBolusGate.shared.finished(cycle, delivered) },
                 onSuccess = onSuccess,
             )
             return
@@ -1240,6 +1251,7 @@ class BolusWizard(
     }
 
     private suspend fun runDelayedCheck(plan: DelayedBolusPlan, source: Sources, token: Long, attempt: Int, deliveredSoFar: Double, pendingKey: String) {
+        val cycle = AutomaticBolusGate.shared.snapshot()
         val minutes = DelayedBolus.checkMinutes(attempt)
         val db = "Db$minutes"
         val left = max(0.0, plan.heldUnits - deliveredSoFar)
@@ -1316,6 +1328,10 @@ class BolusWizard(
         }
         // insulinReq and, since 2026-11-28 (per explicit request), the walking cut keep the series going after a dose: what they held
         // back is checked again in 5 minutes instead of being dropped
+        if (!claimLater(cycle)) {
+            checkAgain(AutomaticBolusGate.WAIT)
+            return
+        }
         val insulinReqLimited = capped < walked - step / 2.0
         val walkingHeld = walkFactor < 1.0 && raw - capped >= step / 2.0
         val continues = (insulinReqLimited || walkingHeld) && attempt < DelayedBolus.MAX_ATTEMPTS
@@ -1327,7 +1343,7 @@ class BolusWizard(
         delayedNote("$db ${warsawNoteAmount(capped)} U${if (continues) ", ${if (insulinReqLimited) "insulinReq-limited" else "walking"}, the rest checked again in ${DelayedBolus.POLL_MINUTES} min" else ""}", source)
         // Unsaved before the dose can reach the pump, so an app killed during the bolus can never give it twice
         PendingFollowUps.remove(preferences, pendingKey)
-        deliverLaterDose(capped, source, rh.gs(InterfacesStrings.wizard_delayed_dose, minutes, plan.heldBy.text), "Delayed bolus") {
+        deliverLaterDose(cycle, capped, source, rh.gs(InterfacesStrings.wizard_delayed_dose, minutes, plan.heldBy.text), "Delayed bolus") {
             preferences.put(LongNonKey.ApsAutoIsfLastDelayedBolusAt, dateUtil.now())
             if (continues) launchDelayedCheck(plan, source, token, attempt + 1, deliveredSoFar + capped, dateUtil.now() + DelayedBolus.POLL_MINUTES * 60_000L)
             else if (DelayedScheduleGate.isCurrent(token)) preferences.put(LongNonKey.WizardDelayedBolusPendingUntil, 0L)
@@ -1480,6 +1496,7 @@ class BolusWizard(
                 cancelSplitPart(remaining, "time limit passed", iobBaseline, source)
                 return
             }
+            val cycle = AutomaticBolusGate.shared.snapshot()
             suspend fun holdThisCheck(reason: String) {
                 aapsLogger.info(LTag.CORE, "Split leftover waiting: $reason, ${remaining} U left")
                 warsawNote("D", remaining, "$reason; check again in $intervalMinutes min", source, splitCancelWhat(remaining))
@@ -1586,10 +1603,14 @@ class BolusWizard(
                     if (walkFactor < 1.0)
                         aapsLogger.info(LTag.CORE, "Split leftover part: ${delayedDoseWalkingLevel(walkFactor)} (steps), part x$walkFactor, $walkingCut U held for the next part")
                     // 2026-11-28, per explicit request (same as 3426): the walking cut stays in what is left (it was dropped)
+                    if (!claimLater(cycle)) {
+                        holdThisCheck(AutomaticBolusGate.WAIT)
+                        return
+                    }
                     val leftAfterPart = Round.roundTo(max(0.0, reducedRemaining - dose), 0.001)
                     // Unsaved before the dose can reach the pump, so an app killed during the bolus can never give it twice
                     PendingFollowUps.remove(preferences, pendingKey)
-                    deliverLaterDose(dose, source, rh.gs(InterfacesStrings.wizard_split_leftover, leftAfterPart, intervalMinutes), "Split leftover part") {
+                    deliverLaterDose(cycle, dose, source, rh.gs(InterfacesStrings.wizard_split_leftover, leftAfterPart, intervalMinutes), "Split leftover part") {
                         preferences.put(LongNonKey.ApsAutoIsfLastDelayedBolusAt, dateUtil.now())
                         val left = leftAfterPart
                         if (left >= step / 2.0) {
