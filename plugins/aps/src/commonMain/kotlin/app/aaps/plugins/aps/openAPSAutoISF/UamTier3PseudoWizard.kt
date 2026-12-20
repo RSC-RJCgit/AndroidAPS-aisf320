@@ -6,15 +6,28 @@ import kotlin.math.round
 /** Fixed carb label on the Tier 3 calc row. It is not a meal and it does not change the dose. */
 internal const val UAM_TIER3_PLACEHOLDER_CARBS_G = 10.0
 
-/** Same 1.0 and 1.5 ratios the wizard uses for 10 g. Scheduled as a Warsaw FPU series (Virtual pump only, since 2026-10-16). */
+/** Same 1.0 and 1.5 ratios the wizard uses for 10 g. Scheduled as a Warsaw FPU series. */
 internal const val UAM_TIER3_PLACEHOLDER_FAT_G = 10
 internal const val UAM_TIER3_PLACEHOLDER_PROTEIN_G = 15
 
 /**
+ * How big a Tier 3 UAM boost has to be, as a share of max IOB, before it gets a calc row and a protein/fat series
+ * (2026-12-20, per explicit request; was a flat 1 U, and the Virtual pump only). A share, not a fixed number of units, so it
+ * keeps step with the max IOB setting instead of drifting away from it.
+ */
+internal const val UAM_BOOST_FPU_MAX_IOB_SHARE = 0.10
+
+/**
+ * When the first part of that series is due, in minutes (2026-12-20, per explicit request). An hour, not the usual half, so
+ * the first check reads what the boost itself did rather than the rise that caused it.
+ */
+internal const val UAM_BOOST_FPU_FIRST_DELAY_MIN = 60
+
+/**
  * A calc row for a Tier 3 SMB that is already requested.
  *
- * Returns null below 1.0 U. The row does not insert a bolus or carbs. The 10 g carbs are a fixed label. The 10 g fat and
- * 15 g protein are scheduled separately by the plugin as a Warsaw FPU series (full AAPS on the Virtual pump only).
+ * Returns null below [minUnits]. The row does not insert a bolus or carbs. The 10 g carbs are a fixed label. The 10 g fat
+ * and 15 g protein are scheduled separately by the plugin as a Warsaw FPU series.
  */
 internal fun uamTier3PseudoWizardEntry(
     timestamp: Long,
@@ -25,8 +38,9 @@ internal fun uamTier3PseudoWizardEntry(
     isfMgdl: Double,
     ic: Double,
     profileName: String,
+    minUnits: Double,
 ): BCR? {
-    if (smbDelivered < 1.0) return null
+    if (smbDelivered < minUnits) return null
     val carbs = UAM_TIER3_PLACEHOLDER_CARBS_G
     val fat = UAM_TIER3_PLACEHOLDER_FAT_G
     val protein = UAM_TIER3_PLACEHOLDER_PROTEIN_G

@@ -72,6 +72,23 @@ class WarsawFpuTest {
         assertEquals(180, warsawDoseDelayMinutes(1, 1, 180))
     }
 
+    /**
+     * 2026-12-20: a Tier 3 boost's series starts an hour out. The whole series slides by the same half hour, so the parts stay
+     * 30 minutes apart and the last one lands at 270 instead of 240.
+     */
+    @Test
+    fun aLaterStartSlidesTheWholeSeries() {
+        assertEquals(60, warsawDoseDelayMinutes(1, 8, 240, 30, firstDelayMinutes = 60))
+        assertEquals(90, warsawDoseDelayMinutes(2, 8, 240, 30, firstDelayMinutes = 60))
+        assertEquals(270, warsawDoseDelayMinutes(8, 8, 240, 30, firstDelayMinutes = 60))
+        // Without the interval the spacing comes from duration/numDoses, and the slide still puts part 1 on the hour
+        assertEquals(60, warsawDoseDelayMinutes(1, 8, 240, firstDelayMinutes = 60))
+        assertEquals(270, warsawDoseDelayMinutes(8, 8, 240, firstDelayMinutes = 60))
+        // A start no later than the natural one changes nothing
+        assertEquals(30, warsawDoseDelayMinutes(1, 8, 240, 30, firstDelayMinutes = 20))
+        assertEquals(30, warsawDoseDelayMinutes(1, 8, 240, 30))
+    }
+
     @Test
     fun halfHourCapAndExtraInsulinKeepThirtyMinuteParts() {
         val capped = requireNotNull(warsawFpuPlan(0, 50, 10.0, durationHoursCap = 5.5))

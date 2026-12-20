@@ -37,7 +37,7 @@ class UamTier3PseudoWizardTest {
         assertTrue(row.note.contains("1.25U"))
     }
 
-    private fun entry(smb: Double) = uamTier3PseudoWizardEntry(
+    private fun entry(smb: Double, minUnits: Double = 1.0) = uamTier3PseudoWizardEntry(
         timestamp = 1_700_000_000_000L,
         smbDelivered = smb,
         glucoseMgdl = 180.0,
@@ -46,7 +46,18 @@ class UamTier3PseudoWizardTest {
         isfMgdl = 40.0,
         ic = 8.0,
         profileName = "Profile150",
+        minUnits = minUnits,
     )
+
+    /** 2026-12-20: the floor is given by the caller, 10% of max IOB, instead of being a fixed 1 U in here. */
+    @Test
+    fun theFloorComesFromTheCaller() {
+        // 0.93 U is 10% of a max IOB of 9.3, the floor on 20 December
+        assertEquals(0.95, entry(0.95, minUnits = 0.93)?.totalInsulin)
+        assertNull(entry(0.90, minUnits = 0.93))
+        // A larger max IOB raises the floor, and the old flat 1 U no longer decides
+        assertNull(entry(1.20, minUnits = 1.50))
+    }
 
     /** The fixed 10 g fat and 15 g protein make the series the plugin schedules (2026-10-16): FPU 1.5, so 4 hourly doses. */
     @Test

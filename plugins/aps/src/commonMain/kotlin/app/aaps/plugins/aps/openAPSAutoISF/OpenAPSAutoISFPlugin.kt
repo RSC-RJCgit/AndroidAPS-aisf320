@@ -1249,10 +1249,14 @@ open class OpenAPSAutoISFPlugin(
         rxBus.send(EventOpenAPSUpdateGui())
     }
 
-    /** The UAM Tier 3 pseudo-wizard entry and its FPU series, Virtual pump only (moved out of [invoke] on 2026-12-07, method size limit). */
+    /** The UAM Tier 3 pseudo-wizard entry and its FPU series (moved out of [invoke] on 2026-12-07, method size limit). */
     private suspend fun saveUamTier3PseudoWizard(now: Long, smbDelivered: Double, glucoseMgdl: Double, profile: Profile, tier3Activity: Double, iob: Double) {
         // 2026-10-16, per explicit request: full AAPS on the Virtual pump only. On 16 Oct the 3426 one ran on Live (a real pump).
-        if (determineBasalAutoISF.uamBoostFiredThisCycle && activePlugin.activePump is VirtualPump && !config.AAPSCLIENT) {
+        // 2026-12-20, per explicit request: on the real pump as well, and only for a boost of at least
+        // UAM_BOOST_FPU_MAX_IOB_SHARE of max IOB, so the size that starts a series follows that setting instead of a fixed
+        // number of units. On 20 Dec both boosts (1.4 U at 09:38 and 1.75 U at 14:36, max IOB about 9.3) were over that line.
+        val boostFpuFloor = UAM_BOOST_FPU_MAX_IOB_SHARE * constraintsChecker.getMaxIOBAllowed().value()
+        if (determineBasalAutoISF.uamBoostFiredThisCycle && boostFpuFloor > 0.0 && smbDelivered >= boostFpuFloor && !config.AAPSCLIENT) {
             val calc = uamTier3PseudoWizardEntry(
                 timestamp = now,
                 smbDelivered = smbDelivered,
@@ -1262,6 +1266,7 @@ open class OpenAPSAutoISFPlugin(
                 isfMgdl = profile.getIsfMgdl("UamTier3PseudoWizard"),
                 ic = profile.getIc(),
                 profileName = profileFunction.getProfileName(),
+                minUnits = boostFpuFloor,
             )
             if (calc != null) {
                 try {
@@ -1273,6 +1278,9 @@ open class OpenAPSAutoISFPlugin(
                 // the same scheduler as a confirmed wizard: it cancels a series still waiting from an earlier wizard, and a
                 // later wizard cancels it. Each dose keeps its BG and insulinReq checks. The 10 g carbs stay calc-only.
                 // 2026-10-18: scaled by the activity factor (0.5 while walking). At 0 the boost was off, so this is not reached.
+                // 2026-12-20, per explicit request: the series starts an hour after the boost, not the usual half. A boost
+                // fires on a fast rise, so after 30 minutes the first part would be judged on the rise that caused the boost;
+                // after an hour the boost's own effect is in the readings the checks read.
                 scheduleTier3Fpu(tier3Activity, profile.getIc(), iob)
             }
         }
@@ -5450,7 +5458,9 @@ open class OpenAPSAutoISFPlugin(
         val protein = (UAM_TIER3_PLACEHOLDER_PROTEIN_G * activity).roundToInt()
         val fat = (UAM_TIER3_PLACEHOLDER_FAT_G * activity).roundToInt()
         warsawFpuPlan(protein, fat, ic)?.let { plan ->
-            bolusWizard().scheduleWarsawDoses(plan, iobBaseline = iob, source = Sources.Automation)
+            bolusWizard().scheduleWarsawDoses(
+                plan, iobBaseline = iob, source = Sources.Automation, firstDelayMinutes = UAM_BOOST_FPU_FIRST_DELAY_MIN
+            )
         }
     }
 

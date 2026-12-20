@@ -84,7 +84,16 @@ fun warsawPlanPlusUnits(plan: WarsawFpuPlan?, units: Double): WarsawFpuPlan? {
 }
 
 /** Half an hour is the first delay for a normal plan. A single dose waits the whole length. */
-fun warsawDoseDelayMinutes(index: Int, numDoses: Int, durationMinutes: Int, intervalMinutes: Int = 0): Int {
+fun warsawDoseDelayMinutes(index: Int, numDoses: Int, durationMinutes: Int, intervalMinutes: Int = 0, firstDelayMinutes: Int = 0): Int {
+    val natural = naturalWarsawDelay(index, numDoses, durationMinutes, intervalMinutes)
+    if (firstDelayMinutes <= 0) return natural
+    // The whole series slides so part 1 lands at firstDelayMinutes; the spacing between parts does not change
+    // (2026-12-20, per explicit request). A Tier 3 boost's series starts an hour out, not the usual half.
+    val shift = (firstDelayMinutes - naturalWarsawDelay(1, numDoses, durationMinutes, intervalMinutes)).coerceAtLeast(0)
+    return (natural + shift).coerceAtLeast(1)
+}
+
+private fun naturalWarsawDelay(index: Int, numDoses: Int, durationMinutes: Int, intervalMinutes: Int): Int {
     if (intervalMinutes > 0) return minOf(index * intervalMinutes, durationMinutes).coerceAtLeast(1)
     if (numDoses <= 1) return durationMinutes.coerceAtLeast(1)
     return (durationMinutes.toLong() * index / numDoses).toInt()

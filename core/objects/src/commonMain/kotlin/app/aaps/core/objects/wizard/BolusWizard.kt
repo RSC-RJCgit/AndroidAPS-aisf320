@@ -606,7 +606,7 @@ class BolusWizard(
      * Care portal notes: "D1.30" (the amount) the first time a dose is deferred, and "C1.30" when a dose is dropped.
      */
     /** [allowProfile50]: the calculator's series also runs on a 50% profile (2026-11-17); the Tier 3 automation's does not. */
-    suspend fun scheduleWarsawDoses(plan: WarsawFpuPlan, iobBaseline: Double, source: Sources, retryLater: Boolean = true, allowProfile50: Boolean = false) {
+    suspend fun scheduleWarsawDoses(plan: WarsawFpuPlan, iobBaseline: Double, source: Sources, retryLater: Boolean = true, allowProfile50: Boolean = false, firstDelayMinutes: Int = 0) {
         if (plan.numDoses <= 0) return
         if (loop.runningMode() == RM.Mode.SUPER_BOLUS) return
         val profile = profileFunction.getProfile() ?: return
@@ -636,10 +636,10 @@ class BolusWizard(
         for (index in 1..plan.numDoses) {
             val planned = parts[index - 1]
             if (planned <= 0.0) continue
-            val delayMin = warsawDoseDelayMinutes(index, plan.numDoses, plan.durationMinutes, plan.intervalMinutes)
+            val delayMin = warsawDoseDelayMinutes(index, plan.numDoses, plan.durationMinutes, plan.intervalMinutes, firstDelayMinutes)
             val firstDueAt = scheduledAt + delayMin * 60_000L
             val nextIndex = (index + 1..plan.numDoses).firstOrNull { parts[it - 1] > 0.0 }
-            val nextDueAt = nextIndex?.let { scheduledAt + warsawDoseDelayMinutes(it, plan.numDoses, plan.durationMinutes, plan.intervalMinutes) * 60_000L }
+            val nextDueAt = nextIndex?.let { scheduledAt + warsawDoseDelayMinutes(it, plan.numDoses, plan.durationMinutes, plan.intervalMinutes, firstDelayMinutes) * 60_000L }
             appScope.launch { runWarsawDose(planned, iobBaseline, source, token, firstDueAt, nextDueAt, retryLater, "fpu$index of ${plan.numDoses}", allowProfile50 = allowProfile50) }
         }
     }
