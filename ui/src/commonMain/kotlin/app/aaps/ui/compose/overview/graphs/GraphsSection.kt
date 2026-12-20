@@ -953,7 +953,15 @@ fun GraphsSection(
                 // The main graph's width rides along (2026-11-12, per explicit request): without it, a width that arrived
                 // after the first check waited for the next 30 s clock tick, and the graphs stayed hidden until then
                 // (desktop Client2, "drawn after 30173 ms" on return from the bolus calculator).
-                latestTimeRange.value to bgScrollState.maxValue,
+                //
+                // Its scroll rides along too (2026-12-20, per explicit request). A snapshotFlow only runs again when a value
+                // read inside this block changes, and the main graph's own position was not one of them: it was read in the
+                // collect below, which is too late to wake anything. So dragging the main graph woke nothing, and the lower
+                // graphs waited for the next clock tick before they followed. The iPhone log of 20 Dec shows five drags
+                // between 12:01:30 and 12:01:59 with no share at all, then the first at 12:02:00 and every later drag kept up
+                // within a second or two. It also explains why dragging a LOWER graph always worked: every lower graph's own
+                // scroll is in the list below, so those woke the flow while the main graph could not.
+                Triple(latestTimeRange.value, bgScrollState.maxValue, bgScrollState.value),
                 latestNow.value,
                 // In main graph units (2026-10-24), so every comparison below is between equal units
                 buildList {
