@@ -1103,7 +1103,7 @@ fun BgGraphCompose(
     // Labels, arrows and decorations (2026-11-19): in their own function, see rememberBgGraphDecorations
     val decorations = rememberBgGraphDecorations(
         treatments, bgReadings, bucketedData, graphDisplay, minTimestamp, maxTimestamp, nowTimestamp, lowMark, epsLabelAnchors,
-        seriesRegistry, showRaw, showUkf, basalData, showBasalOnBgGraph && !insulinColumns, tapTargets, topBandTap, topBandLines, geometryHolder, masterZone,
+        seriesRegistry, showRaw, showUkf, showHp1, basalData, showBasalOnBgGraph && !insulinColumns, tapTargets, topBandTap, topBandLines, geometryHolder, masterZone,
         renderReporter, inRangeBox, nowLine, inspectLine, insulinColumnData, superClean
     )
 
@@ -1641,6 +1641,7 @@ private fun rememberBgGraphDecorations(
     seriesRegistry: Map<String, List<BgDataPoint>>,
     showRaw: Boolean,
     showUkf: Boolean,
+    showHp1: Boolean,
     basalData: BasalGraphData,
     showBasalOnBgGraph: Boolean,
     tapTargets: GraphTapTargets,
