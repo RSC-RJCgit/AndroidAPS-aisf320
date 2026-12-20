@@ -920,17 +920,6 @@ fun GraphsSection(
     // and with graph 5, so a flag read at one length described a different graph at another. That is why one "stuck
     // started" for the IOB graph in the log of 19 Dec has no end (2026-12-20).
     val followerPinned = remember { mutableMapOf<String, Boolean>() }
-    /**
-     * What each lower graph was last given by the sync, in its own pixels (2026-12-20, per explicit request).
-     *
-     * The settled line reports a graph straight after the copy, and it shows the copy landing to the decimal. The stuck line
-     * reports it once it is back on its own end. Nothing has ever reported the graph at the start of a tick, before the sync
-     * touches it again, so the moment it moves back has never been in the log. This map holds the value handed over, and the
-     * check at the top of each tick says what the graph reads now, how far that is from what it was given, and whether it was
-     * drawn again in between. A single jump and a slow drift want opposite repairs, and this is what tells them apart.
-     * Keyed by name, like [followerPinned], because the list of graphs changes length.
-     */
-    val followerGiven = remember { mutableMapOf<String, Float>() }
     // When any graph's zoom last changed, see ZOOM_SETTLE_MS
     val lastZoomChangeMs = remember { longArrayOf(0L) }
     // 2026-10-20: why the main graph was set up again. A whole new graph area ("sectionShown") is a new screen; a
@@ -986,27 +975,6 @@ fun GraphsSection(
                 // every other line in this log stays silent about it. That is the freeze seen on the phone: the graph
                 // under the finger does not follow. Log it once when it starts and once when it ends, not every tick.
                 if (placedOnNow && bgMax > 24f) {
-                    // 2026-12-20, per explicit request: before the sync acts this tick, say whether a graph has left the place
-                    // it was given on an earlier one. Read with the "shareScroll settled" line that recorded the hand-over:
-                    // moved=73 with draws unchanged means something set the value without a redraw, moved=73 after several
-                    // draws means it travelled, and no line at all means it stayed where it was put.
-                    buildList {
-                        add("graph 0 (iob)" to iobScrollState)
-                        for (i in drawnSecondaries) add(secondaryNames[i] to secScrollStates[i])
-                        if (showGraph5Now.value) add("graph 5" to g5ScrollState)
-                    }.forEach { (name, state) ->
-                        val given = followerGiven[name] ?: return@forEach
-                        val own = state.value
-                        if (own.isFinite() && abs(own - given) > 2f) {
-                            graphViewModel.graphSyncLog(
-                                "follower left its place",
-                                "$name own=$own given=$given moved=${(own - given).roundToInt()} " +
-                                    "ownMax=${state.maxValue} draws=${holderOf(state)?.draws ?: -1} bgScroll=$bgScroll"
-                            )
-                            // Report the move once, not on every tick until the sync puts it back
-                            followerGiven[name] = own
-                        }
-                    }
                     val followers = buildList {
                         add("graph 0 (iob)" to iobScrollState)
                         for (i in drawnSecondaries) add(secondaryNames[i] to secScrollStates[i])
@@ -1205,13 +1173,6 @@ fun GraphsSection(
                         iobScrollState.copyPixelsIfDifferent(scrollForGraph(bgScroll, iobScrollState), null)
                         if (showGraph5Now.value) g5ScrollState.copyPixelsIfDifferent(scrollForGraph(bgScroll, g5ScrollState), null)
                         for (i in drawnSecondaries) secScrollStates[i].copyPixelsIfDifferent(scrollForGraph(bgScroll, secScrollStates[i]), null)
-                        // Remember what each graph was handed, for the "follower left its place" check at the top of the next
-                        // tick (2026-12-20, per explicit request). The value read back here is the graph's own, after Vico's
-                        // clamp, so a copy that never took is recorded as what the graph actually holds and the check stays
-                        // quiet about it; only a graph that moves after accepting a place reports.
-                        followerGiven["graph 0 (iob)"] = iobScrollState.value
-                        if (showGraph5Now.value) followerGiven["graph 5"] = g5ScrollState.value
-                        for (i in drawnSecondaries) followerGiven[secondaryNames[i]] = secScrollStates[i].value
                         // 2026-12-19, per explicit request: what the graph reads back straight after the copy. The line above
                         // showed graph 1 on its own maximum on every tick, 72 px away from the value it had just been given, so
                         // either the copy lands and something puts it back before the next tick, or the copy never takes at all.
