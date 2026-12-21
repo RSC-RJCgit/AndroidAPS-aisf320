@@ -2,7 +2,9 @@ package app.aaps.core.interfaces.queue
 
 import app.aaps.core.data.model.BS
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 
@@ -53,5 +55,44 @@ class AutomaticBolusGateTest {
         assertTrue(gate.claim(next, null, start + 2))
         gate.finished(split, delivered = false)
         assertNull(gate.begin(null, start + 3, false))
+    }
+
+    @Test
+    fun aHeldGateLetsGoOnceItIsTooOld() {
+        // The 21 December fault: a delivered bolus whose record never looks newer than the cycle left AwaitingHistory
+        // with no way out, so every later calculation was refused and no bolus could arrive to clear it.
+        val cycle = gate.begin(earlier, start, false)
+        gate.publish(cycle)
+        assertTrue(gate.claim(cycle, earlier, start + 1000))
+        gate.finished(cycle, delivered = true)
+        // Still held while the state is young, with the same bolus as before the delivery
+        assertNull(gate.begin(earlier, start + AutomaticBolusGate.STATE_MAX_AGE_MS, false))
+        var released: String? = null
+        val after = gate.begin(earlier, start + AutomaticBolusGate.STATE_MAX_AGE_MS + 1, false) { released = it }
+        assertNotNull(after)
+        assertEquals(AutomaticBolusGate.RELEASED, released)
+    }
+
+    @Test
+    fun aRequestThatNeverGetsItsCallbackLetsGoToo() {
+        // Sending is left by the pump callback alone. A callback that never comes used to shut the gate for good.
+        val cycle = gate.begin(earlier, start, false)
+        gate.publish(cycle)
+        assertTrue(gate.claim(cycle, earlier, start + 1000))
+        assertNull(gate.begin(smb, start + AutomaticBolusGate.STATE_MAX_AGE_MS, false))
+        var released: String? = null
+        val after = gate.begin(smb, start + AutomaticBolusGate.STATE_MAX_AGE_MS + 1, false) { released = it }
+        assertNotNull(after)
+        assertEquals(AutomaticBolusGate.RELEASED, released)
+    }
+
+    @Test
+    fun aFreshStateStillBlocksAndReportsNothing() {
+        val cycle = gate.begin(earlier, start, false)
+        gate.publish(cycle)
+        assertTrue(gate.claim(cycle, earlier, start + 1000))
+        var released: String? = null
+        assertNull(gate.begin(smb, start + 1001, false) { released = it })
+        assertNull(released)
     }
 }
