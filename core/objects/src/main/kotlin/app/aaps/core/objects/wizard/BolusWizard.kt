@@ -482,11 +482,27 @@ class BolusWizard @Inject constructor(
         // dose, would front-load ~10x the insulin at one moment instead of matching the slow multi-hour
         // fat/protein-driven rise it's meant to cover.
         ic = profile.getIc() * baseScale
-        insulinFromCarbsOnly = carbs / ic
+        // BG in mg/dL for the rules that need it, the wizard's own BG when its box is used, else the latest CGM value.
+        val ruleBgMgdl = if (bg > 0.0) profileUtil.convertToMgdl(bg, profile.units) else glucoseStatus?.glucose
+        // 2026-12-21, per explicit request: on a 50% profile whose running profile is already a Low role, and with BG over
+        // 5 mmol, the carbs are sized at the Standard role's 100% IC instead of the running profile's halved one. The Low
+        // role already holds insulin back for hypo risk, so the 50% on top of it doses a meal at about half of what it
+        // needs; above 5 mmol there is no low to protect against. This is the SAME profile's own ratio with the 50% taken
+        // off, not the Standard role's, so the meal is dosed as the Low role itself would at 100%.
+        val carbsAtFullIc = activeProfileSwitchPct() == 50 && runningProfileIsLowTier() &&
+            (ruleBgMgdl ?: 0.0) > CARBS_FULL_IC_MIN_MMOL * Constants.MMOLL_TO_MGDL
+        val carbIc = if (carbsAtFullIc) ic / 2.0 else ic
+        if (carbsAtFullIc) aapsLogger.info(
+            LTag.CORE, "Wizard carbs: 50% on a Low role above $CARBS_FULL_IC_MIN_MMOL mmol, IC $carbIc instead of $ic"
+        )
+        insulinFromCarbsOnly = carbs / carbIc
         // Recent50 mechanism: see recent50ShouldReduceWizard(). Halves ONLY the carbs-driven portion
         // (not protein/fat, correction, BG, trend, or COB). Same boolean later arms the delayed-bolus
         // check; if it is false the wizard keeps full percent and IC.
-        carbsHalvedByRecent50 = recent50ShouldReduceWizard()
+        // 2026-12-21, per explicit request: the Low-role rule above wins. Recent50 would halve exactly what that rule
+        // just un-halved, leaving the 50% figure again, so it is skipped while that rule holds. This does not change
+        // the delayed-bolus check: that calls recent50ShouldReduceWizard() itself and never reads this flag.
+        carbsHalvedByRecent50 = !carbsAtFullIc && recent50ShouldReduceWizard()
         if (carbsHalvedByRecent50) {
             insulinFromCarbsOnly /= 2.0
         }
@@ -504,7 +520,6 @@ class BolusWizard @Inject constructor(
         // the Bolus Wizard dialog and QuickWizard start their COB box unticked under it (the user can re-tick),
         // so COB is whatever the caller passed in. BG is the wizard BG when the BG box is used, else the latest
         // CGM value.
-        val ruleBgMgdl = if (bg > 0.0) profileUtil.convertToMgdl(bg, profile.units) else glucoseStatus?.glucose
         lowBgRecentEntryRule = WizardRecentEntry.lowBgRecentEntry(persistenceLayer, dateUtil.now(), ruleBgMgdl)
         insulinFromCOB = if (useCob) (cob / ic) else 0.0
 
@@ -1658,6 +1673,24 @@ class BolusWizard @Inject constructor(
     private fun warsawAllowedAt(pct: Int): Boolean = pct >= 100 || pct == 50
 
     /**
+     * True when the running profile is one of the Low roles: the plain Low name, or Low tier A, B or C. The names come
+     * from the same preferences as the loop's "ProfTier" line and are compared without end spaces or capitals.
+     */
+    private fun runningProfileIsLowTier(): Boolean {
+        val running = profileFunction.getOriginalProfileName().trim().lowercase()
+        if (running.isEmpty()) return false
+        val lowRoles = listOf(
+            StringKey.ApsAutoIsfLowProfileName, StringKey.ApsAutoIsfLow70ProfileName,
+            StringKey.ApsAutoIsfLow80ProfileName, StringKey.ApsAutoIsfLow90ProfileName,
+        )
+        return lowRoles.any { key ->
+            // String? on purpose: an unstubbed test mock returns null here
+            val name: String? = preferences.get(key)
+            name?.trim()?.lowercase()?.takeIf { it.isNotBlank() } == running
+        }
+    }
+
+    /**
      * IC for the delayed bolus's "full need" (2026-11-14, per explicit request): the Standard role's profile at 100%,
      * at this time of day. The Low profile is for hypo risk with no carbs; once the delayed checks say it is safe to
      * give the rest of a meal, the meal is dosed as on Standard. Live, 1 Oct - 13 Nov: all six profile=50% delayed
@@ -2672,4 +2705,10 @@ internal object FpuMovedTokens {
 }
 
 /** How long a carb split keeps trying to give its parts, from the first bolus (raised from 60 to 150 min on 15 Sep). */
+/**
+ * The glucose, in mmol/L, above which a 50% profile on a Low role sizes its carbs at that same profile's 100% ratio
+ * (2026-12-21, per explicit request). Below it the halved ratio stands, so a low is still protected.
+ */
+private const val CARBS_FULL_IC_MIN_MMOL = 5.0
+
 private const val SPLIT_RETRY_WINDOW_MIN = 150
