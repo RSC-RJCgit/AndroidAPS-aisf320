@@ -6478,6 +6478,10 @@ open class OpenAPSAutoISFPlugin(
         ) {
             runMarks.mark(RunMark.NO_SMB, now)
             aapsLogger.warn(LTag.APS, "NoSmb: the loop asked for $smbAsked U and no automatic bolus has arrived")
+            // 2026-12-21, per explicit request: an urgent card above the overview as well. The SMS reaches the
+            // ConnectPod numbers, which is not the phone in front of the person it is happening to, and this
+            // fault is invisible otherwise: on 21 December the gate held twice and nothing on the screen said so.
+            notificationManager.post(id = NotificationId.AUTOISF_ALERT, text = rh.gs(ApsStrings.no_smb_alert, NO_SMB_MINUTES))
             sendAutoSms("NoSmb")
             sendAutoSmsToNumbers("NoSmb", StringKey.SmsConnectPodNumbers)
         }
