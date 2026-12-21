@@ -67,7 +67,6 @@ enum class StringKey(
     SmsPod2Numbers("smscommunicator_pod2numbers", ""),
     SmsDeadPodNumbers("smscommunicator_deadpodnumbers", ""),
     SmsConnectPodNumbers("smscommunicator_connectpodnumbers", ""),
-    SmsNoSmbNumbers("smscommunicator_nosmbnumbers", ""),
     SmsOtpPassword("smscommunicator_otp_password", "", dependency = BooleanKey.SmsAllowRemoteCommands, isPassword = true),
 
     VirtualPumpType("virtualpump_type", "Generic AAPS"),

@@ -11143,6 +11143,8 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         // cause will be a different one, so this watches the symptom instead: a bolus asked for and not delivered.
         // lastAPSResult is the previous cycle's result here, which is what we want - it is the request that should
         // already have been delivered by now. Live-pump-only, as for ConnectPod: the Virtual Pump always takes it.
+        // The text goes to the ConnectPod numbers as well (2026-12-21, per explicit request): the same people want to
+        // know that the pump is not being reached and that a bolus the loop asked for never arrived.
         if (readyToRun("NoSmb", NO_SMB_MINUTES) && activePlugin.activePump !is VirtualPump) {
             val smbAsked = lastAPSResult?.smb ?: 0.0
             val smbMinAgo = minutesSinceLastSmb()
@@ -11153,7 +11155,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                         (smbMinAgo?.let { "$it min ago" } ?: "over 24 h ago")
                 )
                 sendSms("NoSmb")
-                sendSmsToNumbers("NoSmb", StringKey.SmsNoSmbNumbers)
+                sendSmsToNumbers("NoSmb", StringKey.SmsConnectPodNumbers)
                 markRun("NoSmb")
             }
         }
