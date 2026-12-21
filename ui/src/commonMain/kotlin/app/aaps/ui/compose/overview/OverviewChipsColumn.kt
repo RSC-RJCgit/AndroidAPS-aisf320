@@ -173,18 +173,14 @@ internal fun OverviewGlucoseCircle(
     val basalText = basalRate?.let { LocalDecimalFormatter.current.to2Decimal(it) }
     val longDelta = autoIsf.statusLongDelta ?: info.bgInfo?.longAvgDeltaText
     val profileUtil = LocalProfileUtil.current
-    // 2026-12-17, per explicit request: the delta in the circle is held to the UKF 5 minute change whenever that is the
-    // smaller rise (delta above 0) or the smaller fall (delta below 0). The raw sensor change can overstate a turn that the
-    // smoothed UKF reading does not see yet. It never crosses zero: where the two disagree about the direction, the circle
-    // reads 0 rather than showing a rise while the sensor falls.
     val circleBgInfo = info.bgInfo?.let { bg ->
-        val plain = bg.delta
-        val ukf = autoIsf.statusUkfDelta5Mgdl?.let { profileUtil.fromMgdlToUnits(it) }
-        if (plain == null || ukf == null) bg
-        else when {
-            plain > 0.0 && ukf < plain -> bg.copy(deltaText = if (ukf > 0.0) autoIsf.statusUkfDelta5Text else profileUtil.fromMgdlToSignedStringInUnits(0.0))
-            plain < 0.0 && ukf > plain -> bg.copy(deltaText = if (ukf < 0.0) autoIsf.statusUkfDelta5Text else profileUtil.fromMgdlToSignedStringInUnits(0.0))
-            else                       -> bg
+        val raw = autoIsf.statusRawDelta5Mgdl
+        val delta = bg.delta
+        if (raw == null || delta == null) bg
+        else {
+            val limited = circleDelta(delta, profileUtil.fromMgdlToUnits(raw))
+            if (limited == delta) bg
+            else bg.copy(deltaText = profileUtil.fromMgdlToSignedStringInUnits(if (limited == 0.0) 0.0 else raw))
         }
     }
 
@@ -456,3 +452,10 @@ private fun NarrowChips(
     }
 }
 
+
+// Both inputs use the display units. A conflicting direction flattens the chip at zero.
+internal fun circleDelta(delta: Double, rawDelta5: Double): Double = when {
+    delta > 0.0 -> rawDelta5.coerceIn(0.0, delta)
+    delta < 0.0 -> rawDelta5.coerceIn(delta, 0.0)
+    else        -> delta
+}

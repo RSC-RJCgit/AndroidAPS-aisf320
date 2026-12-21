@@ -307,7 +307,7 @@ class NSClientV3Plugin(
         // was ever stored, so a value set by the user (or imported) is never overwritten.
         if (config.AAPSCLIENT && preferences.getIfExists(BooleanKey.NsClientBgFromLiveSite) == null)
             preferences.put(BooleanKey.NsClientBgFromLiveSite, false)
-        syncChangeNotice.showOnce()
+        syncChangeNotice.dismissLegacyNotice()
 
         lastLoadedSrvModified = Json.decodeFromString(preferences.get(NsclientStringKey.V3LastModified))
 

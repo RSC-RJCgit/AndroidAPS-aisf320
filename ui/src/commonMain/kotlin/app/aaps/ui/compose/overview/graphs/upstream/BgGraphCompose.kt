@@ -546,8 +546,9 @@ fun BgGraphCompose(
     val inRangeArea = remember(lowMark, highMark, inRangeColor) {
         InRangeArea(low = lowMark, high = highMark, color = inRangeColor)
     }
-    val decorations = remember(inRangeArea, nowLine, clockChanges, treatmentLabels, inspectLine, geometryReporter) {
-        listOfNotNull(inRangeArea, nowLine, clockChanges, treatmentLabels, inspectLine, geometryReporter)
+    val charging = rememberChargingDecoration(minTimestamp, viewModel.masterChargingChanges())
+    val decorations = remember(inRangeArea, nowLine, clockChanges, charging, treatmentLabels, inspectLine, geometryReporter) {
+        listOfNotNull(inRangeArea, nowLine, clockChanges, charging, treatmentLabels, inspectLine, geometryReporter)
     }
 
     // =========================================================================

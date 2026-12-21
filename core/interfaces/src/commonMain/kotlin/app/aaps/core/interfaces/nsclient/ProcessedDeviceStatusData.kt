@@ -40,6 +40,7 @@ interface ProcessedDeviceStatusData {
     class Uploader {
 
         val batteryEstimate = UploaderBatteryEstimate()
+        val chargingHistory = ChargingHistory()
 
         var clock = 0L
         var battery = 0

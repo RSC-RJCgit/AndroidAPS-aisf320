@@ -1,5 +1,7 @@
 package app.aaps.ui.compose.overview
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,6 +26,8 @@ import app.aaps.core.ui.compose.LocalDateUtil
 import app.aaps.core.ui.compose.stringResource
 import app.aaps.ui.UiStrings
 import app.aaps.ui.compose.overview.chips.ChipsViewModel
+import app.aaps.ui.compose.overview.graphs.CurrentLoopStatus
+import app.aaps.ui.compose.overview.graphs.GraphViewModel
 
 /** iobTH line colour, the same as SeriesColors.iobTh on the graphs. */
 private val IOB_TH_COLOR = Color(0xFF00FFFF)
@@ -35,7 +39,7 @@ private val IOB_TH_COLOR = Color(0xFF00FFFF)
  * the oAPS row; a long press there opens the AIV table.
  */
 @Composable
-fun AutoIsfSplitDialog(viewModel: ChipsViewModel) {
+fun AutoIsfSplitDialog(viewModel: ChipsViewModel, graphViewModel: GraphViewModel) {
     if (!viewModel.autoIsfSplitOpen) return
     val aiv = viewModel.autoIsfSplit
     val dateUtil = LocalDateUtil.current
@@ -64,8 +68,11 @@ fun AutoIsfSplitDialog(viewModel: ChipsViewModel) {
             }
         },
         text = {
-            if (aiv == null) Text(stringResource(UiStrings.autoisf_split_none))
-            else AutoIsfSplitGrid(aiv)
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (aiv == null) Text(stringResource(UiStrings.autoisf_split_none))
+                else AutoIsfSplitGrid(aiv)
+                CurrentLoopStatus(graphViewModel)
+            }
         },
         confirmButton = {
             TextButton(onClick = viewModel::closeAutoIsfSplit) { Text(stringResource(CoreUiStrings.ok)) }

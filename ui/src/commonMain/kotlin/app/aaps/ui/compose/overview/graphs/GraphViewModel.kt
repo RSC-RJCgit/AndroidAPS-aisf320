@@ -136,11 +136,16 @@ class GraphViewModel(
         if (!config.AAPSCLIENT && activePlugin.activePump.selectedActivePump() !is VirtualPump) {
             return UploaderBatteryEstimate.local.label(now, dateUtil)
         }
+        return masterUploader()?.batteryEstimate?.label(now, dateUtil)
+    }
+
+    fun masterChargingChanges() = masterUploader()?.chargingHistory?.changes.orEmpty()
+
+    private fun masterUploader(): ProcessedDeviceStatusData.Uploader? {
         val status = processedDeviceStatusData
         val uploaders = status.activeUploaders
         val reported = if (config.AAPSCLIENT) status.device?.device?.let { uploaders["openaps://$it"] ?: uploaders[it] } else null
-        val uploader = reported ?: uploaders.filterKeys { it.startsWith("openaps://") }.values.maxByOrNull { it.clock }
-        return uploader?.batteryEstimate?.label(now, dateUtil)
+        return reported ?: uploaders.filterKeys { it.startsWith("openaps://") }.values.maxByOrNull { it.clock }
     }
 
     fun hasNonAutoIsfGraphSource(): Boolean {

@@ -1,6 +1,8 @@
 package app.aaps.ui.compose.overview.graphs
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -606,12 +608,10 @@ fun GraphInspectPillOf(inspect: GraphInspectState, graphViewModel: GraphViewMode
     val stepsGraph by graphViewModel.stepsGraphFlow.collectAsStateWithLifecycle()
     val display by graphViewModel.graphDisplay.collectAsStateWithLifecycle()
     val showSteps = graphViewModel.showStepText(display)
-    val heartbeatLines = heartbeatStatusLines()
     val data = inspect.pill
     if (data != null) GraphInspectPill(
         data = data,
         modifier = modifier,
-        statusLines = inspectStatusLines(autoIsfGraph, showSteps) + heartbeatLines,
         stepSamples = if (showSteps) inspectStepSamples(stepsGraph, data.timestamp) else emptyList(),
         insulinReq = inspectInsulinReq(autoIsfGraph, data.timestamp),
         masterZone = rememberMasterGraphTimeZone()
@@ -620,7 +620,7 @@ fun GraphInspectPillOf(inspect: GraphInspectState, graphViewModel: GraphViewMode
 
 /**
  * iOS only: the heartbeat line and the silent audio line, written by `IosRileyLinkHeartbeat` (2026-10-28, per explicit
- * request). They were at the top of the overview; now only the press-and-hold pill shows them. Empty with the heartbeat
+ * request). Shown in the AIV dialog. Empty with the heartbeat
  * off, or with its "Show heartbeat status" switch off.
  */
 @Composable
@@ -774,7 +774,6 @@ internal fun BgRange.inspectColor(): Color = when (this) {
 fun GraphInspectPill(
     data: InspectData,
     modifier: Modifier = Modifier,
-    statusLines: List<String> = emptyList(),
     stepSamples: List<Pair<Int, GraphDataPoint>> = emptyList(),
     insulinReq: Double? = null,
     masterZone: TimeZone? = null
@@ -792,10 +791,10 @@ fun GraphInspectPill(
             verticalArrangement = Arrangement.spacedBy(AapsSpacing.extraSmall),
             modifier = Modifier.padding(horizontal = AapsSpacing.large)
         ) {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(AapsSpacing.medium, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(AapsSpacing.extraSmall),
-                modifier = Modifier.padding(vertical = AapsSpacing.small)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(AapsSpacing.medium),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.horizontalScroll(rememberScrollState()).padding(vertical = AapsSpacing.small)
             ) {
                 PillText(graphTimestamp(dateUtil, data.timestamp, masterZone), MaterialTheme.colorScheme.onSurfaceVariant)
                 data.bg?.let { bg ->
@@ -839,33 +838,27 @@ fun GraphInspectPill(
                         maxLines = PILL_EVENT_MAX_LINES
                     )
                 }
-            }
-            // The four step counts on one line (2026-12-13, per explicit request), at the newest sample's time
-            stepSamples.maxOfOrNull { it.second.timestamp }?.let { newest ->
-                val counts = (0..3).map { index -> stepSamples.firstOrNull { it.first == index }?.second?.value?.roundToInt()?.toString() ?: "--" }
-                PillText(
-                    stringResource(UiStrings.inspect_steps_line, counts[0], counts[1], counts[2], counts[3], graphTimestamp(dateUtil, newest, masterZone, showDate = true)),
-                    MaterialTheme.colorScheme.onSurface
-                )
-            }
-            // The loop's insulinReq at that time (2026-12-13, per explicit request)
-            insulinReq?.let {
-                PillText(
-                    stringResource(UiStrings.inspect_ins_req, stringResource(InterfacesStrings.format_insulin_units, it)),
-                    MaterialTheme.colorScheme.onSurface
-                )
-            }
-            if (statusLines.isNotEmpty()) {
-                PillText(stringResource(CoreUiStrings.carb_time_now), MaterialTheme.colorScheme.onSurfaceVariant)
-                // Each line as small tiles, name above value, like the AutoISF split (2026-11-15, per explicit request); a line
-                // that is not name=value pairs stays plain text
-                statusLines.forEach { line ->
-                    val pairs = statusLinePairs(line)
-                    if (pairs.isEmpty()) PillText(line, MaterialTheme.colorScheme.onSurface)
-                    else StatusTiles(pairs)
+                stepSamples.forEach { (index, point) ->
+                    val minutes = listOf(5, 15, 30, 60)[index]
+                    PillText("st$minutes ${point.value.roundToInt()}", MaterialTheme.colorScheme.onSurface)
+                }
+                insulinReq?.let {
+                    PillText("IRq " + stringResource(InterfacesStrings.format_insulin_units, it), MaterialTheme.colorScheme.onSurface)
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun CurrentLoopStatus(graphViewModel: GraphViewModel) {
+    val autoIsf by graphViewModel.autoIsfGraphFlow.collectAsStateWithLifecycle()
+    val display by graphViewModel.graphDisplay.collectAsStateWithLifecycle()
+    val lines = inspectStatusLines(autoIsf, graphViewModel.showStepText(display)) + heartbeatStatusLines()
+    lines.forEach { line ->
+        val pairs = statusLinePairs(line)
+        if (pairs.isEmpty()) PillText(line, MaterialTheme.colorScheme.onSurface)
+        else StatusTiles(pairs)
     }
 }
 

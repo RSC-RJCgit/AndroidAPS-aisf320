@@ -247,12 +247,9 @@ data class AutoIsfGraphData(
     val statusShortDelta: String? = null,
     val statusLongDelta: String? = null,
     val statusAcceleration: String? = null,
-    /**
-     * The UKF 5 minute change in mg/dL (2026-12-17, per explicit request). The circle's delta is held to this one when it is
-     * the smaller rise or the smaller fall, see `OverviewGlucoseCircle`. Null without UKF readings.
-     */
-    val statusUkfDelta5Mgdl: Double? = null,
-    /** [statusUkfDelta5Mgdl] written out in the user's units, for the delta list. */
+    /** Raw sensor change in mg/dL used only to limit the delta shown in the glucose circle. */
+    val statusRawDelta5Mgdl: Double? = null,
+    /** The UKF five-minute change in the user's units for the delta list. */
     val statusUkfDelta5Text: String? = null,
     /** The UKF 15 minute change written out, for the delta list. */
     val statusUkfDelta15Text: String? = null,

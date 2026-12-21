@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -14,8 +15,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.aaps.core.interfaces.overview.graph.BgRange
@@ -27,7 +26,7 @@ import kotlin.math.abs
  * Small navigator strip under the IOB graph, in the style of LoopFollow.
  *
  * It always shows the whole loaded window (about 24 hours) and never scrolls or zooms itself, so it is a map of the day
- * rather than another graph. A light band marks the part of the day the main graph is showing. A touch or a drag moves
+ * rather than another graph. A light band marks the part of the day the main graph is showing. A released tap or horizontal drag moves
  * the main graph to that time, keeping its current zoom; the other graphs follow through the usual sync in
  * `GraphsSection`.
  *
@@ -75,32 +74,33 @@ fun Nav24hGraphCompose(
     if (rangeEnd <= rangeStart) return
     val span = (rangeEnd - rangeStart).toDouble()
 
-    val touchSlopPx = with(LocalDensity.current) { 6.dp.toPx() }
+    val pick by rememberUpdatedState(onPick)
+    val currentSpan by rememberUpdatedState(span)
 
     Canvas(
         modifier = modifier
-            .pointerInput(rangeStart, rangeEnd) {
+            .pointerInput(rangeStart) {
                 awaitEachGesture {
                     val width = size.width.toFloat()
                     if (width <= 0f) return@awaitEachGesture
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val start = down.position
-                    // Acted on at once, so a single touch jumps the main graph there. The down itself is left unconsumed,
-                    // so a finger that then moves up or down can still scroll the overview behind this strip.
-                    onPick(xToTime(down.position.x, width, rangeStart, span))
-                    var horizontal = false
+                    val gesture = DayNavGesture(viewConfiguration.touchSlop)
+                    val spanAtDown = currentSpan
                     while (true) {
                         val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        if (!change.pressed) break
-                        if (!change.positionChanged()) continue
-                        val dx = change.position.x - start.x
-                        val dy = change.position.y - start.y
-                        if (!horizontal && abs(dx) > touchSlopPx && abs(dx) > abs(dy)) horizontal = true
-                        if (horizontal) {
-                            change.consume()
-                            onPick(xToTime(change.position.x, width, rangeStart, span))
+                        val change = event.changes.singleOrNull() ?: break
+                        if (change.id != down.id || change.isConsumed) break
+                        val offset = change.position - start
+                        when (gesture.action(offset.x, offset.y, change.pressed)) {
+                            DayNavAction.Cancel -> break
+                            DayNavAction.Wait -> continue
+                            DayNavAction.Pick -> {
+                                change.consume()
+                                pick(xToTime(change.position.x, width, rangeStart, spanAtDown))
+                            }
                         }
+                        if (!change.pressed) break
                     }
                 }
             }
@@ -245,4 +245,22 @@ private fun DrawScope.drawTriangle(centerX: Float, centerY: Float, half: Float, 
         close()
     }
     drawPath(path, color = color)
+}
+
+internal enum class DayNavAction { Wait, Pick, Cancel }
+
+/** Only a released tap or a horizontal drag selects a time. Leave vertical movement to the page. */
+internal class DayNavGesture(private val slop: Float) {
+    private var direction = DayNavAction.Wait
+
+    fun action(dx: Float, dy: Float, pressed: Boolean): DayNavAction {
+        if (direction != DayNavAction.Wait) return direction
+        // Use the same distance and direction test as the parent onScrollOrZoomGesture.
+        direction = when {
+            Offset(dx, dy).getDistance() > slop -> if (abs(dx) > abs(dy)) DayNavAction.Pick else DayNavAction.Cancel
+            !pressed -> DayNavAction.Pick
+            else -> DayNavAction.Wait
+        }
+        return direction
+    }
 }

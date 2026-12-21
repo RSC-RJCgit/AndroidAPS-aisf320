@@ -971,7 +971,7 @@ class PrepareGraphDataRunner(
         val statusTime = min(endTime, dateUtil.now())
         val currentAutoIsf = currentStatusRow(autoIsfRows, statusTime)
         // The UKF changes of the row shown now (2026-12-17, per explicit request), from the same helper the AutoISF history
-        // uses, so the circle, the delta list and the history cannot drift apart.
+        // uses, so the delta list and the history agree.
         val currentAutoIsfIndex = currentAutoIsf?.let { row -> autoIsfRows.indexOfFirst { it.timestamp == row.timestamp } }
             ?.takeIf { it >= 0 }
         val ukfDelta5Mgdl = currentAutoIsfIndex?.let { ukfDeltaMgdl(autoIsfRows, it, 5) }
@@ -1017,7 +1017,7 @@ class PrepareGraphDataRunner(
                 statusLongDelta = currentAutoIsf?.let { profileUtil.fromMgdlToSignedStringInUnits(it.longAvgDelta) },
                 statusAcceleration = currentAutoIsf?.bgAcceleration?.takeIf { it.isFinite() }
                     ?.let { decimalFormatter.to2Decimal(profileUtil.fromMgdlToUnits(it)) },
-                statusUkfDelta5Mgdl = ukfDelta5Mgdl,
+                statusRawDelta5Mgdl = currentAutoIsf?.let { rawDelta5Mgdl(it.timestamp, rawReadingsForHp1) }?.takeIf { it.isFinite() },
                 statusUkfDelta5Text = ukfDelta5Mgdl?.let { profileUtil.fromMgdlToSignedStringInUnits(it) },
                 statusUkfDelta15Text = ukfDelta15Mgdl?.let { profileUtil.fromMgdlToSignedStringInUnits(it) },
                 statusRatio = currentAutoIsf?.let { statusRatioLine(it, autoIsfRows) },

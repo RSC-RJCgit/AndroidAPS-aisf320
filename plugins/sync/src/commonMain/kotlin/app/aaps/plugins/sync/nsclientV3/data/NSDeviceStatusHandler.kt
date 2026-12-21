@@ -665,6 +665,7 @@ class NSDeviceStatusHandler(
                     uploader.clock = reading.clock
                     uploader.isCharging = reading.charging
                     uploader.batteryEstimate.record(reading.clock, reading.battery, reading.charging)
+                    uploader.chargingHistory.record(reading.clock, reading.charging)
                 }
             }
             if (uploader.clock > 0L) processedDeviceStatusData.uploaderMap[device] = uploader
@@ -686,6 +687,7 @@ class NSDeviceStatusHandler(
             uploader.clock = clock
             uploader.isCharging = isCharging
             uploader.batteryEstimate.record(clock, battery, isCharging)
+            uploader.chargingHistory.record(clock, isCharging)
             processedDeviceStatusData.uploaderMap[device] = uploader
         }
     }
