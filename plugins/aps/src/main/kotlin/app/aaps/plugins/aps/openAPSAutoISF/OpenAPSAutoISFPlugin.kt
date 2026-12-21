@@ -11154,6 +11154,10 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                     "NoSmb: the loop asked for ${round(smbAsked, 2)}U and the last automatic bolus was " +
                         (smbMinAgo?.let { "$it min ago" } ?: "over 24 h ago")
                 )
+                // 2026-12-21, per explicit request: an urgent card above the overview as well. The SMS reaches the
+                // ConnectPod numbers, which is not the phone in front of the person it is happening to, and this
+                // fault is invisible otherwise: on 21 December the gate held twice and nothing on the screen said so.
+                rxBus.send(EventNewNotification(NotificationUserMessage(rh.gs(R.string.no_smb_alert, NO_SMB_MINUTES), Notification.URGENT)))
                 sendSms("NoSmb")
                 sendSmsToNumbers("NoSmb", StringKey.SmsConnectPodNumbers)
                 markRun("NoSmb")

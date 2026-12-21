@@ -391,4 +391,5 @@
     <string name="MaintenanceCleanupDays_title">How many days to keep on DB cleanup</string>
     <string name="MaintenanceCleanupDays_summary">When using Libre 1 minute CGM define a shorter period for DB cleanup like 15 days or even less to improve performance.\nNote that AAPS standard is 93 days</string>
 
+    <string name="no_smb_alert" comment="%1$d=minutes without an automatic bolus. Example: 20">No automatic bolus has reached the pump, although the loop asked for one, for %1$d minutes. Check AAPS and the pump.</string>
 </resources>
