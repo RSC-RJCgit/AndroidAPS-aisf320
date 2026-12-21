@@ -76,6 +76,12 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.time.Clock
 
+/**
+ * The glucose, in mmol/L, above which a 50% profile on a Low role sizes its carbs at that same profile's 100% ratio
+ * (2026-12-21, per explicit request). Below it the halved ratio stands, so a low is still protected.
+ */
+private const val CARBS_FULL_IC_MIN_MMOL = 5.0
+
 class BolusWizard(
     private val aapsLogger: AAPSLogger,
     private val rh: TextResolver,
@@ -373,10 +379,25 @@ class BolusWizard(
             // 2026-11-28, per explicit request: what the series is sized at, for its resize when due (see ProfileIcResize)
             ?.copy(sizingIc = if (activePct == 50) ic / 2.0 else ic, sizingProfile = profileFunction.getOriginalProfileName())
         if (!warsawAllowedAt(activePct) || useSuperBolus || loop.runningMode() == RM.Mode.SUPER_BOLUS) warsawPlan = null
-        insulinFromCarbs = carbs / ic
+        // 2026-12-21, per explicit request: on a 50% profile whose running profile is already a Low role, and with BG over
+        // 5 mmol, the carbs are sized at that same profile's 100% ratio instead of the halved one. The Low role already
+        // holds insulin back for hypo risk, so the 50% on top of it doses a meal at about half of what it needs; above
+        // 5 mmol there is no low to protect against. Not the Standard role's ratio: the Low role's own, at 100%.
+        val carbsAtFullIc = activePct == 50 && runningProfileIsLowTier() &&
+            (if (bg > 0.0) profileUtil.convertToMgdl(bg, profile.units) else (glucoseStatus?.glucose ?: 0.0)) >
+            CARBS_FULL_IC_MIN_MMOL * Constants.MMOLL_TO_MGDL
+        val carbIc = if (carbsAtFullIc) ic / 2.0 else ic
+        if (carbsAtFullIc) aapsLogger.info(
+            LTag.CORE, "Wizard carbs: 50% on a Low role above $CARBS_FULL_IC_MIN_MMOL mmol, IC $carbIc instead of $ic"
+        )
+        insulinFromCarbs = carbs / carbIc
         val status = glucoseStatus
         val wizardBgMgdl = if (bg > 0.0) profileUtil.convertToMgdl(bg, profile.units) else 0.0
-        carbsHalvedByRecent50 = recent50ShouldHalveCarbs(
+        // 2026-12-21, per explicit request: the Low-role rule above wins. Recent50 would halve exactly what that rule
+        // just un-halved, leaving the 50% figure again, so it is skipped while that rule holds, and the note stops
+        // saying the carbs were halved. The delayed bolus is not affected: its heldBy already reads PROFILE_50 at 50%,
+        // which is the only percentage this rule fires at, so it never reaches the RECENT_LOW branch.
+        carbsHalvedByRecent50 = !carbsAtFullIc && recent50ShouldHalveCarbs(
             profilePercent = activePct,
             lowBgRecent = lowBgIsRecent50(
                 preferences.get(BooleanKey.AutomationStatesEnabled),
@@ -1954,5 +1975,23 @@ class BolusWizard(
             source = Sources.WizardDialog,
             note = notes.ifEmpty { rh.gs(InterfacesStrings.record) }
         )
+    }
+
+    /**
+     * True when the running profile is one of the Low roles: the plain Low name, or Low tier A, B or C. The names come
+     * from the same preferences as the loop's "ProfTier" line and are compared without end spaces or capitals.
+     */
+    private fun runningProfileIsLowTier(): Boolean {
+        val running = profileFunction.getOriginalProfileName().trim().lowercase()
+        if (running.isEmpty()) return false
+        val lowRoles = listOf(
+            StringKey.ApsAutoIsfLowProfileName, StringKey.ApsAutoIsfLow70ProfileName,
+            StringKey.ApsAutoIsfLow80ProfileName, StringKey.ApsAutoIsfLow90ProfileName,
+        )
+        return lowRoles.any { key ->
+            // String? on purpose: an unstubbed test mock returns null here
+            val name: String? = preferences.get(key)
+            name?.trim()?.lowercase()?.takeIf { it.isNotBlank() } == running
+        }
     }
 }
