@@ -1981,7 +1981,7 @@ class BolusWizard(
      * True when the running profile is one of the Low roles: the plain Low name, or Low tier A, B or C. The names come
      * from the same preferences as the loop's "ProfTier" line and are compared without end spaces or capitals.
      */
-    private fun runningProfileIsLowTier(): Boolean {
+    private suspend fun runningProfileIsLowTier(): Boolean {
         val running = profileFunction.getOriginalProfileName().trim().lowercase()
         if (running.isEmpty()) return false
         val lowRoles = listOf(
