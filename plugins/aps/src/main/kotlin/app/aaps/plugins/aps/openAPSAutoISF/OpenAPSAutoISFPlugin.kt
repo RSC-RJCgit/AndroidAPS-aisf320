@@ -10642,6 +10642,20 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 // 2026-12-17, per explicit request: the running profile also goes to 130% for 5 minutes, the same pairing
                 // RecentPod already uses with its own 4.2 target. The profile does not change, only the percent, and the
                 // switch ends by itself.
+                // 2026-12-21, per explicit request: the 130% is only an overlay, so when its five minutes end the standing
+                // profile comes back. On 21 December that was a 50% nothing had taken off, giving 130/50/130/50 all evening
+                // while PP50.Off waited on its overnight deltas. This block cannot fire unless HP1 is 6.2 or more with the
+                // raw deltas positive, which tests hypo risk harder than that overnight block does, so the reduction is
+                // lifted first and the overlay then ends at 100% instead of 50%.
+                //
+                // Before startProfilePercentFor, which overwrites the role key applyCurrentProfileAt100 reads. The state
+                // goes with it, or Set50 would simply put the 50% back. set50Standard = true hands the Standard-or-Low
+                // choice to the 27 November rule: Standard from 06:00 to 22:00, the Low role overnight with the mark kept
+                // so the first daytime restore brings Standard back.
+                if (reductionStillRuns()) {
+                    applyCurrentProfileAt100("SRSl", set50Standard = true)
+                    setAutomationState("LowBG", "NO50rec")
+                }
                 startProfilePercentFor(SLOW_RISE_PERCENT, SLOW_RISE_PERCENT_MINUTES, automation = "StuckRisingSlowly")
                 sendSms("StuckRisingSlowly Acce${if (!wideBands) " (gentle)" else ""}", noteTag = true)
                 addCarePortalNote("SRSl", smsText = lastSmsText)
