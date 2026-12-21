@@ -48,7 +48,7 @@ fun Nav24hGraphCompose(
     val chartConfig by viewModel.chartConfigFlow.collectAsStateWithLifecycle()
 
     val lowColor = AapsTheme.generalColors.bgLow
-    val inRangeColor = AapsTheme.generalColors.bgInRange
+    val inRangeColor = Color.White
     val highColor = AapsTheme.generalColors.bgHigh
     // 2026-12-20, per explicit request: the strip has a black background and no green in-range band, as in LoopFollow. The
     // low and high marks are kept as two faint lines, so the range can still be read without the filled colour. Black is
