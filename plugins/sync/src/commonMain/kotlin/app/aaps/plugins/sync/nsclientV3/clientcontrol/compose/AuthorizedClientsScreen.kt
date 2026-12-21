@@ -146,6 +146,15 @@ fun AuthorizedClientsScreen(
 
     qrDialog?.let { dialog -> ClientQrDialog(dialog = dialog, onDismiss = viewModel::dismissQr) }
 
+    val writeNotice by viewModel.writeNotice.collectAsStateWithLifecycle()
+    writeNotice?.let { message ->
+        AlertDialog(
+            onDismissRequest = viewModel::dismissWriteNotice,
+            text = { Text(message) },
+            confirmButton = { TextButton(onClick = viewModel::dismissWriteNotice) { Text(stringResource(CoreUiStrings.ok)) } }
+        )
+    }
+
     Scaffold(
         topBar = {
             AapsTopAppBar(

@@ -10,8 +10,13 @@
     <string name="ns_status_virtual_upload_warning" comment="%1$s is the connection status, for example Authorized.">%1$s. Virtual pump: check this Nightscout is not the live upload site.</string>
     <string name="unsupported_ns_version">Unsupported version of Nightscout</string>
     <string name="ns_upload_stopped_bg_site">Upload stopped: main site is the BG source</string>
-    <string name="ns_upload_stopped_real_looper">Upload stopped: a real looper uses this site</string>
-    <string name="ns_upload_stopped_real_looper_notification">Upload stopped: a real looper uses this Nightscout site. Use a separate site for uploading.</string>
+    <string name="ns_upload_stopped_real_looper">Upload stopped. Another device reported pump status within 24 hours. Device %1$s · Pump %2$s · Local time %3$s</string>
+    <string name="ns_upload_stopped_real_looper_notification">Use a separate site for uploading.</string>
+    <string name="ns_looper_unknown">Not reported</string>
+    <string name="ns_pairing_read_only">This client has read-only access.</string>
+    <string name="ns_pairing_blocked">Pairing requires Nightscout writes. %1$s</string>
+    <string name="ns_pairing_cleanup_pending">Removed locally. Nightscout cleanup is incomplete. Check the pairing records and revoke any remaining client token in Nightscout.</string>
+    <string name="ns_token_delete_failed">Could not confirm token deletion. Check access in Nightscout.</string>
     <string name="ns_upload_waiting_site_check">Upload waits for the site check</string>
     <string name="ns_upload_stopped_bg_site_notification">Upload stopped: the main Nightscout site is the BG source. Read BG from the second site and use a separate site for uploading.</string>
     <string name="ns_profile_owner_ignored_notification">Profile store from %1$s ignored: profiles are taken only from %2$s. Change \"Accept profile store only from\" in NSClient settings to switch.</string>

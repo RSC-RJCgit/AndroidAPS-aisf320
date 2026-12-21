@@ -9,6 +9,7 @@ import app.aaps.core.nssdk.localmodel.entry.NSSgvV3
 import app.aaps.core.nssdk.localmodel.food.NSFood
 import app.aaps.core.nssdk.localmodel.treatment.CreateUpdateResponse
 import app.aaps.core.nssdk.localmodel.treatment.NSTreatment
+import kotlinx.io.IOException
 import kotlinx.serialization.json.JsonObject
 
 /**
@@ -19,7 +20,7 @@ import kotlinx.serialization.json.JsonObject
  * Reads pass through. Treatment, BG and device status uploads are already stopped earlier, in
  * `DataSyncSelectorV3.doUpload`, so their cursors stay put; this catches the rest - the client-control and running
  * configuration documents in the settings collection, tokens, and anything added later - at the one place they all go
- * through. A refused write throws, the same as a failed request, and every caller already handles that.
+ * through. A refused write throws, the same as a failed request, so pairing publish and cleanup handle it through their IOException paths.
  */
 internal class BgSiteWriteGuard(
     private val inner: NSAndroidClient,
@@ -27,7 +28,7 @@ internal class BgSiteWriteGuard(
 ) : NSAndroidClient by inner {
 
     private fun refuseIfBlocked() {
-        if (blocked()) throw IllegalStateException("Upload to the main Nightscout site stopped")
+        if (blocked()) throw IOException("Upload to the main Nightscout site stopped")
     }
 
     override suspend fun createSgv(nsSgvV3: NSSgvV3): CreateUpdateResponse = refuseIfBlocked().let { inner.createSgv(nsSgvV3) }

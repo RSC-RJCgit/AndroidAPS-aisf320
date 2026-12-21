@@ -377,7 +377,7 @@ class NSClientV3Plugin(
         val restartOnChange: suspend (Any) -> Unit = {
             // The site may have changed: check it for a real looper again before uploading (2026-10-30)
             mainSiteLooperChecked = false
-            realLooperSeenAt = 0L
+            looperEvidence = null
             nsConnection.stop()
             // Release the HTTP engine before dropping the reference. The Retrofit client leaked
             // quietly here; a Ktor engine holds real connections, so it is closed explicitly.
@@ -1399,27 +1399,45 @@ class NSClientV3Plugin(
     // Since 2026-11-01 (per explicit request) also a full build with the Virtual pump selected, not only the "virtual" flavour.
     internal val virtualOnlyMaster: Boolean get() = config.APS && (!config.PUMPDRIVERS || dataSyncSelectorV3.virtualPumpSelected())
     @Volatile internal var mainSiteLooperChecked = false
-    @Volatile private var realLooperSeenAt = 0L
+    @Volatile private var looperEvidence: LooperEvidence? = null
 
     /** Remembers the newest device status in [statuses] from a real looper, see [isRealLooperStatus]. */
     internal fun noteRealLoopers(statuses: List<NSDeviceStatus>) {
         if (!virtualOnlyMaster) return
         val own = "openaps://${config.deviceModelForUpload}"
-        statuses.filter { isRealLooperStatus(it, own) }
-            .mapNotNull { it.date ?: it.createdAt?.let { at -> runCatching { dateUtil.fromISODateString(at) }.getOrNull() } }
-            .maxOrNull()
-            ?.let { if (it > realLooperSeenAt) realLooperSeenAt = it }
+        val newest = statuses.asSequence().filter { isRealLooperStatus(it, own) }
+            .mapNotNull { status ->
+                val time = status.date ?: status.createdAt?.let { runCatching { dateUtil.fromISODateString(it) }.getOrNull() }
+                time?.let { status.looperEvidence(it) }
+            }.maxByOrNull { it.time } ?: return
+        if (newest.time > (looperEvidence?.time ?: 0L)) looperEvidence = newest
     }
 
-    internal fun realLooperOnMainSite(now: Long): Boolean = realLooperSeenAt != 0L && now - realLooperSeenAt < REAL_LOOPER_HOLD_MS
+    internal fun realLooperOnMainSite(now: Long): Boolean =
+        looperEvidence?.let { now - it.time < REAL_LOOPER_HOLD_MS } == true
+
+    private fun looperMessage(evidence: LooperEvidence?): String {
+        val unknown = rh.gs(SyncStrings.ns_looper_unknown)
+        return rh.gs(
+            SyncStrings.ns_upload_stopped_real_looper,
+            evidence?.device?.ifBlank { unknown } ?: unknown,
+            evidence?.pump ?: unknown,
+            evidence?.let { dateUtil.dateAndTimeAndSecondsString(it.time) } ?: unknown
+        )
+    }
+
+    internal fun pairingBlockReason(): String? =
+        if (dataSyncSelectorV3.mainSiteUploadBlocked) mainSiteUploadBlockStatus()
+        else if (preferences.watchOnlyClient(config)) rh.gs(SyncStrings.ns_pairing_read_only)
+        else null
 
     private fun mainSiteUploadBlockStatus(): String = when (dataSyncSelectorV3.mainSiteUploadBlock) {
-        MainSiteUploadBlock.REAL_LOOPER -> rh.gs(SyncStrings.ns_upload_stopped_real_looper)
+        MainSiteUploadBlock.REAL_LOOPER -> looperMessage(looperEvidence)
         MainSiteUploadBlock.NOT_CHECKED -> rh.gs(SyncStrings.ns_upload_waiting_site_check)
         else                            -> rh.gs(SyncStrings.ns_upload_stopped_bg_site)
     }
 
-    @Volatile private var mainSiteBlockNotified: MainSiteUploadBlock? = null
+    @Volatile private var mainSiteBlockNotified: Triple<MainSiteUploadBlock, String?, String?>? = null
 
     /**
      * Shows, changes or clears the lasting notification for [DataSyncSelectorV3.mainSiteUploadBlock] and says whether
@@ -1428,18 +1446,20 @@ class NSClientV3Plugin(
      */
     internal fun reportMainSiteUploadBlock(block: MainSiteUploadBlock?): Boolean {
         val shown = block.takeIf { it != MainSiteUploadBlock.NOT_CHECKED }
-        if (shown != mainSiteBlockNotified) {
+        // Refresh for a different device or pump, without alerting on every status timestamp.
+        val evidence = looperEvidence.takeIf { shown == MainSiteUploadBlock.REAL_LOOPER }
+        val key = shown?.let { Triple(it, evidence?.device, evidence?.pump) }
+        if (key != mainSiteBlockNotified) {
             if (shown == null) notificationManager.dismiss(NotificationId.NSCLIENT_UPLOAD_TO_BG_SITE)
             else {
-                val text = rh.gs(
-                    if (shown == MainSiteUploadBlock.REAL_LOOPER) SyncStrings.ns_upload_stopped_real_looper_notification
-                    else SyncStrings.ns_upload_stopped_bg_site_notification
-                )
+                val text = if (shown == MainSiteUploadBlock.REAL_LOOPER)
+                    looperMessage(evidence) + " " + rh.gs(SyncStrings.ns_upload_stopped_real_looper_notification)
+                else rh.gs(SyncStrings.ns_upload_stopped_bg_site_notification)
                 aapsLogger.warn(LTag.NSCLIENT, text)
                 nsClientRepository.addLog("● STOP", text)
                 notificationManager.post(NotificationId.NSCLIENT_UPLOAD_TO_BG_SITE, text)
             }
-            mainSiteBlockNotified = shown
+            mainSiteBlockNotified = key
         }
         return block != null
     }

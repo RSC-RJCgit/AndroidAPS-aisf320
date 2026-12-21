@@ -45,6 +45,8 @@ class PairingOfferPublisher(
 
     private val json = Json { encodeDefaults = true }
 
+    internal fun writeBlockReason(): String? = nsClientV3Plugin().pairingBlockReason()
+
     suspend fun publishOffer(payload: PairingPayload, pin: String): Boolean = withContext(Dispatchers.Default) {
         val client = nsClientV3Plugin().nsAndroidClient ?: run {
             aapsLogger.error(LTag.NSCLIENT, "PairingOffer: NS client not initialized")
@@ -88,21 +90,31 @@ class PairingOfferPublisher(
      * behind in a soft-delete tombstone (which would keep the brute-force window open). Safe here:
      * the offer identifier embeds a fresh per-pairing clientId, so it is never re-PUT after deletion.
      */
-    suspend fun deleteOffer(clientId: String) = deletePermanently("${ClientControlPublisher.IDENTIFIER_OFFER_PREFIX}$clientId")
+    suspend fun deleteOffer(clientId: String) { deletePermanently("${ClientControlPublisher.IDENTIFIER_OFFER_PREFIX}$clientId") }
 
     /**
      * Deletes the master's answer to a key exchange (`aaps_clientcontrol_key_<clientId>`), which holds the client's
      * Nightscout token, encrypted. Permanent like the offer, so it is really gone; the next exchange of the same client
      * writes the identifier again, which a permanent delete allows. Never throws, like [deleteOffer].
      */
-    suspend fun deleteKeyExchange(clientId: String) = deletePermanently("${ClientControlPublisher.IDENTIFIER_KEY_PREFIX}$clientId")
+    suspend fun deleteKeyExchange(clientId: String) { deletePermanently("${ClientControlPublisher.IDENTIFIER_KEY_PREFIX}$clientId") }
 
-    private suspend fun deletePermanently(identifier: String) {
-        val client = nsClientV3Plugin().nsAndroidClient ?: return
-        try {
-            client.deleteSettingsPermanent(identifier)
+    internal suspend fun cleanUpClient(clientId: String): Boolean {
+        val offer = deletePermanently("${ClientControlPublisher.IDENTIFIER_OFFER_PREFIX}$clientId")
+        val key = deletePermanently("${ClientControlPublisher.IDENTIFIER_KEY_PREFIX}$clientId")
+        return offer && key
+    }
+
+    private suspend fun deletePermanently(identifier: String): Boolean {
+        val client = nsClientV3Plugin().nsAndroidClient ?: return false
+        return try {
+            val code = client.deleteSettingsPermanent(identifier).response
+            val done = code in 200..299 || code == 404
+            if (!done) aapsLogger.warn(LTag.NSCLIENT, "PairingOffer delete failed HTTP $code")
+            done
         } catch (e: IOException) {
             aapsLogger.error(LTag.NSCLIENT, "PairingOffer delete failed for $identifier: ${e.message}")
+            false
         }
     }
 

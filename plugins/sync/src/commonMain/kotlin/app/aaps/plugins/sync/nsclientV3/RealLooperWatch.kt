@@ -1,6 +1,17 @@
 package app.aaps.plugins.sync.nsclientV3
 
 import app.aaps.core.nssdk.localmodel.devicestatus.NSDeviceStatus
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+
+internal data class LooperEvidence(val time: Long, val device: String, val pump: String?)
+
+internal fun NSDeviceStatus.looperEvidence(time: Long): LooperEvidence {
+    fun label(value: String?) = value?.take(100)?.map { if (it.isISOControl()) ' ' else it }
+        ?.joinToString("")?.trim()?.takeIf { it.isNotEmpty() }
+    val type = (configuration?.get("pump") as? JsonPrimitive)?.contentOrNull
+    return LooperEvidence(time, label(device).orEmpty(), label(type))
+}
 
 /** How long a real looper's last device status keeps a Virtual-pump master from uploading to that site (2026-10-30). */
 internal const val REAL_LOOPER_HOLD_MS = 24 * 60 * 60 * 1000L

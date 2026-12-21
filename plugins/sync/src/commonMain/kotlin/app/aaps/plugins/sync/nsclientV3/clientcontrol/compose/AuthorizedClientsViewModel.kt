@@ -157,7 +157,19 @@ class AuthorizedClientsViewModel(
         }
     }
 
+    private val _writeNotice = MutableStateFlow<String?>(null)
+    val writeNotice = _writeNotice.asStateFlow()
+
+    fun dismissWriteNotice() { _writeNotice.value = null }
+
+    private fun pairingBlocked(): Boolean {
+        val reason = offerPublisher.writeBlockReason() ?: return false
+        _writeNotice.value = rh.gs(SyncStrings.ns_pairing_blocked, reason)
+        return true
+    }
+
     fun requestAdd() {
+        if (pairingBlocked()) return
         _dialogState.value = DialogState.EnterName
     }
 
@@ -174,6 +186,10 @@ class AuthorizedClientsViewModel(
      * Nightscout has none.
      */
     fun confirmAdd(name: String, role: ClientRole?, method: AddMethod) {
+        if (pairingBlocked()) {
+            dismissDialog()
+            return
+        }
         when (method) {
             AddMethod.Pin              -> role?.let { addWithPin(name, it) }
             AddMethod.QrWithPairing    -> role?.let { addWithQr(name, it) }
@@ -317,6 +333,7 @@ class AuthorizedClientsViewModel(
                 publishStatus = PublishStatus.Loading
             )
             val ok = offerPublisher.publishOffer(payload, pin)
+            if (!ok && _pairingOffer.value?.clientId == payload.clientId) pairingBlocked()
             // Only update if the dialog is still showing this offer — user may have dismissed already.
             _pairingOffer.update { current ->
                 if (current?.clientId == payload.clientId)
@@ -332,7 +349,7 @@ class AuthorizedClientsViewModel(
      */
     fun retryPublish() {
         val offer = _pairingOffer.value ?: return
-        if (offer.publishStatus != PublishStatus.Failed) return
+        if (offer.publishStatus != PublishStatus.Failed || pairingBlocked()) return
         // Same reason as confirmAdd: findRaw and secretLookup take the repository mutex, so the body
         // moved into the coroutine. The guards keep their order, they just return from the launch.
         publishJob = viewModelScope.launch {
@@ -402,24 +419,26 @@ class AuthorizedClientsViewModel(
         // order is unchanged: the entry goes first, then its offer doc.
         viewModelScope.launch {
             repository.delete(client.clientId)
-            // Re-check the current state from the repository, not the snapshot in DialogState — between
-            // requestDelete and confirmDelete the entry may have flipped Pending → Active (offer doc
-            // already deleted by the receiver) or already pruned.
-            offerPublisher.deleteOffer(client.clientId)
-            // And an answer to its key exchange still waiting in Nightscout.
-            offerPublisher.deleteKeyExchange(client.clientId)
-            // Its token goes too, so the phone cannot read Nightscout any more. Only a client token: a token with
-            // other roles is the user's own. If Nightscout cannot be reached now, the token stays and is listed as a
-            // token without a client, to delete later. Its own token as well, when it writes with another one now.
-            listOfNotNull(client.nsSubject, client.ownToken).distinct().forEach { clientTokens.deleteByName(it) }
+            // Local revocation must work even when this site is read-only.
+            var complete = offerPublisher.cleanUpClient(client.clientId)
+            for (name in listOfNotNull(client.nsSubject, client.ownToken).distinct()) {
+                if (clientTokens.deleteByName(name) !is ClientTokens.Result.Ok) complete = false
+            }
+            if (!complete) showCleanupNotice(rh.gs(SyncStrings.ns_pairing_cleanup_pending))
             refreshTokens()
         }
+    }
+
+    private fun showCleanupNotice(message: String) {
+        _writeNotice.value = listOfNotNull(message, offerPublisher.writeBlockReason()).joinToString(" ")
     }
 
     private fun deleteToken(subject: NSAuthSubject) {
         val id = subject.id ?: return
         viewModelScope.launch {
-            clientTokens.delete(id)
+            if (clientTokens.delete(id) !is ClientTokens.Result.Ok) {
+                showCleanupNotice(rh.gs(SyncStrings.ns_token_delete_failed))
+            }
             refreshTokens()
         }
     }

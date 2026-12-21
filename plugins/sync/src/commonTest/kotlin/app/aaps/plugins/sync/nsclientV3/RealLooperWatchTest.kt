@@ -4,6 +4,7 @@ import app.aaps.core.nssdk.localmodel.devicestatus.NSDeviceStatus
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -32,5 +33,12 @@ class RealLooperWatchTest {
         assertFalse(isRealLooperStatus(status("openaps://samsung SM-A156E", configuredPump = "VirtualPumpPlugin"), own))
         assertFalse(isRealLooperStatus(status("openaps://samsung SM-A156E", withPump = false), own))
         assertFalse(isRealLooperStatus(status("xDrip-DexcomG6"), own))
+    }
+
+    @Test
+    fun warningUsesReportedMetadataOnly() {
+        val device = "openaps://phone"
+        assertEquals(LooperEvidence(123L, device, "Pump A"), status(device, configuredPump = "Pump A").looperEvidence(123L))
+        assertEquals(LooperEvidence(456L, device, null), status(device).looperEvidence(456L))
     }
 }

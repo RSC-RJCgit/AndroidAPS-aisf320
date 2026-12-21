@@ -5,8 +5,13 @@ import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.interfaces.nsclient.NSClientRepository
 import app.aaps.core.nssdk.interfaces.NSAndroidClient
 import app.aaps.core.nssdk.localmodel.treatment.CreateUpdateResponse
+import app.aaps.plugins.sync.nsclientV3.BgSiteWriteGuard
 import app.aaps.plugins.sync.nsclientV3.NSClientV3Plugin
+import java.io.IOException
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.buildJsonObject
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.Mock
@@ -17,7 +22,6 @@ import org.mockito.kotlin.eq
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
-import java.io.IOException
 
 internal class PairingOfferPublisherTest {
 
@@ -64,5 +68,28 @@ internal class PairingOfferPublisherTest {
         sut.deleteOffer(clientId) // must not throw
 
         verify(aapsLogger).error(eq(LTag.NSCLIENT), argThat<String> { contains("delete failed") })
+    }
+
+    @Test
+    fun blockedPairingWritesDoNotReachNightscout() = runTest {
+        val guarded = BgSiteWriteGuard(nsAndroidClient) { true }
+        whenever(nsClientV3Plugin.nsAndroidClient).thenReturn(guarded)
+        val failure = runCatching { guarded.updateSettings("test", buildJsonObject {}) }.exceptionOrNull()
+        assertTrue(failure is IOException)
+        assertFalse(sut.cleanUpClient("test"))
+        sut.deleteOffer("test")
+        sut.deleteKeyExchange("test")
+        verify(nsAndroidClient, never()).updateSettings(any(), any())
+        verify(nsAndroidClient, never()).deleteSettingsPermanent(any())
+    }
+
+    @Test
+    fun cleanupAcceptsMissingDocumentsButReportsDeniedDeletes() = runTest {
+        whenever(nsAndroidClient.deleteSettingsPermanent(any())).thenReturn(
+            CreateUpdateResponse(404, null), deleteOk, CreateUpdateResponse(403, null), deleteOk
+        )
+        assertTrue(sut.cleanUpClient("gone"))
+        assertFalse(sut.cleanUpClient("denied"))
+        verify(nsAndroidClient).deleteSettingsPermanent("${ClientControlPublisher.IDENTIFIER_KEY_PREFIX}denied")
     }
 }
