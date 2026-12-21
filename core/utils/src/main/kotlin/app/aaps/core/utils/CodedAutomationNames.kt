@@ -71,7 +71,7 @@ object CodedAutomationNames {
         "LowBgTierAResetScan", "LowReboundGuardToggleTT", "MJ2old", "MJ3old", "MJ4", "MJ5", "MJoff", "MJrecentCurrProfAcce", "MildBoostDownTT",
         "MildBoostUpTT", "MjKotlinButtonsToggleTT", "MjRestoreActionTT", "MjStartActionTT", "MjStateActiveTT",
         "MjStateMj2TT", "MjStateMj3TT", "MjStateNoMjTT", "MoreMJ", "MorningRoleSwap", "NightAcce", "NightFrSkip",
-        "NightIobCeiling", "Not50Recently", "OffHighProf", "OldPod2", "OvernightDuraRescue", "PP50Off",
+        "NightIobCeiling", "NoSmb", "Not50Recently", "OffHighProf", "OldPod2", "OvernightDuraRescue", "PP50Off",
         "PeakInsulinTimeDownTT", "PeakInsulinTimeUpTT", "PersistentRiseRelease", "Pod1", "Pod2",
         "PodChangeHighPP130", "PoorResponseRescueStage1", "PoorResponseRescueStage2", "PpWeightDownTT",
         "PpWeightHighDownTT", "PpWeightHighUpTT", "PpWeightRevertUnder8_5", "PpWeightUpTT", "PreSoakSensor24hrs",

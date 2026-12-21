@@ -170,6 +170,12 @@ private const val MEAL_BOOST_CAP_MINUTES = 45
 private const val UAM_BOOST_FPU_MAX_IOB_SHARE = 0.10
 
 /**
+ * How long the loop may ask for an automatic bolus and get none before "NoSmb" speaks, and the shortest gap between
+ * two of its messages. The loop runs every five minutes, so twenty minutes is four cycles with nothing delivered.
+ */
+private const val NO_SMB_MINUTES = 20
+
+/**
  * When the first part of that series is due, in minutes (2026-12-20, per explicit request). An hour, not the usual half, so
  * the first check reads what the boost itself did rather than the rise that caused it.
  */
@@ -3392,6 +3398,17 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         val n = notes ?: return false
         return n.startsWith("Delayed ") || n.contains("Split bolus attempt") ||
             n.contains("Reduced split bolus part") || n.contains("pseudo-wizard")
+    }
+
+    /** Minutes since the last automatic bolus of any size, or null when none was given in the last 24 hours. */
+    private fun minutesSinceLastSmb(): Int? {
+        val now = dateUtil.now()
+        val lastSmbTime = persistenceLayer
+            .getBolusesFromTimeToTime(now - T.hours(24).msecs(), now, ascending = false)
+            .firstOrNull { it.type == BS.Type.SMB && it.amount > 0.0 }
+            ?.timestamp
+            ?: return null
+        return ((now - lastSmbTime).toDouble() / (60 * 1000)).toInt()
     }
 
     private fun minutesSinceLastManualBolus(): Int? {
@@ -11102,6 +11119,28 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 sendSms("ConnectPod")
                 sendSmsToNumbers("ConnectPod", StringKey.SmsConnectPodNumbers)
                 markRun("ConnectPod")
+            }
+        }
+
+        // "NoSmb" (2026-12-21, per explicit request): the loop asked for an automatic bolus and none has arrived.
+        // On 21 December the automatic bolus gate held itself shut and the master gave no automatic bolus from 17:00
+        // until it was restarted. Basal went on as normal, so nothing looked wrong from the glucose alone, and no
+        // message said the gate was the reason. The gate now lets go of a state it has held too long, but the next
+        // cause will be a different one, so this watches the symptom instead: a bolus asked for and not delivered.
+        // lastAPSResult is the previous cycle's result here, which is what we want - it is the request that should
+        // already have been delivered by now. Live-pump-only, as for ConnectPod: the Virtual Pump always takes it.
+        if (readyToRun("NoSmb", NO_SMB_MINUTES) && activePlugin.activePump !is VirtualPump) {
+            val smbAsked = lastAPSResult?.smb ?: 0.0
+            val smbMinAgo = minutesSinceLastSmb()
+            if (smbAsked > 0.0 && (smbMinAgo == null || smbMinAgo >= NO_SMB_MINUTES)) {
+                aapsLogger.warn(
+                    LTag.APS,
+                    "NoSmb: the loop asked for ${round(smbAsked, 2)}U and the last automatic bolus was " +
+                        (smbMinAgo?.let { "$it min ago" } ?: "over 24 h ago")
+                )
+                sendSms("NoSmb")
+                sendSmsToNumbers("NoSmb", StringKey.SmsNoSmbNumbers)
+                markRun("NoSmb")
             }
         }
 
