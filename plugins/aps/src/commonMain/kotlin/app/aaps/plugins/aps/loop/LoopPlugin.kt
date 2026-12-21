@@ -607,7 +607,9 @@ class LoopPlugin(
             val usedAPS = activePlugin.activeAPS ?: return@withContext
             val gate = AutomaticBolusGate.shared
             val previousResult = usedAPS.lastAPSResult
-            val cycle = gate.begin(persistenceLayer.getNewestBolus(), dateUtil.now(), commandQueue.bolusInQueue())
+            val cycle = gate.begin(persistenceLayer.getNewestBolus(), dateUtil.now(), commandQueue.bolusInQueue()) {
+                aapsLogger.info(LTag.APS, it)
+            }
             if (usedAPS.isEnabled()) {
                 usedAPS.invoke(initiator, tempBasalFallback)
                 apsResult = usedAPS.lastAPSResult
