@@ -1,8 +1,6 @@
 package app.aaps.ui.compose.overview.graphs
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -791,10 +789,13 @@ fun GraphInspectPill(
             verticalArrangement = Arrangement.spacedBy(AapsSpacing.extraSmall),
             modifier = Modifier.padding(horizontal = AapsSpacing.large)
         ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(AapsSpacing.medium),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.horizontalScroll(rememberScrollState()).padding(vertical = AapsSpacing.small)
+            // 2026-12-21, per explicit request: the details wrap onto as many lines as they need again. A plain Row cannot
+            // wrap, and the horizontal scroll that went with it put the overflow out of sight behind a sideways drag, so a
+            // long press showed only as much as fitted on one line.
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(AapsSpacing.medium, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(AapsSpacing.extraSmall),
+                modifier = Modifier.padding(vertical = AapsSpacing.small)
             ) {
                 PillText(graphTimestamp(dateUtil, data.timestamp, masterZone), MaterialTheme.colorScheme.onSurfaceVariant)
                 data.bg?.let { bg ->
