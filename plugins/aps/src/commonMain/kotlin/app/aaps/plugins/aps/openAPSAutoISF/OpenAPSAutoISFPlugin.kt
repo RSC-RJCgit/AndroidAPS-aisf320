@@ -6479,7 +6479,7 @@ open class OpenAPSAutoISFPlugin(
             runMarks.mark(RunMark.NO_SMB, now)
             aapsLogger.warn(LTag.APS, "NoSmb: the loop asked for $smbAsked U and no automatic bolus has arrived")
             sendAutoSms("NoSmb")
-            sendAutoSmsToNumbers("NoSmb", StringKey.SmsNoSmbNumbers)
+            sendAutoSmsToNumbers("NoSmb", StringKey.SmsConnectPodNumbers)
         }
         val prepare = prepareSet50Block(
             ready = runMarks.ready(RunMark.PREPARE_SET50, 5, now),
