@@ -5988,6 +5988,23 @@ open class OpenAPSAutoISFPlugin(
             }
             // 2026-12-17, per explicit request (same as 3426): the running profile also goes to 130% for 5 minutes, the
             // same pairing RecentPod already uses with its own 4.2 target. Only the percent changes, and it ends by itself.
+            // 2026-12-21, per explicit request: the 130% is only an overlay, so when its five minutes end the standing
+            // profile comes back. On 21 December that was a 50% nothing had taken off, giving 130/50/130/50 all evening
+            // while PP50.Off waited on its overnight deltas. This block cannot fire unless HP1 is 6.2 or more with the
+            // raw deltas positive, which tests hypo risk harder than that overnight block does, so the reduction is
+            // lifted first and the overlay then ends at 100% instead of 50%.
+            //
+            // Same profile choice as PP50.Off, so the 27 November rule decides it: set50StandardName gives the Standard
+            // role from 06:00 to 22:00 and null overnight, where restorationProfileName keeps the running role and the
+            // mark, so the first daytime restore brings Standard back. The state goes with it, or Set50 would simply
+            // put the 50% back.
+            if (statesOn && store.inState("LowBG", "50recent")) {
+                val liftName = set50StandardName(now, minuteOfDay) ?: restorationProfileName()
+                if (!writeNamedPercent(now, liftName, 100, 0, "AutoISF: SRSl off 50")) {
+                    aapsLogger.debug(LTag.APS, "StuckRisingSlowly did not write the 100% profile switch")
+                }
+                if (store.hasStateValues("LowBG")) store.setState("LowBG", "NO50rec")
+            }
             if (writeProfilePercent(SLOW_RISE_PERCENT, SLOW_RISE_PERCENT_MINUTES, "StuckRisingSlowly")) {
                 carePortalNote("SR130")
             }
