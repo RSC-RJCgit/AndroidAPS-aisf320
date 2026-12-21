@@ -2,7 +2,9 @@ package app.aaps.ui.compose.overview.graphs
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -1480,7 +1482,7 @@ fun GraphsSection(
     val sectionId = remember { nextGraphSectionId++ }
     val bgGraphPlace = remember { arrayOf("not placed") }
 
-    Column(
+    GraphColumn(
         modifier = modifier
             .fillMaxWidth()
             .padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
@@ -1660,7 +1662,7 @@ fun GraphsSection(
 
         // Upstream's touch-to-inspect (2026-10-16 merge), without its 16 dp shift up: that shift sat the graph under the
         // treatment belt strip, which this fork removed on 2026-09-26.
-        Box(
+        GraphPanel(
             modifier = Modifier
                 .onGloballyPositioned { coordinates ->
                     val b = coordinates.boundsInWindow()
@@ -1891,7 +1893,7 @@ fun GraphsSection(
         val iobPanelHeight = iobHeight.dp * graphHeightScale * desktopGraphScale * iosDetailedMainScale * (if (hideG1Basal) 0.67f else 1f)
         // Fork (restored after the 2026-10-16 merge): the graphs below BG keep their time labels and full height,
         // each drawn 8 dp higher as before. Upstream's pull-up covered the BG graph's own time labels.
-        Box(modifier = Modifier.offset(y = (-8).dp).graphInspectTouch(inspect, "graph 0 (iob)")) {
+        GraphPanel(modifier = Modifier.offset(y = (-8).dp).graphInspectTouch(inspect, "graph 0 (iob)")) {
             if (upstreamMode) UpstreamSecondaryGraphCompose(
                 viewModel = graphViewModel,
                 // 2026-11-27, per explicit request: COB and Activity too when ticked in the IOB graph's options (upstream draws
@@ -1990,7 +1992,7 @@ fun GraphsSection(
         for (i in 0 until activeCount) {
             if (hideG2ThroughG4 && i < 3) continue
             val secondary = graphConfig.secondaryGraphs[i]
-            Box(modifier = Modifier.offset(y = (-8).dp).graphInspectTouch(inspect, secondaryNames[i])) {
+            GraphPanel(modifier = Modifier.offset(y = (-8).dp).graphInspectTouch(inspect, secondaryNames[i])) {
                 SecondaryGraphCompose(
                     viewModel = graphViewModel,
                     masterZone = masterZone,
@@ -2517,4 +2519,16 @@ private fun rememberGraphDisplayPreferences(wideLandscape: Boolean): GraphDispla
     val upstreamGraphsNow by startPreferences.observe(BooleanNonKey.ApsAutoIsfUpstreamGraphs).collectAsStateWithLifecycle()
     val detailedNow = !simpleGraphsNow && !upstreamGraphsNow
     return remember(detailedNow, fitIobCob) { GraphDisplayPreferences(detailedNow, fitIobCob) }
+}
+
+// Keep these functions non-inline. Inlining every chart into GraphsSection produced
+// a single method that the Android verifier rejected on the Flip5.
+@Composable
+private fun GraphColumn(modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier = modifier, content = content)
+}
+
+@Composable
+private fun GraphPanel(modifier: Modifier, content: @Composable BoxScope.() -> Unit) {
+    Box(modifier = modifier, content = content)
 }
