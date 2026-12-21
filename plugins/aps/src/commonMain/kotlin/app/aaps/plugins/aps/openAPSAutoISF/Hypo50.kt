@@ -15,6 +15,25 @@ internal fun connectPodShouldFire(
     return hours <= 80.0
 }
 
+// The loop asked for an automatic bolus and none has arrived for 20 minutes or more. Not for a virtual pump, which
+// always takes the bolus. [minutesSinceSmb] is Int.MAX_VALUE when no automatic bolus was given in the last 24 hours,
+// which counts as too long. The alert itself is logged and sent by the caller.
+internal fun noSmbShouldFire(
+    ready: Boolean,
+    livePump: Boolean,
+    smbAsked: Double,
+    minutesSinceSmb: Int,
+): Boolean {
+    if (!ready || !livePump || smbAsked <= 0.0) return false
+    return minutesSinceSmb >= NO_SMB_MINUTES
+}
+
+/**
+ * How long the loop may ask for an automatic bolus and get none before "NoSmb" speaks, and the shortest gap between two
+ * of its messages. The loop runs every five minutes, so twenty minutes is four cycles with nothing delivered.
+ */
+internal const val NO_SMB_MINUTES = 20
+
 // Drops accel to 0.02 and the IOB threshold to 50% when accel is already in the 0.03 to 0.08 band.
 // Returns the block name, or null. A missing raw delta blocks the extra gate.
 // Glucose is mg/dL. [hp] is the hypo prediction in mmol/L, or null when raw is missing.

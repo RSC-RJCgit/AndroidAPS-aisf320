@@ -6443,6 +6443,27 @@ open class OpenAPSAutoISFPlugin(
             sendAutoSms("ConnectPod")
             sendAutoSmsToNumbers("ConnectPod", StringKey.SmsConnectPodNumbers)
         }
+
+        // "NoSmb" (2026-12-21, per explicit request): the loop asked for an automatic bolus and none has arrived.
+        // On 21 December the automatic bolus gate held itself shut and the master gave no automatic bolus from 17:00
+        // until it was restarted. Basal went on as normal, so nothing looked wrong from the glucose alone, and no
+        // message said the gate was the reason. The gate now lets go of a state it has held too long, but the next
+        // cause will be a different one, so this watches the symptom instead: a bolus asked for and not delivered.
+        // lastAPSResult is the previous cycle's result here, which is what we want - it is the request that should
+        // already have been delivered by now.
+        val smbAsked = lastAPSResult?.smb ?: 0.0
+        if (noSmbShouldFire(
+                ready = runMarks.ready(RunMark.NO_SMB, NO_SMB_MINUTES, now),
+                livePump = livePump,
+                smbAsked = smbAsked,
+                minutesSinceSmb = minutesSinceLastSmb(now),
+            )
+        ) {
+            runMarks.mark(RunMark.NO_SMB, now)
+            aapsLogger.warn(LTag.APS, "NoSmb: the loop asked for $smbAsked U and no automatic bolus has arrived")
+            sendAutoSms("NoSmb")
+            sendAutoSmsToNumbers("NoSmb", StringKey.SmsNoSmbNumbers)
+        }
         val prepare = prepareSet50Block(
             ready = runMarks.ready(RunMark.PREPARE_SET50, 5, now),
             profilePercent = profilePercent,
@@ -7830,6 +7851,14 @@ open class OpenAPSAutoISFPlugin(
         val n = notes ?: return false
         return n.startsWith("Delayed ") || n.contains("Split bolus attempt") ||
             n.contains("Reduced split bolus part") || n.contains("pseudo-wizard")
+    }
+
+    /** Minutes since the last automatic bolus of any size, or Int.MAX_VALUE when none was given in the last 24 hours. */
+    private suspend fun minutesSinceLastSmb(now: Long): Int {
+        val last = persistenceLayer.getBolusesFromTimeToTime(now - 24 * 60 * 60_000L, now, ascending = false)
+            .firstOrNull { it.type == BS.Type.SMB && it.amount > 0.0 }
+            ?.timestamp ?: return Int.MAX_VALUE
+        return ((now - last).toDouble() / 60_000.0).toInt()
     }
 
     private suspend fun minutesSinceLastManualBolus(now: Long): Int {

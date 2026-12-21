@@ -660,4 +660,6 @@
     <string name="hide_g2_g3_in_simple_graphs_summary">Hide graphs G2 through G4 while Simple graph mode is selected.</string>
     <string name="hide_g2_g4_in_upstream_graphs_title">Hide G2–G4 in Upstream graph mode</string>
     <string name="hide_g2_g4_in_upstream_graphs_summary">Hide graphs G2 through G4 while the Upstream (U) graph mode is selected.</string>
+    <string name="smscommunicator_nosmbnumbers">NoSmb-alert numbers</string>
+    <string name="smscommunicator_nosmbnumbers_summary" comment="Example numbers separated by a semicolon. These are extra recipients, not a replacement for the allowed list.">+XXXXXXXXXX;+YYYYYYYYYY. These numbers also get the NoSmb text, as well as the allowed numbers.</string>
 </resources>

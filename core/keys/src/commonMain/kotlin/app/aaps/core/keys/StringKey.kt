@@ -295,6 +295,13 @@ enum class StringKey(
         summary = KeysStrings.smscommunicator_connectpodnumbers_summary,
         validator = StringValidator.multiPhone()
     ),
+    SmsNoSmbNumbers(
+        key = "smscommunicator_nosmbnumbers",
+        defaultValue = "",
+        title = KeysStrings.smscommunicator_nosmbnumbers,
+        summary = KeysStrings.smscommunicator_nosmbnumbers_summary,
+        validator = StringValidator.multiPhone()
+    ),
     SmsOtpPassword(
         key = "smscommunicator_otp_password",
         defaultValue = "",

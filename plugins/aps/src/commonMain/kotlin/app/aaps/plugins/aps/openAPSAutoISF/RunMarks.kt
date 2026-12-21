@@ -42,6 +42,7 @@ internal object RunMark {
     const val SA_SPIKE_CAP = "SaSpikeCap"
     const val BOLUS2 = "Bolus2"
     const val CONNECT_POD = "ConnectPod"
+    const val NO_SMB = "NoSmb"
     const val GENTLE_HYPO_RISK = "GentleHypoRisk"
     const val SKITTLES_HYPO_RISK = "SkittlesHypoRisk"
     const val SET50_RECENT = "50SetRecent"
