@@ -2277,6 +2277,26 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         }
     }
 
+    // COff1 is temporary. Read the Set50 origin without consuming the later permanent restore.
+    private fun coff1StandardOrigin(): String? {
+        val at = preferences.get(LongKey.ApsAutoIsfSet50FromStandardAt)
+        val now = dateUtil.now()
+        if (at <= 0L || at > now || now - at > T.hours(12).msecs()) return null
+        val standard = standardRoleLadder.map { preferences.get(it).trim() }
+        val low = lowRoleLadder.map { preferences.get(it).trim() }
+        if (configuredProfileRole(profileFunction.getOriginalProfileName().trim(), standard, low)?.low != true) return null
+        val saved = preferences.get(StringKey.ApsAutoIsfSet50ResumeProfile).trim()
+        if (configuredProfileRole(saved, standard, low)?.low != false) return null
+        return saved.takeIf { activePlugin.activeProfileSource.profile?.getSpecificProfile(it) != null && !mjBlocksTierUp(it) }
+    }
+
+    private fun switchCoff1ToStandard(block: String) {
+        if (isTimeBetween(22, 0, 6, 0) || steroidManaged()) return
+        val saved = coff1StandardOrigin()
+        if (saved != null) switchProfileIfNeeded(saved, 30, automation = "COff1-$block Set50 restore")
+        else switchToStandardAtSharedTier(30)
+    }
+
     // 2026-11-27, per explicit request: remember whether a Standard-role profile ran when Set50 fired (0 when not), so the daytime
     // end of the 50% (PP50.Off, Usual2forTH) goes back to Standard. Kept out of invoke() (JVM method size).
     private fun markSet50FromStandard() {
@@ -9614,7 +9634,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 setBgAccelIsfWeight(0.50)
                 // Not 22:00-06:00 (2026-11-22, per explicit request): the night stays on the Low profile (OffHighProf,
                 // MJrecentCurrProfAcce, NightAcce, EveningTH), which otherwise switched straight back. The rest still applies.
-                if (!isTimeBetween(22, 0, 6, 0)) switchToStandardAtSharedTier(30)
+                switchCoff1ToStandard(ctBlock)
                 preferences.put(IntKey.ApsAutoIsfIobThPercent, 70)
                 preferences.put(DoubleKey.ApsAutoIsfPpWeight, preferences.get(DoubleKey.ApsAutoIsfPpWeightNormal))
                 restoreSmbDeliveryBaselineUnlessBoostThisCycle()   // daytime recovery restores delivery baseline
