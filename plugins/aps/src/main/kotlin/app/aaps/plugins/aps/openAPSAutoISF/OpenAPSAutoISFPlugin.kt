@@ -9710,13 +9710,15 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         // else rewrites those settings afterwards, which reproduces the old outcome exactly: MJrec applies
         // early, NightAcce overwrites later, and neither fights back.
         if (readyToRun("MJrecentCurrProfAcce", 480)) {
+            // MJrec requires an explicit active state. A missing or disabled state is inconclusive.
+            val mjForRecent = if (preferences.get(BooleanKey.AutomationStatesEnabled)) automationStateService.getState("MJ") else ""
             val g = glucoseStatus.glucose
             val d = glucoseStatus.delta
             val podH = hoursSinceCurrentPodChange()
             if ((g <= 144.1 /* 8.0 mmol */ || d <= 1.8 /* 0.1 mmol */)
                 && steroidsOffGate()
                 && podH != null && podH < 72.0
-                && !checkAutomationState("MJ", "NOMJremains")
+                && mjForRecent in setOf("MJ active", "MJ2", "MJ3")
                 && activeTtMgdl() == null
                 && profile_percentage == 100
                 && isTimeBetween(0, 0, 8, 0)) {
@@ -9730,6 +9732,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 sendSms("MJ recent CurrProf Acce HP2=${hpMj?.let { String.format("%.1f", it) } ?: "--"}", noteTag = true)
                 setBgAccelIsfWeight(0.50)
                 preferences.put(IntKey.ApsAutoIsfIobThPercent, 70)
+                aapsLogger.debug(LTag.APS, "MJrec ran with MJ=$mjForRecent")
                 addCarePortalNote("MJrec", smsText = lastSmsText)
                 markRun("MJrecentCurrProfAcce")
             }
