@@ -14,7 +14,7 @@ import kotlinx.serialization.json.JsonObject
 
 /**
  * The main-site client of a Virtual-pump master, with every write refused while [blocked] says it must not upload there
- * (2026-10-30, per explicit request): the site is the one BG is read from, a real looper uploads there, or it is not
+ * (2026-10-30, per explicit request): a real looper uploads there, or it is not
  * checked yet (see `DataSyncSelectorV3.mainSiteUploadBlock`).
  *
  * Reads pass through. Treatment, BG and device status uploads are already stopped earlier, in

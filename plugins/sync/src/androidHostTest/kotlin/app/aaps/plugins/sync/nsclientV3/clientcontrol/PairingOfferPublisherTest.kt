@@ -5,7 +5,11 @@ import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.interfaces.nsclient.NSClientRepository
 import app.aaps.core.nssdk.interfaces.NSAndroidClient
 import app.aaps.core.nssdk.localmodel.treatment.CreateUpdateResponse
+import app.aaps.core.nssdk.localmodel.devicestatus.NSDeviceStatus
 import app.aaps.plugins.sync.nsclientV3.BgSiteWriteGuard
+import app.aaps.plugins.sync.nsclientV3.LooperEvidence
+import app.aaps.plugins.sync.nsclientV3.MainSiteUploadBlock
+import app.aaps.plugins.sync.nsclientV3.RealLooperWatch
 import app.aaps.plugins.sync.nsclientV3.NSClientV3Plugin
 import java.io.IOException
 import kotlinx.coroutines.test.runTest
@@ -91,5 +95,48 @@ internal class PairingOfferPublisherTest {
         assertTrue(sut.cleanUpClient("gone"))
         assertFalse(sut.cleanUpClient("denied"))
         verify(nsAndroidClient).deleteSettingsPermanent("${ClientControlPublisher.IDENTIFIER_KEY_PREFIX}denied")
+    }
+
+    @Test
+    fun pairingCleanupRequiresSuccessfulCheckAndRechecksAfterPumpRecordsRemoved() = runTest {
+        val watch = RealLooperWatch()
+        val guarded = BgSiteWriteGuard(nsAndroidClient) { watch.block != null }
+        whenever(nsClientV3Plugin.nsAndroidClient).thenReturn(guarded)
+        whenever(nsAndroidClient.deleteSettingsPermanent(any())).thenReturn(deleteOk)
+        assertFalse(sut.cleanUpClient("test"))
+        val now = 100_000_000L
+        val hit = LooperEvidence(now, "loop://other", "pump")
+        watch.refresh(now, 500, { emptyList() }, { null })
+        assertTrue(sut.cleanUpClient("test"))
+        watch.observe(hit)
+        assertFalse(sut.cleanUpClient("test"))
+        var reads = 0
+        watch.refresh(now, 500, { reads++; emptyList() }, { null })
+        assertTrue(reads == 2)
+        assertTrue(sut.cleanUpClient("test"))
+    }
+
+    @Test
+    fun pumpOnLaterPageAndConcurrentPumpUpdateBlockWrites() = runTest {
+        val watch = RealLooperWatch()
+        val now = 100_000_000L
+        val hit = LooperEvidence(now, "loop://other", "pump")
+        val pages = listOf(emptyList(), listOf(NSDeviceStatus(srvModified = now - 1)), listOf(NSDeviceStatus(device = hit.device)))
+        val iterator = pages.iterator()
+        watch.refresh(now, 1, { iterator.next() }, { page -> hit.takeIf { page.any { it.device == hit.device } } })
+        assertTrue(watch.block == MainSiteUploadBlock.REAL_LOOPER)
+        watch.refresh(now, 500, { watch.observe(hit); emptyList() }, { null })
+        assertTrue(watch.block == MainSiteUploadBlock.REAL_LOOPER)
+    }
+
+    @Test
+    fun failedOrIncompleteCheckKeepsWritesBlocked() = runTest {
+        val watch = RealLooperWatch()
+        val now = 100_000_000L
+        watch.refresh(now, 500, { emptyList() }, { null })
+        assertTrue(runCatching { watch.refresh(now, 500, { throw IOException("offline") }, { null }) }.isFailure)
+        assertTrue(watch.block == MainSiteUploadBlock.NOT_CHECKED)
+        assertTrue(runCatching { watch.refresh(now, 1, { listOf(NSDeviceStatus()) }, { null }) }.isFailure)
+        assertTrue(watch.block == MainSiteUploadBlock.NOT_CHECKED)
     }
 }

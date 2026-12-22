@@ -376,8 +376,8 @@ class NSClientV3Plugin(
             }
         val restartOnChange: suspend (Any) -> Unit = {
             // The site may have changed: check it for a real looper again before uploading (2026-10-30)
-            mainSiteLooperChecked = false
-            looperEvidence = null
+            looperWatch = RealLooperWatch()
+            initialLoadFinished = false
             nsConnection.stop()
             // Release the HTTP engine before dropping the reference. The Retrofit client leaked
             // quietly here; a Ktor engine holds real connections, so it is closed explicitly.
@@ -449,7 +449,12 @@ class NSClientV3Plugin(
                 if (needsPolling())
                     executeLoop("MAIN_LOOP")
                 else {
-                    // A local freshness check each minute; fresh data does not cause a network request.
+                    // Bulk deletion may not produce a websocket event. Recheck a blocked site on
+                    // the regular tick even if BG is fresh, without forcing a full download.
+                    if (virtualOnlyMaster && initialLoadFinished && looperWatch.block != null &&
+                        isAllowed && !preferences.get(NsclientBooleanKey.NsPaused) && !nsLoadExecutor.isRunning
+                    ) nsLoadExecutor.runChain(listOf(NsLoadStep.DEVICE_STATUS, NsLoadStep.DATA_SYNC))
+                    // A local freshness check each minute; fresh BG does not require a BG download.
                     if (followsPrimaryGlucose()) refreshInterval = T.mins(1).msecs()
                     if (!pollStaleGlucose()) nsClientRepository.addLog("● TICK", "")
                 }
@@ -778,7 +783,9 @@ class NSClientV3Plugin(
         if (nsAndroidClient == null) {
             val url = preferences.get(StringKey.NsClientUrl)
             val accessToken = preferences.get(StringKey.NsClientAccessToken)
-            // Wrapped so a Virtual-pump master never writes to the site it reads BG from (2026-10-30), see BgSiteWriteGuard
+            // A client created for an earlier site must not inherit permission from a new site.
+            val siteWatch = RealLooperWatch()
+            looperWatch = siteWatch
             nsAndroidClient = BgSiteWriteGuard(
                 NSAndroidClientImpl(
                     baseUrl = nsClientBaseUrl(url),
@@ -786,7 +793,7 @@ class NSClientV3Plugin(
                     logging = l.findByName(LTag.NSCLIENT.tag).enabled && (config.isEngineeringMode() || config.isDev()),
                     logger = { msg -> aapsLogger.debug(LTag.HTTP, msg) }
                 )
-            ) { dataSyncSelectorV3.mainSiteUploadBlocked || preferences.watchOnlyClient(config) }
+            ) { siteWatch !== looperWatch || dataSyncSelectorV3.mainSiteUploadBlocked || preferences.watchOnlyClient(config) }
             clientUrl = url
             clientAccessToken = accessToken
         }
@@ -1398,23 +1405,24 @@ class NSClientV3Plugin(
     // the app runs: the first device-status load after a start looks back 24 h (LoadDeviceStatusRunner).
     // Since 2026-11-01 (per explicit request) also a full build with the Virtual pump selected, not only the "virtual" flavour.
     internal val virtualOnlyMaster: Boolean get() = config.APS && (!config.PUMPDRIVERS || dataSyncSelectorV3.virtualPumpSelected())
-    @Volatile internal var mainSiteLooperChecked = false
-    @Volatile private var looperEvidence: LooperEvidence? = null
+    @Volatile internal var looperWatch = RealLooperWatch()
+        private set
+    private val looperEvidence get() = looperWatch.evidence
 
-    /** Remembers the newest device status in [statuses] from a real looper, see [isRealLooperStatus]. */
     internal fun noteRealLoopers(statuses: List<NSDeviceStatus>) {
         if (!virtualOnlyMaster) return
-        val own = "openaps://${config.deviceModelForUpload}"
-        val newest = statuses.asSequence().filter { isRealLooperStatus(it, own) }
-            .mapNotNull { status ->
-                val time = status.date ?: status.createdAt?.let { runCatching { dateUtil.fromISODateString(it) }.getOrNull() }
-                time?.let { status.looperEvidence(it) }
-            }.maxByOrNull { it.time } ?: return
-        if (newest.time > (looperEvidence?.time ?: 0L)) looperEvidence = newest
+        val watch = looperWatch
+        newestRealLooper(statuses)?.takeIf { it.time > dateUtil.now() - REAL_LOOPER_HOLD_MS }?.let(watch::observe)
     }
 
-    internal fun realLooperOnMainSite(now: Long): Boolean =
-        looperEvidence?.let { now - it.time < REAL_LOOPER_HOLD_MS } == true
+    internal fun newestRealLooper(statuses: List<NSDeviceStatus>): LooperEvidence? {
+        val own = "openaps://${config.deviceModelForUpload}"
+        return statuses.asSequence().filter { isRealLooperStatus(it, own) }
+            .map { status ->
+                val time = status.date ?: status.createdAt?.let { runCatching { dateUtil.fromISODateString(it) }.getOrNull() }
+                status.looperEvidence(time ?: status.srvModified ?: status.srvCreated ?: dateUtil.now())
+            }.maxByOrNull { it.time }
+    }
 
     private fun looperMessage(evidence: LooperEvidence?): String {
         val unknown = rh.gs(SyncStrings.ns_looper_unknown)
@@ -1433,10 +1441,10 @@ class NSClientV3Plugin(
 
     private fun mainSiteUploadBlockStatus(): String = when (dataSyncSelectorV3.mainSiteUploadBlock) {
         MainSiteUploadBlock.REAL_LOOPER -> looperMessage(looperEvidence)
-        MainSiteUploadBlock.NOT_CHECKED -> rh.gs(SyncStrings.ns_upload_waiting_site_check)
-        else                            -> rh.gs(SyncStrings.ns_upload_stopped_bg_site)
+        MainSiteUploadBlock.NOT_CHECKED, null -> rh.gs(SyncStrings.ns_upload_waiting_site_check)
     }
 
+    @Volatile private var siteNotificationChecked = false
     @Volatile private var mainSiteBlockNotified: Triple<MainSiteUploadBlock, String?, String?>? = null
 
     /**
@@ -1449,12 +1457,11 @@ class NSClientV3Plugin(
         // Refresh for a different device or pump, without alerting on every status timestamp.
         val evidence = looperEvidence.takeIf { shown == MainSiteUploadBlock.REAL_LOOPER }
         val key = shown?.let { Triple(it, evidence?.device, evidence?.pump) }
-        if (key != mainSiteBlockNotified) {
+        if (key != mainSiteBlockNotified || (block == null && !siteNotificationChecked)) {
+            siteNotificationChecked = true
             if (shown == null) notificationManager.dismiss(NotificationId.NSCLIENT_UPLOAD_TO_BG_SITE)
             else {
-                val text = if (shown == MainSiteUploadBlock.REAL_LOOPER)
-                    looperMessage(evidence) + " " + rh.gs(SyncStrings.ns_upload_stopped_real_looper_notification)
-                else rh.gs(SyncStrings.ns_upload_stopped_bg_site_notification)
+                val text = looperMessage(evidence) + " " + rh.gs(SyncStrings.ns_upload_stopped_real_looper_notification)
                 aapsLogger.warn(LTag.NSCLIENT, text)
                 nsClientRepository.addLog("● STOP", text)
                 notificationManager.post(NotificationId.NSCLIENT_UPLOAD_TO_BG_SITE, text)

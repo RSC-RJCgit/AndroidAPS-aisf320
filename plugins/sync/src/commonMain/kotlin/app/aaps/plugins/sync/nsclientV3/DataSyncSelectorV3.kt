@@ -23,7 +23,6 @@ import app.aaps.plugins.sync.nsclientV3.extensions.onlyNsIdAdded
 import app.aaps.plugins.sync.nsclientV3.keys.NsclientBooleanKey
 import app.aaps.plugins.sync.nsclientV3.workers.bgUploadAllowed
 import app.aaps.plugins.sync.nsclientV3.workers.glucoseFromSecondarySite
-import app.aaps.plugins.sync.nsclientV3.workers.uploadSiteIsBgSite
 import app.aaps.plugins.sync.nsclientV3.keys.NsclientLongKey
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
@@ -113,33 +112,11 @@ class DataSyncSelectorV3(
             )
         }
 
-    /**
-     * Why a Virtual-pump master uploads nothing to its main site, or null (2026-10-30, per explicit request): it reads BG
-     * from that site ([uploadSiteIsBgSite]; before a BG source is elected the source counts as Nightscout), a real looper
-     * uploads there ([NSClientV3Plugin.realLooperOnMainSite]), or the first check of the site has not finished.
-     * Never on a real master or a client.
-     */
+    // A BG feed alone does not identify a real pump. BG echo prevention stays in bgUploadEnabled.
     val mainSiteUploadBlock: MainSiteUploadBlock?
-        get() {
-            if (!nsClientV3Plugin().virtualOnlyMaster) return null
-            if (bgSiteIsMainSite) return MainSiteUploadBlock.BG_SITE
-            val plugin = nsClientV3Plugin()
-            if (!plugin.mainSiteLooperChecked) return MainSiteUploadBlock.NOT_CHECKED
-            return if (plugin.realLooperOnMainSite(dateUtil.now())) MainSiteUploadBlock.REAL_LOOPER else null
-        }
+        get() = nsClientV3Plugin().let { if (it.virtualOnlyMaster) it.looperWatch.block else null }
 
     val mainSiteUploadBlocked: Boolean get() = mainSiteUploadBlock != null
-
-    private val bgSiteIsMainSite: Boolean
-        get() = uploadSiteIsBgSite(
-            virtualOnlyMaster = true,
-            nsClientBgSource = runCatching { activePlugin.activeBgSource is NSClientSource }.getOrDefault(true),
-            secondaryEnabled = preferences.get(BooleanKey.NsClientSecondaryEnabled),
-            bgFromSecondarySwitch = preferences.get(BooleanKey.NsClientBgFromLiveSite),
-            rawFromSecondary = preferences.get(BooleanKey.NsClientRawFromSecondary),
-            primaryUrl = preferences.get(StringKey.NsClientUrl),
-            secondaryUrl = preferences.get(StringKey.NsClientSecondaryUrl)
-        )
 
     /**
      * True on a full phone whose pump is the virtual pump.

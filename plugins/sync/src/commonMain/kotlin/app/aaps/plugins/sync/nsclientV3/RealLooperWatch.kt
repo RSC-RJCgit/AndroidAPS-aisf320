@@ -1,6 +1,8 @@
 package app.aaps.plugins.sync.nsclientV3
 
 import app.aaps.core.nssdk.localmodel.devicestatus.NSDeviceStatus
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
@@ -18,9 +20,6 @@ internal const val REAL_LOOPER_HOLD_MS = 24 * 60 * 60 * 1000L
 
 /** Why a Virtual-pump master (`APS && !PUMPDRIVERS`) uploads nothing to its main Nightscout site (2026-10-30, per explicit request). */
 enum class MainSiteUploadBlock {
-
-    /** It reads BG from that site, see `uploadSiteIsBgSite`. */
-    BG_SITE,
 
     /** A real looping phone uploads there, see [isRealLooperStatus]. */
     REAL_LOOPER,
@@ -42,4 +41,56 @@ internal fun isRealLooperStatus(status: NSDeviceStatus, ownDevice: String): Bool
     if (!looper || status.pump == null) return false
     val configuredPump = status.configuration?.get("pump")?.toString().orEmpty()
     return !configuredPump.contains("virtual", ignoreCase = true)
+}
+
+/** Only a successful history check can unlock writes. A live pump event or site reset
+ * racing a history read invalidates the snapshot that read was going to replace. */
+internal class RealLooperWatch {
+    private class Snapshot(val checked: Boolean = false, val evidence: LooperEvidence? = null, val checkedAt: Long = 0L)
+    private val state = MutableStateFlow(Snapshot())
+    val evidence: LooperEvidence? get() = state.value.evidence
+    val block: MainSiteUploadBlock?
+        get() = state.value.let {
+            when {
+                it.evidence != null -> MainSiteUploadBlock.REAL_LOOPER
+                !it.checked -> MainSiteUploadBlock.NOT_CHECKED
+                else -> null
+            }
+        }
+
+    fun observe(hit: LooperEvidence) {
+        state.update { Snapshot(true, if ((it.evidence?.time ?: 0L) > hit.time) it.evidence else hit) }
+    }
+
+    suspend fun refresh(
+        now: Long,
+        limit: Int,
+        read: suspend (Long) -> List<NSDeviceStatus>,
+        detect: (List<NSDeviceStatus>) -> LooperEvidence?
+    ): List<NSDeviceStatus> {
+        val before = state.value
+        val cutoff = now - REAL_LOOPER_HOLD_MS
+        try {
+            val recent = read(now - 7 * 60_000L)
+            var hit = detect(recent)?.takeIf { it.time > cutoff }
+            if (hit == null && (!before.checked || before.evidence != null || now - before.checkedAt !in 0L..420_000L)) {
+                // Empty recent data alone is insufficient. Check the full day, including later pages.
+                var cursor = cutoff
+                while (true) {
+                    val page = read(cursor)
+                    hit = detect(page)?.takeIf { it.time > cutoff }
+                    if (hit != null || page.size < limit) break
+                    val next = page.mapNotNull { it.srvModified }.maxOrNull()
+                    check(next != null && next > cursor) { "Incomplete Nightscout device history" }
+                    cursor = next
+                }
+            }
+            if (hit != null) observe(hit)
+            else state.compareAndSet(before, Snapshot(true, null, now))
+            return recent
+        } catch (error: Exception) {
+            if (before.evidence == null) state.compareAndSet(before, Snapshot())
+            throw error
+        }
+    }
 }

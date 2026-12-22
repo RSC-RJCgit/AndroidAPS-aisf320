@@ -82,30 +82,6 @@ internal fun bgUploadAllowed(
 /** Same Nightscout site, ignoring http/https, letter case, a trailing slash and anything after `?`. */
 internal fun sameNsSite(a: String, b: String): Boolean = sameNightscoutSite(a, b)
 
-/**
- * True when a Virtual-pump master (iOS "AAPS", Android "virtual", desktop client 0) would upload to the site it reads
- * BG from (2026-10-30, per explicit request). It must never: that site belongs to a real looping phone.
- *
- * - BG read from the main site: the NSClient BG source with glucose not taken from the second site (second site off,
- *   its "BG from this connection" off, or it only fills raw).
- * - The second site switched on and the same site as the main one, whatever it supplies.
- *
- * A BG source on the phone itself (xDrip, a Dexcom app) is not a Nightscout site, so only the second case applies.
- * Never on a real master or a client: [virtualOnlyMaster] is `APS && !PUMPDRIVERS`.
- */
-internal fun uploadSiteIsBgSite(
-    virtualOnlyMaster: Boolean,
-    nsClientBgSource: Boolean,
-    secondaryEnabled: Boolean,
-    bgFromSecondarySwitch: Boolean,
-    rawFromSecondary: Boolean,
-    primaryUrl: String,
-    secondaryUrl: String
-): Boolean = virtualOnlyMaster && (
-    (nsClientBgSource && !glucoseFromSecondarySite(secondaryEnabled, bgFromSecondarySwitch, rawFromSecondary)) ||
-        (secondaryEnabled && sameNsSite(primaryUrl, secondaryUrl))
-    )
-
 private val masterDeviceEventTypes = setOf(TE.Type.CANNULA_CHANGE, TE.Type.SENSOR_CHANGE, TE.Type.SENSOR_STARTED)
 
 private val secondaryDeviceEventTypes = setOf(
