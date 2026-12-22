@@ -218,20 +218,9 @@ open class OpenAPSAutoISFPlugin(
         .icon(IcPluginOpenAPS)
         .pluginName(ApsStrings.openaps_auto_isf)
         .preferencesVisibleInSimpleMode(false)
-        // AAPSCLIENT: visible so a client can select the master's APS. The engineering/dev half is NOT
-        // repeated here - the enforcement below carries it, and a plugin forced off is hidden by
-        // PluginBase.showInList.
         .showInList { config.APS || config.AAPSCLIENT }
-        // AutoISF cannot be turned on outside engineering mode - not even by an imported settings file.
-        // Forced off only; in engineering mode it stays selectable.
-        // 2026-10-10, per explicit request: the version name is not part of the gate any more. Config.isDev() is false for
-        // any "-beta"/"-rc" version name, so the beta-1 build (4.0.0-beta1, whose name must not change) forced AutoISF off
-        // and PluginBase.showInList hid it from the APS list.
-        // A follower (Android/iOS/desktop client) never doses - APS is false and the loop does not run - so there is
-        // nothing for engineering mode to protect there, and without this a client had no way to show AutoISF at all
-        // (an iPhone has no practical way to create the engineering_mode file).
-        // 2026-11-01, per explicit request: also a build with no pump drivers (the Virtual-pump masters), see autoIsfAllowed
-        .enforce(EnforcedState.Disabled) { !autoIsfAllowed(config) }
+        // Re-evaluate on pump changes. Unknown and transitional pump selections do not qualify.
+        .enforce(EnforcedState.Disabled) { !autoIsfSelectable(config, activePlugin) }
         // The APS picked when none is stored, wherever AutoISF may run (2026-11-01, per explicit request). Once the user
         // picks another one, that choice is stored and kept.
         .setDefault(autoIsfAllowed(config))

@@ -1,19 +1,20 @@
 package app.aaps.plugins.aps.openAPSAutoISF
 
 import app.aaps.core.interfaces.configuration.Config
+import app.aaps.core.interfaces.plugin.ActivePlugin
+import app.aaps.core.data.plugin.PluginType
+import app.aaps.core.interfaces.pump.VirtualPump
+import app.aaps.core.keys.interfaces.AppPlatform
 
-/**
- * Whether this build may run AutoISF, and so whether it is the APS picked when none is stored (2026-11-01, per explicit
- * request: this fork is all AutoISF).
- *
- * - Engineering mode, as upstream.
- * - A client (Android, iOS, desktop): it never doses.
- * - A build with no pump drivers, the Virtual-pump masters on iOS and the desktop: the Virtual pump delivers nothing,
- *   and an iPhone has no practical way to make the engineering_mode file, so the iOS master could never run AutoISF -
- *   every settings import briefly started it and the gate stopped it again, leaving OpenAPS SMB.
- *
- * A master with real pump drivers still needs engineering mode. Read from the build only, so it is the same for the
- * whole process, as an enforcement must be.
- */
+/** Stable build default shared with SMB. Never elect a new APS just because the pump changed. */
 internal fun autoIsfAllowed(config: Config): Boolean =
     config.isEngineeringMode() || config.AAPSCLIENT || !config.PUMPDRIVERS
+
+/** iOS full now includes pump drivers. Only lift the gate while the effective pump
+ * and the sole enabled pump both identify the same Virtual Pump plugin. */
+internal fun autoIsfSelectable(config: Config, plugins: ActivePlugin): Boolean {
+    if (autoIsfAllowed(config)) return true
+    if (!config.APS || config.platform != AppPlatform.Ios) return false
+    val selected = plugins.getSpecificPluginsList(PluginType.PUMP).singleOrNull { it.isEnabled(PluginType.PUMP) }
+    return selected is VirtualPump && plugins.activePumpInternal === selected
+}
