@@ -7,6 +7,9 @@ import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.keys.StringKey
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.nssdk.localmodel.clientcontrol.ClientSetupCode
+import app.aaps.core.keys.BooleanNonKey
+import app.aaps.core.nssdk.localmodel.clientcontrol.MasterPairing
+import kotlinx.coroutines.flow.MutableStateFlow
 import app.aaps.core.nssdk.localmodel.clientcontrol.PairingPayload
 import app.aaps.plugins.sync.nsclientV3.NSClientV3Plugin
 import app.aaps.plugins.sync.nsclientV3.clientcontrol.ClientPairingRepository
@@ -127,6 +130,8 @@ internal class ScanMasterQrViewModelTest {
      */
     @Test
     fun `a code that pairs stores the pairing before Nightscout changes`() = runTest {
+        val waiting = MutableStateFlow(true)
+        whenever(preferences.observe(BooleanNonKey.NsClientControlAwaitingConfirmation)).thenReturn(waiting)
         whenever(pairingRepository.pair(pairing, now)).thenReturn(true)
         sut.onScanned(ClientSetupCode.encode(withPairing))
 
@@ -136,6 +141,10 @@ internal class ScanMasterQrViewModelTest {
         order.verify(pairingRepository).pair(pairing, now)
         order.verify(preferences).put(StringKey.NsClientUrl, "https://ns.example")
         order.verify(preferences).put(StringKey.NsClientAccessToken, "aapstablet-0123456789abcdef")
+        assertThat(sut.state.value).isEqualTo(ScanMasterQrViewModel.UiState.Waiting)
+        whenever(pairingRepository.currentPairing()).thenReturn(MasterPairing(masterInstallId = "master-1", clientId = "client-1", masterSecretEnc = "enc"))
+        whenever(preferences.get(BooleanNonKey.NsClientControlSecretReplaced)).thenReturn(true)
+        waiting.value = false
         assertThat(sut.state.value).isEqualTo(ScanMasterQrViewModel.UiState.Done(paired = true))
     }
 

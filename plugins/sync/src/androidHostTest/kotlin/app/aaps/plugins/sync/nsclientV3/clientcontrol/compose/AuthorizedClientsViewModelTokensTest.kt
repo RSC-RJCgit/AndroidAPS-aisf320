@@ -71,6 +71,7 @@ internal class AuthorizedClientsViewModelTokensTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private suspend fun newSut(): AuthorizedClientsViewModel {
+        whenever(offerPublisher.cleanUpClient(any())).thenReturn(true)
         whenever(clientTokens.ensureRole(false)).thenReturn(ClientTokens.Result.Ok(Unit))
         whenever(clientTokens.subjects()).thenReturn(ClientTokens.Result.Ok(listOf(tabletToken.copy(accessToken = null))))
         whenever(repository.current(now)).thenReturn(emptyList())

@@ -6203,10 +6203,12 @@ open class OpenAPSAutoISFPlugin(
         val cannulaHours = if (cannula == null) null else (now - cannula.timestamp) / 3_600_000.0
         val ukf = ukfRawNow(now)
         val hp = ukf.delta5?.let { hypoPrediction2Mmol(bg, shortDelta, it, iob, cob) }
+        // The list of possible states can exist without a current value.
+        val mjForRecent = if (statesOn && store.hasStateValues("MJ")) store.getState("MJ") else ""
         val tune = mjRecentShouldTune(
             ready = runMarks.ready(RunMark.MJ_RECENT, 480, now),
             steroidsOff = statesOn && (steroidsUseTierC() || store.inState("Steroids", "Steroids Off")),
-            mjCycleOn = statesOn && store.hasStateValues("MJ") && !store.inState("MJ", "NOMJremains"),
+            mjCycleOn = mjForRecent in setOf("MJ active", "MJ2", "MJ3"),
             ttActive = persistenceLayer.getTemporaryTargetActiveAt(now) != null,
             profilePercent = profilePercent,
             minuteOfDay = minuteOfDay,
@@ -6222,7 +6224,7 @@ open class OpenAPSAutoISFPlugin(
                 switchToLowAtSharedTier(now, "AutoISF: MJ recent low")
             }
             runMarks.mark(RunMark.MJ_RECENT, now)
-            aapsLogger.debug(LTag.APS, "MJ recent acce 0.50 iobTH 70")
+            aapsLogger.debug(LTag.APS, "MJ recent acce 0.50 iobTH 70 MJ=$mjForRecent")
         }
         val more = moreMjTarget(
             ready = runMarks.ready(RunMark.MORE_MJ, 5, now),
