@@ -1,5 +1,6 @@
 package app.aaps.plugins.sync.nsclientV3.clientcontrol
 
+import app.aaps.core.nssdk.interfaces.NSAndroidClient
 import app.aaps.core.data.json.OrgJsonCompat.optJsonObjectCompat
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
@@ -39,6 +40,20 @@ class ClientKeyExchange(
 
     /** Tells whether [token] logs in to Nightscout at [url] with the rights a client needs. Replaced in tests. */
     internal var tokenWorks: suspend (url: String, token: String) -> Boolean = ::loginWorks
+
+    // Switching back to the master can suspend Client 1 before the answer arrives.
+    internal suspend fun recoverAnswer(client: NSAndroidClient, stillCurrent: () -> Boolean) {
+        if (!pairingRepository.awaitingConfirmation()) return
+        val id = pairingRepository.currentPairing()?.clientId ?: return
+        try {
+            val answer = client.getSettings(ClientControlPublisher.IDENTIFIER_KEY_PREFIX + id).values ?: return
+            if (stillCurrent()) onKeyDoc(answer)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            aapsLogger.warn(LTag.NSCLIENT, "Pairing answer unavailable, will retry on the next settings read")
+        }
+    }
 
     /** The master's answer, pushed over the websocket. Answers for other clients and for older hellos are ignored. */
     suspend fun onKeyDoc(doc: JsonObject) {

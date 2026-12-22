@@ -235,12 +235,23 @@ internal class AuthorizedClientsRepositoryTest {
     }
 
     @Test
+    fun expiredOfferOnlyAllowsRecoveryOfTimelyHello() = runTest {
+        val (entry, _) = sut.addPending("phone", ClientRole.Admin, pairTtlMs = 60_000L, now = 1_000L)!!
+        assertThat(sut.current(200_000L)).isEmpty()
+        assertThat(sut.pendingHellos(200_000L)).containsExactly(entry.clientId)
+        assertThat(timelyPendingHello(61_000L, 59_000L, 60_000L, 200_000L)).isTrue()
+        assertThat(timelyPendingHello(61_000L, 59_000L, 61_000L, 200_000L)).isFalse()
+        assertThat(timelyPendingHello(61_000L, 59_000L, 0L, 200_000L)).isFalse()
+        assertThat(sut.pendingHellos(361_000L)).isEmpty()
+    }
+
+    @Test
     fun pruneExpiredReturnsRemovedClientIds() = runTest {
         val (a, _) = sut.addPending("a", ClientRole.Admin, 60_000L, 1_000L)!!
         val (b, _) = sut.addPending("b", ClientRole.Admin, 60_000L, 1_000L)!!
         val (c, _) = sut.addPending("c", ClientRole.Admin, 60_000L, 1_000L)!!
         sut.markActive(c.clientId, 1L, 5_000L)
-        val removed = sut.pruneExpired(now = 200_000L)
+        val removed = sut.pruneExpired(now = 400_000L)
         assertThat(removed).containsExactly(a.clientId, b.clientId)
         assertThat(sut.current(200_000L)).hasSize(1)
     }

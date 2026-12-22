@@ -1,5 +1,6 @@
 package app.aaps.plugins.sync.nsclientV3
 
+import app.aaps.core.keys.BooleanNonKey
 import app.aaps.core.data.model.BCR
 import app.aaps.core.data.model.BS
 import app.aaps.core.data.model.CA
@@ -224,6 +225,7 @@ internal class NSClientV3PluginTest : TestBaseWithProfile() {
         val authorizedFlow = MutableStateFlow(true)
         val orphanDetector = mock<OrphanDetector>()
         whenever(orphanDetector.authorized).thenReturn(authorizedFlow)
+        whenever(preferences.observe(BooleanNonKey.NsClientControlAwaitingConfirmation)).thenReturn(MutableStateFlow(false))
         whenever(preferences.observe(StringNonKey.NsClientControlClientId)).thenReturn(pairedFlow)
         // pairedFlow (NsClient.pairedFlow) is seeded synchronously from this at construction — start unpaired.
         whenever(preferences.get(StringNonKey.NsClientControlClientId)).thenReturn("")

@@ -76,6 +76,15 @@ fun ScanMasterQrScreen(
                     CircularProgressIndicator()
                 }
 
+                ScanMasterQrViewModel.UiState.Waiting -> MessageContent(
+                    title = stringResource(SyncStrings.pair_with_master_title),
+                    message = stringResource(SyncStrings.pair_with_master_pending),
+                    isError = false,
+                    primaryLabel = stringResource(CoreUiStrings.close),
+                    onPrimary = onNavigateBack,
+                    onSecondary = null
+                )
+
                 is ScanMasterQrViewModel.UiState.Done       -> MessageContent(
                     title = stringResource(SyncStrings.client_setup_done_title),
                     message = stringResource(if (s.paired) SyncStrings.client_setup_done_paired else SyncStrings.client_setup_done_ns_only),

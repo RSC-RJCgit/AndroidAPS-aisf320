@@ -130,6 +130,14 @@ fun PairWithMasterScreen(
                 )
 
                 PairWithMasterViewModel.UiState.Sending          -> SendingContent()
+                PairWithMasterViewModel.UiState.Waiting          -> Column(
+                    modifier = Modifier.align(Alignment.Center).padding(AapsSpacing.xxLarge),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(stringResource(SyncStrings.pair_with_master_pending))
+                    TextButton(onClick = viewModel::unpair) { Text(stringResource(SyncStrings.pair_with_master_unpair)) }
+                    TextButton(onClick = onNavigateBack) { Text(stringResource(CoreUiStrings.close)) }
+                }
 
                 is PairWithMasterViewModel.UiState.Error         -> ErrorContent(
                     reason = s.reason,

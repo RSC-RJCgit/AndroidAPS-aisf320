@@ -94,6 +94,9 @@ class OrphanDetector(
     suspend fun onSettingsDoc(configuration: NSRunningConfiguration, docSrvModified: Long) {
         if (!config.AAPSCLIENT) return
         val pairing = pairingRepository.currentPairing() ?: return
+        // A pending client is absent from the Active roster by design. It remains
+        // unable to send commands until the authenticated answer arrives.
+        if (pairingRepository.awaitingConfirmation()) return
         val pairedAt = preferences.get(LongNonKey.NsClientControlPairedAt)
         // A doc modified before pairing + the grace window may not list this pairing yet. It says nothing about it:
         // neither its role nor that it was removed.

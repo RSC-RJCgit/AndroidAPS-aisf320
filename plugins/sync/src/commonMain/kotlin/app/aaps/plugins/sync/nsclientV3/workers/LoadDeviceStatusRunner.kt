@@ -63,6 +63,8 @@ class LoadDeviceStatusRunner(
             }
             recent
         } else nsAndroidClient.getDeviceStatusModifiedSince(from, limit)
+        // Only after the main site has been checked. Also runs after a missed socket event.
+        nsClientV3Plugin.recoverPendingPairing(nsAndroidClient)
         aapsLogger.debug("DEVICESTATUSES: $deviceStatuses")
         if (deviceStatuses.isNotEmpty()) {
             nsClientRepository.addLog("◄ RCV", "${deviceStatuses.size} DSs from ${dateUtil.dateAndTimeAndSecondsString(from)}")

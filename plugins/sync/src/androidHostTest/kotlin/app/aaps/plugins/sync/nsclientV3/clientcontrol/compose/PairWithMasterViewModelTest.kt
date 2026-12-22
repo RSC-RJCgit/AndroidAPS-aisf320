@@ -1,5 +1,6 @@
 package app.aaps.plugins.sync.nsclientV3.clientcontrol.compose
 
+import app.aaps.core.keys.BooleanNonKey
 import app.aaps.core.interfaces.sync.NsClient
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.keys.StringKey
@@ -53,6 +54,7 @@ internal class PairWithMasterViewModelTest {
     @BeforeEach
     fun setUp() {
         MockitoAnnotations.openMocks(this)
+        whenever(preferences.observe(BooleanNonKey.NsClientControlAwaitingConfirmation)).thenReturn(MutableStateFlow(true))
         whenever(nsClient.clientRole).thenReturn(MutableStateFlow(ClientRole.Admin))
         // StandardTestDispatcher does NOT auto-run viewModelScope.launch bodies (no advanceUntilIdle),
         // so onPinEntered/confirmPair only apply their synchronous prelude.
@@ -162,7 +164,7 @@ internal class PairWithMasterViewModelTest {
     }
 
     @Test
-    fun `confirmPair says hello and reports Success when the pairing was stored`() = runTest {
+    fun `confirmPair waits for the verified master answer`() = runTest {
         offerIsWaiting()
         whenever(repository.pair(any(), any())).thenReturn(true)
         val sut = createViewModel()
@@ -174,6 +176,11 @@ internal class PairWithMasterViewModelTest {
 
         // The hello with a key exchange: the PIN-offer secret is replaced right after pairing.
         verify(publisher).publishHello()
+        assertThat(sut.state.value).isEqualTo(PairWithMasterViewModel.UiState.Waiting)
+        whenever(repository.currentPairing()).thenReturn(MasterPairing(masterInstallId = "m1", clientId = "c1", masterSecretEnc = "enc"))
+        whenever(preferences.get(BooleanNonKey.NsClientControlSecretReplaced)).thenReturn(true)
+        (preferences.observe(BooleanNonKey.NsClientControlAwaitingConfirmation) as MutableStateFlow<Boolean>).value = false
+        advanceUntilIdle()
         assertThat(sut.state.value).isEqualTo(PairWithMasterViewModel.UiState.Success)
     }
 

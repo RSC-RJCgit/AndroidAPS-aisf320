@@ -1,5 +1,7 @@
 package app.aaps.plugins.sync.nsclientV3.clientcontrol.compose
 
+import kotlinx.coroutines.flow.first
+import app.aaps.core.keys.BooleanNonKey
 import androidx.compose.runtime.Stable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -88,6 +90,16 @@ class ScanMasterQrViewModel(
             val plugin = nsClientV3Plugin()
             if (!plugin.isEnabled()) configBuilder.performPluginSwitch(plugin, true, PluginType.SYNC)
             aapsLogger.info(LTag.NSCLIENT, "ClientControl: set up from the master's QR code, paired=${pairing != null}")
+            if (pairing != null) {
+                _state.value = UiState.Waiting
+                preferences.observe(BooleanNonKey.NsClientControlAwaitingConfirmation).first { !it }
+                if (pairingRepository.currentPairing()?.clientId != pairing.clientId ||
+                    !preferences.get(BooleanNonKey.NsClientControlSecretReplaced)
+                ) {
+                    _state.value = UiState.Scanning
+                    return@launch
+                }
+            }
             _state.value = UiState.Done(paired = pairing != null)
         }
     }
@@ -103,6 +115,7 @@ class ScanMasterQrViewModel(
         /** [code] is SENSITIVE (the token, maybe the secret); its toString hides them. */
         data class Confirming(val code: ClientSetupCode) : UiState
         data object Applying : UiState
+        data object Waiting : UiState()
         data class Done(val paired: Boolean) : UiState
         data class Error(val reason: ErrorReason) : UiState
     }

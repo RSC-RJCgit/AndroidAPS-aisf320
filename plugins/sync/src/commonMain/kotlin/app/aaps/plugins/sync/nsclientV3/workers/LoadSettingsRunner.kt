@@ -1,5 +1,6 @@
 package app.aaps.plugins.sync.nsclientV3.workers
 
+import app.aaps.plugins.sync.nsclientV3.clientcontrol.ClientKeyExchange
 import app.aaps.core.data.json.OrgJsonCompat.optLongCompat
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.logging.AAPSLogger
@@ -39,7 +40,8 @@ class LoadSettingsRunner(
     private val config: Config,
     private val dateUtil: DateUtil,
     private val orphanDetector: OrphanDetector,
-    private val masterDocVerifier: MasterDocVerifier
+    private val masterDocVerifier: MasterDocVerifier,
+    private val clientKeyExchange: () -> ClientKeyExchange
 ) {
 
     suspend fun run(): WorkOutcome {
@@ -47,6 +49,8 @@ class LoadSettingsRunner(
         if (!config.AAPSCLIENT) return WorkOutcome.Success // master skips reading
 
         try {
+            clientKeyExchange().recoverAnswer(client) { nsClientV3Plugin.nsAndroidClient === client }
+            if (nsClientV3Plugin.nsAndroidClient !== client) return WorkOutcome.Skipped("Nightscout client changed")
             // Cold doc first: scene definitions (in the cold doc) must exist before the hot doc's
             // activeScene — which references a sceneId — is applied.
             load(client, SettingsIdentifiers.COLD) { cfg, srvModified ->

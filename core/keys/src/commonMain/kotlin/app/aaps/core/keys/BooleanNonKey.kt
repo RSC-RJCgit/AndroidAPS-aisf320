@@ -116,6 +116,8 @@ enum class BooleanNonKey(
     // Client: the pairing secret has been replaced by the key exchange in the hello. Until then the client sends a hello
     // with a key on each connection, which is also how a phone paired from a QR code says hello at all. Belongs to the
     // pairing.
+    // Only new pairings start pending. Installed, confirmed pairings keep their state.
+    NsClientControlAwaitingConfirmation("nsclient_control_awaiting_confirmation", false, exportable = false),
     NsClientControlSecretReplaced("nsclient_control_secret_replaced", false, exportable = false),
 
     /**

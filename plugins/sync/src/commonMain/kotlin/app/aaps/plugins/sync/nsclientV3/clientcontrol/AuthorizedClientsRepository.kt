@@ -72,12 +72,21 @@ class AuthorizedClientsRepository(
     // needed re-entrancy already had the unlocked `currentPairingLocked` split out for it.
     private val mutex = Mutex()
 
-    /** Current list with expired pending entries pruned. Side-effects prefs if any were pruned. */
+    // Keep an expired offer private for one hello lifetime. It cannot be used to pair
+    // again. Only a hello received by Nightscout before the original deadline can use it.
+    private fun AuthorizedClient.retained(now: Long) =
+        state != ClientState.Pending || now - pairExpiresAt < ClientControlPublisher.FIRE_AND_FORGET_TTL_MS
+
+    internal suspend fun pendingHellos(now: Long): List<String> = mutex.withLock {
+        decode().filter { it.state == ClientState.Pending && it.retained(now) }.map { it.clientId }
+    }
+
+    /** Expired offers disappear from normal lookups immediately. */
     suspend fun current(now: Long): List<AuthorizedClient> = mutex.withLock {
         val list = decode()
-        val kept = list.filter { it.state != ClientState.Pending || it.pairExpiresAt > now }
+        val kept = list.filter { it.retained(now) }
         if (kept.size != list.size) write(kept)
-        kept
+        kept.filter { it.state != ClientState.Pending || it.pairExpiresAt > now }
     }
 
     /** Flow of the list (raw — does not auto-prune; callers can prune via [pruneExpired]). */
@@ -207,7 +216,7 @@ class AuthorizedClientsRepository(
      */
     suspend fun pruneExpired(now: Long): List<String> = mutex.withLock {
         val list = decode()
-        val kept = list.filter { it.state != ClientState.Pending || it.pairExpiresAt > now }
+        val kept = list.filter { it.retained(now) }
         if (kept.size == list.size) return@withLock emptyList()
         write(kept)
         val keptIds = kept.mapTo(HashSet(kept.size)) { it.clientId }

@@ -1,5 +1,7 @@
 package app.aaps.plugins.sync.nsclientV3.clientcontrol
 
+import kotlinx.coroutines.CancellationException
+import app.aaps.core.data.json.OrgJsonCompat.optLongCompat
 import app.aaps.core.data.json.OrgJsonCompat.optJsonObjectCompat
 import app.aaps.core.data.json.OrgJsonCompat.optStringCompat
 import app.aaps.core.data.ue.Action
@@ -266,8 +268,28 @@ class ClientControlReceiver(
         verifyAndAck(identifier, doc, dateUtil.now())
     }
 
-    private suspend fun verifyAndAck(identifier: String, doc: JsonObject, now: Long): Unit = commandMutex.withLock {
+    /** Recover only the dedicated hello slot for known pending IDs. Never fetch command slots. */
+    internal suspend fun recoverPendingHellos(client: NSAndroidClient) {
+        for (id in authorizedRepository.pendingHellos(dateUtil.now())) {
+            if (nsClientV3Plugin().nsAndroidClient !== client) return
+            val identifier = ClientControlPublisher.IDENTIFIER_HELLO_PREFIX + id
+            try {
+                val response = client.getSettings(identifier)
+                val doc = response.values ?: continue
+                verifyAndAck(identifier, doc, dateUtil.now(), client, response.lastServerModified)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                aapsLogger.warn(LTag.NSCLIENT, "Pairing hello check failed, will retry on next sync")
+            }
+        }
+    }
+
+    private suspend fun verifyAndAck(
+        identifier: String, doc: JsonObject, now: Long, recoveryClient: NSAndroidClient? = null, serverTime: Long? = null
+    ): Unit = commandMutex.withLock {
         val client = nsClientV3Plugin().nsAndroidClient ?: return
+        if (recoveryClient != null && (client !== recoveryClient || !nsClientV3Plugin().canRecoverPairing(client))) return
         // Unrecognized / unverifiable docs are IGNORED, never deleted. A delete soft-deletes
         // (tombstones) the identifier on NS, so the next legitimate PUT to that same per-type slot
         // returns HTTP 410 forever. Worse, in a multi-device setup (several clients, or another
@@ -295,7 +317,18 @@ class ClientControlReceiver(
         // the diagnostic branch below — current(now) silently drops expired pendings, which
         // would otherwise make a scraped-expired-QR replay indistinguishable from a typo.
         val raw = authorizedRepository.findRaw(envelope.clientId)
-        val entry = authorizedRepository.current(now).firstOrNull { it.clientId == envelope.clientId }
+        // A ping or command must never consume a pending hello's counter. Check the
+        // decoded payload as well as the slot and type before any state changes.
+        if (recoveryClient != null && raw?.state != ClientState.Pending) return
+        if (raw?.state == ClientState.Pending || identifier.startsWith(ClientControlPublisher.IDENTIFIER_HELLO_PREFIX)) {
+            if (identifier != ClientControlPublisher.IDENTIFIER_HELLO_PREFIX + envelope.clientId ||
+                envelope.type != "hello" || envelope.wantsAck ||
+                runCatching { json.decodeFromString(ClientControlMessage.serializer(), envelope.payload) }.getOrNull() !is ClientControlMessage.Hello
+            ) return
+        }
+        val entry = if (recoveryClient != null && raw != null &&
+            timelyPendingHello(raw.pairExpiresAt, envelope.timestamp, doc.optLongCompat("srvModified", 0L).takeIf { it > 0 } ?: serverTime ?: 0L, now)
+        ) raw else authorizedRepository.current(now).firstOrNull { it.clientId == envelope.clientId }
         if (entry == null) {
             if (raw != null && raw.state == ClientState.Pending && raw.pairExpiresAt <= now) {
                 aapsLogger.error(LTag.NSCLIENT, "ClientControl: $identifier pairing window expired for clientId=${envelope.clientId}, ignoring")
@@ -406,7 +439,9 @@ class ClientControlReceiver(
         // Hello is the pairing handshake, not a user action — no ACK round-trip. Its handling
         // includes the Pending → Active transition + offer-doc cleanup (suspends on deleteOffer).
         if (message is ClientControlMessage.Hello) {
+            if (recoveryClient != null && !nsClientV3Plugin().canRecoverPairing(client)) return
             onVerifiedHello(entry, envelope, now)
+            if (authorizedRepository.findRaw(entry.clientId)?.state != ClientState.Active) return
             message.publicKey?.let { answerKeyExchange(client, entry, it, secret, subject, now) }
             return
         }
@@ -1184,3 +1219,8 @@ private fun EventData.WizardDetail.toDto() = WizardDetailDto(
 
 // Class simple name of the AutoISF APS plugin, which is its pluginId and the value of the synced active_plugin_aps key.
 private const val AUTO_ISF_PLUGIN_ID = "OpenAPSAutoISFPlugin"
+
+/** A sleeping master may finish a timely handshake, never extend the PIN or message lifetime. */
+internal fun timelyPendingHello(deadline: Long, sent: Long, stored: Long, now: Long): Boolean =
+    sent in 1L until deadline && stored in 1L until deadline &&
+        now - deadline < ClientControlPublisher.FIRE_AND_FORGET_TTL_MS

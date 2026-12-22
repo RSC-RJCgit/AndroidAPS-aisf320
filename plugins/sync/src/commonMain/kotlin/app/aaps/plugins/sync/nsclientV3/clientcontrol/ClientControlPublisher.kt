@@ -132,6 +132,9 @@ class ClientControlPublisher(
             aapsLogger.error(LTag.NSCLIENT, "ClientControl: publish called while unpaired")
             return TrackedPublish(ClientControlSendResult.NotPaired, null)
         }
+        // A ping must not advance the counter ahead of the pending hello.
+        if (message !is ClientControlMessage.Hello && pairingRepository.awaitingConfirmation())
+            return TrackedPublish(ClientControlSendResult.NotPaired, null)
         val payload = json.encodeToString(ClientControlMessage.serializer(), message)
         // Derive envelope.type from the payload's polymorphic discriminator so the two cannot
         // drift — there is exactly one source of truth (the variant's @SerialName).

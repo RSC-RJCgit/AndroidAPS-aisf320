@@ -1,5 +1,6 @@
 package app.aaps.plugins.sync.nsclientV3
 
+import app.aaps.core.keys.interfaces.AppPlatform
 import app.aaps.core.data.time.AppTimeZone
 import androidx.annotation.VisibleForTesting
 import app.aaps.core.data.model.HR
@@ -315,6 +316,16 @@ class NSClientV3Plugin(
 
         receiverDelegate.grabReceiversState()
         scope = CoroutineScope(aapsIoDispatcher + SupervisorJob())
+        // Keep the iOS Virtual master available when switching to Client 1 on the
+        // same phone. Never override an explicit battery/background preference.
+        if (config.platform == AppPlatform.Ios && config.APS) scope.launch {
+            combine(preferences.observe(BooleanKey.AllowClientControl), preferences.observe(StringNonKey.ActivePluginPump)) { allowed, pump ->
+                allowed && pump == "VirtualPumpPlugin"
+            }.collect { needed ->
+                if (needed && preferences.getIfExists(BooleanKey.IosKeepRunningInBackground) == null)
+                    preferences.put(BooleanKey.IosKeepRunningInBackground, true)
+            }
+        }
         runningConfigurationPublisher.start(scope)
         trioSimulator.start(scope)
         // 2026-11-06, per explicit request: no automatic settings sync in either direction. The master's broadcast settings
@@ -694,13 +705,20 @@ class NSClientV3Plugin(
     // App-lifetime scope for [masterReachable]. It survives a service stop and start.
     private val reachableScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
 
+    private val confirmedPairing by lazy {
+        combine(
+            preferences.observe(StringNonKey.NsClientControlClientId),
+            preferences.observe(BooleanNonKey.NsClientControlAwaitingConfirmation)
+        ) { id, waiting -> id.isNotEmpty() && !waiting }
+    }
+
     // See [NsClient.masterReachable]. Master: always reachable. Client: paired, still on the
     // master's list, and remote control on. Silence does not end the link. A down websocket
     // does not end the link. A missed command does not end the link.
     override val masterReachable: StateFlow<Boolean> =
         if (!config.AAPSCLIENT) MutableStateFlow(true).asStateFlow()
         else combine(
-            preferences.observe(StringNonKey.NsClientControlClientId).map { it.isNotEmpty() },
+            confirmedPairing,
             orphanDetector.authorized,
             // Master's "allow client control" switch (BooleanKey.AllowClientControl), synced master→client.
             // Off ⇒ master rejects commands, so block fast here instead.
@@ -725,9 +743,11 @@ class NSClientV3Plugin(
     // .value even before any collector subscribes.
     override val masterOrPairedClientFlow: StateFlow<Boolean> =
         if (!config.AAPSCLIENT) MutableStateFlow(true).asStateFlow()
-        else preferences.observe(StringNonKey.NsClientControlClientId)
-            .map { it.isNotEmpty() }
-            .stateIn(reachableScope, SharingStarted.WhileSubscribed(5000), preferences.get(StringNonKey.NsClientControlClientId).isNotEmpty())
+        else confirmedPairing.stateIn(
+            reachableScope, SharingStarted.WhileSubscribed(5000),
+            preferences.get(StringNonKey.NsClientControlClientId).isNotEmpty() &&
+                !preferences.get(BooleanNonKey.NsClientControlAwaitingConfirmation)
+        )
 
     // See [NsClient.masterControlAllowed]. Master: always true. Client: true unless paired AND the master's
     // synced "allow client control" switch is off — so an UNPAIRED client shows the generic unreachable banner,
@@ -1435,6 +1455,14 @@ class NSClientV3Plugin(
             evidence?.pump ?: unknown,
             evidence?.let { dateUtil.dateAndTimeAndSecondsString(it.time) } ?: unknown
         )
+    }
+
+    internal fun canRecoverPairing(client: NSAndroidClient): Boolean =
+        config.APS && nsAndroidClient === client && !preferences.get(NsclientBooleanKey.NsPaused) &&
+            preferences.get(BooleanKey.AllowClientControl) && pairingBlockReason() == null
+
+    internal suspend fun recoverPendingPairing(client: NSAndroidClient) {
+        if (canRecoverPairing(client)) clientControlReceiver.recoverPendingHellos(client)
     }
 
     internal fun pairingBlockReason(): String? =

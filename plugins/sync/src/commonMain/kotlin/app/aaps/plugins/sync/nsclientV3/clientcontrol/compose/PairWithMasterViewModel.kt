@@ -1,5 +1,7 @@
 package app.aaps.plugins.sync.nsclientV3.clientcontrol.compose
 
+import kotlinx.coroutines.flow.first
+import app.aaps.core.keys.BooleanNonKey
 import androidx.compose.runtime.Stable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -48,7 +50,8 @@ class PairWithMasterViewModel(
 
     init {
         viewModelScope.launch {
-            _state.value = repository.currentPairing()?.let { UiState.AlreadyPaired(it) } ?: UiState.PinEntry
+            val pairing = repository.currentPairing()
+            if (pairing == null) _state.value = UiState.PinEntry else showStored(pairing)
         }
     }
 
@@ -82,21 +85,27 @@ class PairWithMasterViewModel(
         }
     }
 
-    /**
-     * User confirmed the pairing. Persists locally, then publishes the signed hello
-     * to NS in [UiState.Sending] (holds the screen alive — `viewModelScope` cancels
-     * on pop, so the HTTP call must finish before we advance to Success).
-     *
-     * **Design decision — advance to Success even if the Hello upload fails:** the local
-     * pairing has already been persisted and is fully valid; the only consequence of a
-     * failed Hello is that the *master* stays in Pending until a future retry republishes
-     * it. Surfacing a hard error here would block the user despite them holding a working
-     * pairing, so we deliberately swallow the upload outcome and move on to Success.
-     */
+    // Local storage and an HTTP 200 are not acceptance by the master.
+    private suspend fun showStored(pairing: MasterPairing) {
+        if (repository.awaitingConfirmation()) waitForMaster(pairing.clientId)
+        else _state.value = UiState.AlreadyPaired(pairing)
+    }
+
+    private suspend fun waitForMaster(id: String) {
+        _state.value = UiState.Waiting
+        preferences.observe(BooleanNonKey.NsClientControlAwaitingConfirmation).first { !it }
+        if (_state.value == UiState.Waiting && repository.currentPairing()?.clientId == id &&
+            preferences.get(BooleanNonKey.NsClientControlSecretReplaced)
+        ) _state.value = UiState.Success
+    }
+
     fun confirmPair() {
         val payload = (_state.value as? UiState.Confirming)?.payload ?: return
-        // pair() takes the repository mutex, so it joins the coroutine that was already here. The
-        // order is unchanged: store the pairing, show Sending, then say hello.
+        if (payload.expiresAt > 0 && payload.expiresAt <= dateUtil.now()) {
+            _state.value = UiState.Error(ErrorReason.OfferExpired)
+            return
+        }
+        _state.value = UiState.Sending
         viewModelScope.launch {
             // A pairing that cannot keep its secret is not a pairing: the repository stored nothing,
             // so stop here instead of showing Success and leaving the user with a client the master
@@ -106,10 +115,9 @@ class PairWithMasterViewModel(
                 return@launch
             }
             preferences.takeInstanceNameFromMaster(payload.name)
-            _state.value = UiState.Sending
             // With a key exchange: the master answers with the secret that replaces the one from the PIN offer.
             publisher.publishHello()
-            _state.value = UiState.Success
+            waitForMaster(payload.clientId)
         }
     }
 
@@ -121,7 +129,7 @@ class PairWithMasterViewModel(
         if (_state.value != UiState.PinEntry) return
         viewModelScope.launch {
             val pairing = repository.currentPairing() ?: return@launch
-            if (_state.value == UiState.PinEntry) _state.value = UiState.AlreadyPaired(pairing)
+            if (_state.value == UiState.PinEntry) showStored(pairing)
         }
     }
 
@@ -148,6 +156,7 @@ class PairWithMasterViewModel(
         data object Fetching : UiState()
         data class Confirming(val payload: PairingPayload) : UiState()
         data object Sending : UiState()
+        data object Waiting : UiState()
         data object Success : UiState()
         data class Error(val reason: ErrorReason) : UiState()
         data class AlreadyPaired(val pairing: MasterPairing) : UiState()

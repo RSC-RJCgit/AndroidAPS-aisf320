@@ -57,6 +57,8 @@ class ClientPairingRepository(
     private val mutex = Mutex()
 
     /** True iff a pairing is currently stored (clientId is the canonical "paired" marker). */
+    internal fun awaitingConfirmation(): Boolean = preferences.get(BooleanNonKey.NsClientControlAwaitingConfirmation)
+
     fun isPaired(): Boolean = preferences.get(StringNonKey.NsClientControlClientId).isNotEmpty()
 
     /** Returns the assembled pairing snapshot or null if not paired / corrupt. */
@@ -103,6 +105,7 @@ class ClientPairingRepository(
             aapsLogger.error(LTag.NSCLIENT, "ClientControl: the pairing secret could not be stored - nothing was saved and pairing was refused")
             return@withLock false
         }
+        preferences.put(BooleanNonKey.NsClientControlAwaitingConfirmation, true)
         preferences.put(StringNonKey.NsClientControlMasterInstallId, payload.masterInstallId)
         preferences.put(StringNonKey.NsClientControlClientId, payload.clientId)
         preferences.put(StringNonKey.NsClientControlMasterSecretEnc, secretEnc)
@@ -120,6 +123,7 @@ class ClientPairingRepository(
     suspend fun unpair(): Unit = mutex.withLock {
         preferences.put(StringNonKey.NsClientControlMasterInstallId, "")
         preferences.put(StringNonKey.NsClientControlClientId, "")
+        preferences.put(BooleanNonKey.NsClientControlAwaitingConfirmation, false)
         preferences.put(StringNonKey.NsClientControlMasterSecretEnc, "")
         preferences.put(LongNonKey.NsClientControlCounterSent, 0L)
         preferences.put(LongNonKey.NsClientControlPairedAt, 0L)
@@ -219,6 +223,8 @@ class ClientPairingRepository(
         preferences.put(StringNonKey.NsClientControlPreviousSecretEnc, pairing.masterSecretEnc)
         preferences.put(StringNonKey.NsClientControlMasterSecretEnc, newSecretEnc)
         preferences.put(BooleanNonKey.NsClientControlSecretReplaced, true)
+        // The master issues this verified answer only after marking the client Active.
+        preferences.put(BooleanNonKey.NsClientControlAwaitingConfirmation, false)
         preferences.put(StringNonKey.NsClientControlKeyExchangePublic, "")
         preferences.put(StringNonKey.NsClientControlKeyExchangePrivateEnc, "")
         KeyExchangeResult.Done(token)
