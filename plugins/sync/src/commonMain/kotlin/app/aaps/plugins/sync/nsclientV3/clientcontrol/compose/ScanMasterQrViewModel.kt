@@ -115,7 +115,7 @@ class ScanMasterQrViewModel(
         /** [code] is SENSITIVE (the token, maybe the secret); its toString hides them. */
         data class Confirming(val code: ClientSetupCode) : UiState
         data object Applying : UiState
-        data object Waiting : UiState()
+        data object Waiting : UiState
         data class Done(val paired: Boolean) : UiState
         data class Error(val reason: ErrorReason) : UiState
     }
