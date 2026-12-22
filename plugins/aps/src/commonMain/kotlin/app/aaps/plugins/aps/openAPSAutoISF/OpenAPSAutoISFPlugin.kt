@@ -3891,7 +3891,11 @@ open class OpenAPSAutoISFPlugin(
             // Not 22:00-06:00 (2026-11-22, per explicit request): the night stays on the Low profile, which the night rules otherwise
             // switched straight back to. The rest still applies.
             val minuteOfDay = Instant.fromEpochMilliseconds(now).toLocalDateTime(AppTimeZone.current()).let { it.hour * 60 + it.minute }
-            if (!minuteInWindow(minuteOfDay, 22 * 60, 6 * 60)) switchToStandardAtSharedTier(now, 30, automation = "CarbsTHoff $th")
+            if (!minuteInWindow(minuteOfDay, 22 * 60, 6 * 60) && !steroidManaged()) {
+                val saved = coff1StandardOrigin(now, minuteOfDay)
+                if (saved != null) switchToStandardFor(saved, 30, now, note = "AutoISF: COff1-$th Set50 restore")
+                else switchToStandardAtSharedTier(now, 30, automation = "CarbsTHoff $th")
+            }
             preferences.put(IntKey.ApsAutoIsfIobThPercent, 70)
             preferences.put(DoubleKey.ApsAutoIsfPpWeight, preferences.get(DoubleKey.ApsAutoIsfPpWeightNormal))
             restoreSmbBaselineUnlessBoosted()
@@ -6864,6 +6868,19 @@ open class OpenAPSAutoISFPlugin(
         sendAutoSms("RecentPod Acce", noteTag = true)
         carePortalNote("RecPod", smsText = lastSmsText)
         aapsLogger.debug(LTag.APS, "RecentPod 130% and 4.2 mmol for 5 min")
+    }
+
+    // COff1 is temporary. Read the Set50 origin without consuming the later permanent restore.
+    private suspend fun coff1StandardOrigin(now: Long, minuteOfDay: Int): String? {
+        val at = preferences.get(LongNonKey.ApsAutoIsfSet50FromStandardAt)
+        if (at == 0L) return null
+        val standard = standardLadderNames()
+        val low = lowLadderNames()
+        val runningLow = configuredProfileRole(profileFunction.getOriginalProfileName().trim(), standard, low)?.low == true
+        if (set50Restore(at, now, runningLow, minuteOfDay) != Set50Restore.Standard) return null
+        val saved = preferences.get(StringNonKey.ApsAutoIsfSet50ResumeProfile).trim()
+        if (configuredProfileRole(saved, standard, low)?.low != false) return null
+        return saved.takeIf { profileRepository.profile.value?.getSpecificProfile(it) != null && !mjBlocksTierUp(it) }
     }
 
     /**
