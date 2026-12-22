@@ -792,7 +792,10 @@ class NSClientV3Plugin(
                     accessToken = accessToken,
                     logging = l.findByName(LTag.NSCLIENT.tag).enabled && (config.isEngineeringMode() || config.isDev()),
                     logger = { msg -> aapsLogger.debug(LTag.HTTP, msg) }
-                )
+                ),
+                allowGlucose = {
+                    siteWatch === looperWatch && !preferences.watchOnlyClient(config) && dataSyncSelectorV3.allowBlockedSiteGlucose
+                }
             ) { siteWatch !== looperWatch || dataSyncSelectorV3.mainSiteUploadBlocked || preferences.watchOnlyClient(config) }
             clientUrl = url
             clientAccessToken = accessToken

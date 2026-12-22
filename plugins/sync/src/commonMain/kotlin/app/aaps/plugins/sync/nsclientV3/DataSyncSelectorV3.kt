@@ -116,6 +116,9 @@ class DataSyncSelectorV3(
     val mainSiteUploadBlock: MainSiteUploadBlock?
         get() = nsClientV3Plugin().let { if (it.virtualOnlyMaster) it.looperWatch.block else null }
 
+    internal val allowBlockedSiteGlucose: Boolean
+        get() = mainSiteUploadBlock == MainSiteUploadBlock.REAL_LOOPER && !isPaused && !config.AAPSCLIENT && bgUploadEnabled
+
     val mainSiteUploadBlocked: Boolean get() = mainSiteUploadBlock != null
 
     /**
@@ -190,7 +193,7 @@ class DataSyncSelectorV3(
             (if (config.AAPSCLIENT) preferences.get(BooleanKey.NsClientReadOnlyClient) else preferences.get(BooleanKey.NsClientUploadData))
         // On a master BG has its own switch, Upload BG to NS (2026-10-31, per explicit request): it goes with Upload data off
         // too, and Upload data on with it off sends everything but BG (processChangedGlucoseValues reads bgUploadEnabled).
-        val bgOnly = !uploadOn && siteOpen && !config.AAPSCLIENT && preferences.get(BooleanKey.BgSourceUploadToNs)
+        val bgOnly = !uploadOn && ((siteOpen && !config.AAPSCLIENT && preferences.get(BooleanKey.BgSourceUploadToNs)) || allowBlockedSiteGlucose)
         if (uploadOn && virtualPumpSelected()) {
             aapsLogger.warn(LTag.NSCLIENT, "Virtual pump: check this Nightscout is not the live upload site")
             nsClientRepository.addLog("● WARN", "Virtual pump: check this Nightscout is not the live upload site")

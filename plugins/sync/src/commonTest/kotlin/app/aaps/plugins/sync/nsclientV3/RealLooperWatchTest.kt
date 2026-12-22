@@ -21,6 +21,15 @@ class RealLooperWatchTest {
     )
 
     @Test
+    fun onlyExplicitVirtualAapsMarkersExemptUnconfiguredPumps() {
+        val marked = status("openaps://iPhone").copy(pump = pump.copy(extended = buildJsonObject { put("aapsVirtualPump", true) }))
+        assertFalse(isRealLooperStatus(marked, own))
+        assertTrue(isRealLooperStatus(marked.copy(device = "Trio"), own))
+        assertTrue(isRealLooperStatus(marked.copy(configuration = buildJsonObject { put("pump", "Dash") }), own))
+        assertTrue(isRealLooperStatus(status("openaps://iPhone"), own))
+    }
+
+    @Test
     fun anotherAapsTrioOrLoopWithAPumpIsARealLooper() {
         assertTrue(isRealLooperStatus(status("openaps://samsung SM-A366B", configuredPump = "OmnipodDashPumpPlugin"), own))
         assertTrue(isRealLooperStatus(status("Trio"), own))

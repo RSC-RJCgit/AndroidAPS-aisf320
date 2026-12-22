@@ -51,6 +51,18 @@ internal class PairingOfferPublisherTest {
      * brute-force window open. Guards against a future revert to the plain (soft) delete.
      */
     @Test
+    fun glucoseExceptionKeepsOtherWritesBlocked() = runTest {
+        val guarded = BgSiteWriteGuard(nsAndroidClient, allowGlucose = { true }) { true }
+        val glucose = org.mockito.kotlin.mock<app.aaps.core.nssdk.localmodel.entry.NSSgvV3>()
+        whenever(nsAndroidClient.createSgv(glucose)).thenReturn(deleteOk)
+        guarded.createSgv(glucose)
+        verify(nsAndroidClient).createSgv(glucose)
+        val treatment = org.mockito.kotlin.mock<app.aaps.core.nssdk.localmodel.treatment.NSBolus>()
+        assertTrue(runCatching { guarded.createTreatment(treatment) }.exceptionOrNull() is IOException)
+        verify(nsAndroidClient, never()).createTreatment(any())
+    }
+
+    @Test
     fun deleteOfferUsesPermanentDeleteNotSoftDelete() = runTest {
         val clientId = "abc-123"
         val identifier = "${ClientControlPublisher.IDENTIFIER_OFFER_PREFIX}$clientId"

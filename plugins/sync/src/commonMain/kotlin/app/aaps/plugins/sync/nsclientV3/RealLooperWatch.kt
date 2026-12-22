@@ -18,7 +18,7 @@ internal fun NSDeviceStatus.looperEvidence(time: Long): LooperEvidence {
 /** How long a real looper's last device status keeps a Virtual-pump master from uploading to that site (2026-10-30). */
 internal const val REAL_LOOPER_HOLD_MS = 24 * 60 * 60 * 1000L
 
-/** Why a Virtual-pump master (`APS && !PUMPDRIVERS`) uploads nothing to its main Nightscout site (2026-10-30, per explicit request). */
+/** Why a Virtual-pump master (`APS && !PUMPDRIVERS`) restricts uploads to its main Nightscout site (2026-10-30, per explicit request). */
 enum class MainSiteUploadBlock {
 
     /** A real looping phone uploads there, see [isRealLooperStatus]. */
@@ -40,6 +40,9 @@ internal fun isRealLooperStatus(status: NSDeviceStatus, ownDevice: String): Bool
         (device.startsWith("openaps://", ignoreCase = true) && !device.equals(ownDevice, ignoreCase = true))
     if (!looper || status.pump == null) return false
     val configuredPump = status.configuration?.get("pump")?.toString().orEmpty()
+    if (configuredPump.isEmpty() && device.startsWith("openaps://", ignoreCase = true) &&
+        status.pump?.extended?.get("aapsVirtualPump") == JsonPrimitive(true)
+    ) return false
     return !configuredPump.contains("virtual", ignoreCase = true)
 }
 

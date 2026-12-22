@@ -12,27 +12,19 @@ import app.aaps.core.nssdk.localmodel.treatment.NSTreatment
 import kotlinx.io.IOException
 import kotlinx.serialization.json.JsonObject
 
-/**
- * The main-site client of a Virtual-pump master, with every write refused while [blocked] says it must not upload there
- * (2026-10-30, per explicit request): a real looper uploads there, or it is not
- * checked yet (see `DataSyncSelectorV3.mainSiteUploadBlock`).
- *
- * Reads pass through. Treatment, BG and device status uploads are already stopped earlier, in
- * `DataSyncSelectorV3.doUpload`, so their cursors stay put; this catches the rest - the client-control and running
- * configuration documents in the settings collection, tokens, and anything added later - at the one place they all go
- * through. A refused write throws, the same as a failed request, so pairing publish and cleanup handle it through their IOException paths.
- */
+/** Reads pass through. Only glucose writes may receive an explicit exception to a pump block. */
 internal class BgSiteWriteGuard(
     private val inner: NSAndroidClient,
+    private val allowGlucose: () -> Boolean = { false },
     private val blocked: () -> Boolean
 ) : NSAndroidClient by inner {
 
-    private fun refuseIfBlocked() {
-        if (blocked()) throw IOException("Upload to the main Nightscout site stopped")
+    private fun refuseIfBlocked(glucose: Boolean = false) {
+        if (blocked() && !(glucose && allowGlucose())) throw IOException("Upload to the main Nightscout site stopped")
     }
 
-    override suspend fun createSgv(nsSgvV3: NSSgvV3): CreateUpdateResponse = refuseIfBlocked().let { inner.createSgv(nsSgvV3) }
-    override suspend fun updateSvg(nsSgvV3: NSSgvV3): CreateUpdateResponse = refuseIfBlocked().let { inner.updateSvg(nsSgvV3) }
+    override suspend fun createSgv(nsSgvV3: NSSgvV3): CreateUpdateResponse = refuseIfBlocked(glucose = true).let { inner.createSgv(nsSgvV3) }
+    override suspend fun updateSvg(nsSgvV3: NSSgvV3): CreateUpdateResponse = refuseIfBlocked(glucose = true).let { inner.updateSvg(nsSgvV3) }
     override suspend fun createCalibration(nsMbgV3: NSMbgV3): CreateUpdateResponse = refuseIfBlocked().let { inner.createCalibration(nsMbgV3) }
     override suspend fun updateCalibration(nsMbgV3: NSMbgV3): CreateUpdateResponse = refuseIfBlocked().let { inner.updateCalibration(nsMbgV3) }
     override suspend fun createDeviceStatus(nsDeviceStatus: NSDeviceStatus): CreateUpdateResponse = refuseIfBlocked().let { inner.createDeviceStatus(nsDeviceStatus) }

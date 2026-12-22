@@ -17,6 +17,7 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import app.aaps.core.interfaces.pump.VirtualPump
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -90,10 +91,14 @@ class PumpStatusProviderImpl(
      */
     override suspend fun generatePumpJsonStatus(): JsonObject {
         val pump = activePlugin.activePump
+        val virtual = pump.selectedActivePump() is VirtualPump
+        val unavailable = buildJsonObject {
+            if (virtual) putJsonObject("extended") { put("aapsVirtualPump", true) }
+        }
         // do not send data older than 60 minutes
-        if (dateUtil.isOlderThan(date = pump.lastDataTime.value, minutes = 60)) return JsonObject(emptyMap())
+        if (dateUtil.isOlderThan(date = pump.lastDataTime.value, minutes = 60)) return unavailable
         // Do not send any info if there is no running profile
-        val profile = profileFunction.getProfile() ?: return JsonObject(emptyMap())
+        val profile = profileFunction.getProfile() ?: return unavailable
         val expectedPumpState = pumpSync.expectedPumpState()
         val now = Clock.System.now().toEpochMilliseconds()
         val runningMode = persistenceLayer.getRunningModeActiveAt(now)
@@ -123,6 +128,7 @@ class PumpStatusProviderImpl(
                 put("timestamp", dateUtil.toISOString(pump.lastDataTime.value))
             }
             putJsonObject("extended") {
+                if (virtual) put("aapsVirtualPump", true)
                 put("Version", config.VERSION_NAME + "-" + config.BUILD_VERSION)
                 putIfThereIsValue("LastBolus", dateUtil.dateAndTimeStringNullable(pump.lastBolusTime.value))
                 putIfThereIsValue("LastBolusAmount", pump.lastBolusAmount.value?.iU(profile.insulinConcentration()))

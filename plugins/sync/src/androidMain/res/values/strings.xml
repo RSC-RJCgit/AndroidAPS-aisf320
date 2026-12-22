@@ -9,8 +9,8 @@
     <string name="no_connectivity">No connectivity</string>
     <string name="ns_status_virtual_upload_warning" comment="%1$s is the connection status, for example Authorized.">%1$s. Virtual pump: check this Nightscout is not the live upload site.</string>
     <string name="unsupported_ns_version">Unsupported version of Nightscout</string>
-    <string name="ns_upload_stopped_real_looper">Upload stopped. Another device reported pump status within 24 hours. Device %1$s · Pump %2$s · Local time %3$s</string>
-    <string name="ns_upload_stopped_real_looper_notification">Use a separate site for uploading.</string>
+    <string name="ns_upload_stopped_real_looper">Non-glucose uploads stopped. Another device reported pump status within 24 hours. Device %1$s · Pump %2$s · Local time %3$s</string>
+    <string name="ns_upload_stopped_real_looper_notification">Use a separate site for non-glucose uploads.</string>
     <string name="ns_looper_unknown">Not reported</string>
     <string name="ns_pairing_read_only">This client has read-only access.</string>
     <string name="ns_pairing_blocked">Pairing requires Nightscout writes. %1$s</string>
