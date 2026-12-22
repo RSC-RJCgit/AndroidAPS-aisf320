@@ -43,7 +43,7 @@ import kotlin.coroutines.cancellation.CancellationException
 /**
  * Downloads the live phone's treatments from the secondary Nightscout.
  *
- * Runs when that site is turned on. The two addresses are not compared. Manual boluses and carbs
+ * BGL-only connections use the glucose reader directly. Otherwise this runs when the site is on. The two addresses are not compared. Manual boluses and carbs
  * are automatic for clients and the Virtual Pump master; real pumps follow the receive switches.
  * Temp basals and extended boluses are never taken. A client takes every note; a master only
  * "MJ active" (see secondaryTherapyEventAccepted). The profile store and the live step
@@ -69,6 +69,8 @@ class LoadSecondaryTreatmentsRunner(
 ) {
 
     suspend fun run(): WorkOutcome {
+        // Route full and periodic rounds before opening recovery cursors or reading profiles.
+        if (preferences.get(BooleanKey.NsClientSecondaryGlucoseOnly)) return runGlucoseOnly()
         if (!preferences.get(BooleanKey.NsClientSecondaryEnabled))
             return WorkOutcome.Skipped("Secondary NS disabled")
 
@@ -97,7 +99,7 @@ class LoadSecondaryTreatmentsRunner(
     /**
      * Reads only the glucose from the secondary site (2026-10-08). Polled every minute while the loop runs every minute and
      * this site is the glucose source, so each reading is stored when it appears and the loop can run on it. Does not touch
-     * the profile, treatments or steps; the full round does those every 5 minutes. Skipped when the site is not the glucose source.
+     * the profile, treatments or steps; only a full connection reads those every 5 minutes. Skipped when the site is not the glucose source.
      */
     suspend fun runGlucoseOnly(): WorkOutcome {
         if (!preferences.get(BooleanKey.NsClientSecondaryEnabled))
@@ -161,6 +163,7 @@ class LoadSecondaryTreatmentsRunner(
 
         while (continueLoading && page < MAX_PAGES) {
             val response = client.getTreatmentsModifiedSince(queryFrom, PAGE_SIZE)
+            if (preferences.get(BooleanKey.NsClientSecondaryGlucoseOnly)) return WorkOutcome.Skipped("Secondary BGL only")
             val treatments = response.values
             if (treatments.isEmpty()) {
                 storeDataForDb.storeTreatmentsToDb(fullSync = false)
@@ -239,6 +242,7 @@ class LoadSecondaryTreatmentsRunner(
         )
         if (page >= MAX_PAGES && continueLoading)
             nsClientRepository.addLog("◄ SEC-NS", "Recovery paused after $MAX_PAGES pages; continuing next sync")
+        if (preferences.get(BooleanKey.NsClientSecondaryGlucoseOnly)) return WorkOutcome.Skipped("Secondary BGL only")
         if (recoveryScan) downloadSensorChanges(client)
         downloadLiveDeviceStatus(client, site)
         downloadGlucose(client)
@@ -254,6 +258,7 @@ class LoadSecondaryTreatmentsRunner(
         try {
             val from = dateUtil.now() - LiveSteps.MAX_AGE_MS
             val statuses = client.getDeviceStatusModifiedSince(from, NSClientV3Plugin.RECORDS_TO_LOAD)
+            if (preferences.get(BooleanKey.NsClientSecondaryGlucoseOnly)) return
             if (readZone) nsDeviceStatusHandler.takeMasterGraphTimeZone(statuses, site)
             if (readSteps && preferences.get(BooleanKey.ApsAutoIsfUseLiveStepsOnVirtual)) {
                 val outcome = nsDeviceStatusHandler.takeLiveSteps(statuses)
@@ -276,6 +281,7 @@ class LoadSecondaryTreatmentsRunner(
                 nsClientRepository.addLog("◄ SEC-NS", "No profile store from secondary NS")
                 return
             }
+            if (preferences.get(BooleanKey.NsClientSecondaryGlucoseOnly)) return
             nsIncomingDataProcessor.processProfile(profile, doFullSync = false, fromSecondary = true)
             val modified = response.lastServerModified ?: dateUtil.now()
             if (modified > cursor) preferences.put(LongNonKey.NsClientSecondaryProfileModified, modified)
@@ -486,6 +492,7 @@ class LoadSecondaryTreatmentsRunner(
                     .filterIsInstance<NSTherapyEvent>()
                     .map { it.toTherapyEvent() }
                     .filter { it.type == TE.Type.SENSOR_CHANGE }
+                if (preferences.get(BooleanKey.NsClientSecondaryGlucoseOnly)) return
                 events.forEach { storeDataForDb.addToTherapyEvents(it) }
                 stored += events.size
                 page++

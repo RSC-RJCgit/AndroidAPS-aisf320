@@ -41,7 +41,6 @@ import app.aaps.appshell.navigation.appNavGraph
 import app.aaps.appshell.navigation.handleNotificationAction
 import app.aaps.appshell.navigation.handleQuickLaunchAction
 import app.aaps.appshell.navigation.handleSearchResultClick
-import app.aaps.appshell.navigation.openAlertKinds
 import app.aaps.appshell.start.PluginSource
 import app.aaps.appshell.start.mergePlugins
 import app.aaps.core.interfaces.configuration.Config
@@ -326,7 +325,9 @@ private fun startApp(nsSocketFactory: NsSocketFactory, liveActivity: LiveActivit
     // The three factory TT presets when this device has none; a client keeps its own (2026-11-16, per explicit request).
     TempTargetPresetSeed.apply(graph.preferences, graph.config)
     // Initialize a fresh client. Updates wait for the built-in settings choice.
-    BuildDefaultsReset.apply(graph.preferences, graph.config, graph.preferences.get(StringNonKey.ActivePluginPump))
+    // Driver-capable masters wait for AppStartSequence to confirm the selected pump.
+    if (!graph.config.APS || !graph.config.PUMPDRIVERS)
+        BuildDefaultsReset.apply(graph.preferences, graph.config, graph.preferences.get(StringNonKey.ActivePluginPump))
 
     // Tell Crashlytics the stored answer before anything can crash. Its own signal handler catches a
     // fatal crash whether or not Kotlin calls it, so gating the call sites alone would cover the
@@ -890,7 +891,6 @@ private fun AapsApp(app: StartedApp) {
                             onRecreateActivity = { logger.debug(LTag.CORE, "Nothing to recreate on iOS after a database reset") },
                             autoShowNotificationSheet = false,
                             onAutoShowConsumed = {},
-                            onOpenAlertKinds = { navigator.openAlertKinds() }
                         )
                     }
                 )

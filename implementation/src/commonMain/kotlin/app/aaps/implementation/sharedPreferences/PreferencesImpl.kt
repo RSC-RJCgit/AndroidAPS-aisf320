@@ -528,6 +528,8 @@ class PreferencesImpl(
                 BooleanKey.OverviewKeepScreenOn.key                    -> config.AAPSCLIENT && config.platform != AppPlatform.Ios
                 BooleanKey.NsClientNotificationsFromAlarms.key         -> config.AAPSCLIENT
                 // iOS takes every reading from Nightscout, and the main site's have no raw (2026-10-30)
+                BooleanKey.NsClientSecondaryGlucoseOnly.key           -> config.platform == AppPlatform.Ios && config.APS &&
+                    get(StringNonKey.ActivePluginPump).let { it.isEmpty() || it == "VirtualPumpPlugin" }
                 BooleanKey.NsClientRawFromSecondary.key                -> config.platform == AppPlatform.Ios
                 BooleanKey.NsClientNotificationsFromAnnouncements.key  -> config.AAPSCLIENT
                 BooleanKey.NsClientLogAppStart.key                     -> config.APS

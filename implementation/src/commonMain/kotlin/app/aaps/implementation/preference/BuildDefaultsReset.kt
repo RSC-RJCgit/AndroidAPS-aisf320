@@ -80,13 +80,14 @@ object BuildDefaultsReset {
      * A build without pump drivers (iOS, desktop) can only run the Virtual pump, so it counts as Virtual even while
      * [activePump] is still empty, as it is on a brand-new install before the pump plugin is first chosen.
      */
-    fun apply(preferences: Preferences, config: Config, activePump: String): List<BooleanKey> {
+    fun apply(preferences: Preferences, config: Config, activePump: String, missingOnly: Boolean = false): List<BooleanKey> {
         if (!config.AAPSCLIENT && config.PUMPDRIVERS && activePump != VIRTUAL_PUMP) return emptyList()
         if (preferences.get(StringNonKey.DefaultsResetBuild).isNotEmpty() ||
             preferences.get(BooleanNonKey.GeneralSetupWizardProcessed)
         ) return emptyList()
         val build = config.VERSION_NAME + "@" + config.HEAD
         val changed = AGREED.filter { (key, value) ->
+            if (missingOnly && preferences.getIfExists(key) != null) return@filter false
             if (preferences.get(key) == value) return@filter false
             if (config.AAPSCLIENT && key.sync?.direction == SyncDirection.Bidirectional) preferences.putRemote(key, value, 0L)
             else preferences.put(key, value)

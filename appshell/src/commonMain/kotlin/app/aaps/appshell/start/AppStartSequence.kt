@@ -41,6 +41,7 @@ import app.aaps.core.interfaces.utils.HardLimits
 import app.aaps.core.interfaces.utils.fabric.FabricPrivacy
 import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.BooleanNonKey
+import app.aaps.core.keys.interfaces.AppPlatform
 import app.aaps.core.keys.LongNonKey
 import app.aaps.core.keys.StringKey
 import app.aaps.core.keys.StringNonKey
@@ -223,8 +224,10 @@ class AppStartSequence(
         // starts read-only. Only on a fresh install, so an update changes nothing.
         FreshInstallDefaults.apply(preferences, config)
         // Fork: initialize a fresh Virtual master/client; updates wait for the built-in settings choice.
-        BuildDefaultsReset.apply(preferences, config, preferences.get(StringNonKey.ActivePluginPump)).let { changed ->
-            if (changed.isNotEmpty()) aapsLogger.info(LTag.CORE, "Fresh install: agreed switches set: ${changed.joinToString { it.key }}")
+        if (config.platform != AppPlatform.Ios || !config.APS || !config.PUMPDRIVERS) {
+            BuildDefaultsReset.apply(preferences, config, preferences.get(StringNonKey.ActivePluginPump)).let { changed ->
+                if (changed.isNotEmpty()) aapsLogger.info(LTag.CORE, "Fresh install: agreed switches set: ${changed.joinToString { it.key }}")
+            }
         }
 
         // The DIA each old profile was using, for [migrateRecords]. NOT a key migration and on purpose not in
@@ -333,6 +336,7 @@ class AppStartSequence(
     private suspend fun startPlugins(plugins: List<PluginBase>) {
         pluginStore.plugins = plugins
         val started = configBuilder.initialize()
+        FreshInstallDefaults.afterPumpSelection(preferences, config, pluginStore)
         if (withTimeoutOrNull(PLUGIN_SETTLE_WAIT) { started.joinAll() } == null)
             aapsLogger.warn(LTag.CORE, "Plugins did not finish starting within $PLUGIN_SETTLE_WAIT")
         aapsLogger.debug(LTag.CORE, "Registered ${plugins.size} plugins")

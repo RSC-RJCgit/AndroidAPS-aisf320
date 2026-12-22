@@ -33,7 +33,7 @@ class LoadProfileStoreRunner(
 
     suspend fun run(): WorkOutcome {
         val isFirstLoad = nsClientV3Plugin.isFirstLoad(NsClient.Collection.PROFILE)
-        if (preferences.get(BooleanKey.NsClientSecondaryEnabled) && !isFirstLoad) {
+        if (preferences.get(BooleanKey.NsClientSecondaryEnabled) && !preferences.get(BooleanKey.NsClientSecondaryGlucoseOnly) && !isFirstLoad) {
             nsClientRepository.addLog("◄ RCV PROFILE END", "Profile store comes from the secondary Nightscout")
             return WorkOutcome.Skipped("secondary")
         }

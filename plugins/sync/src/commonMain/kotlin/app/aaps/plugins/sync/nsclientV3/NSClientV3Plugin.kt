@@ -1448,29 +1448,24 @@ class NSClientV3Plugin(
     }
 
     @Volatile private var siteNotificationChecked = false
-    @Volatile private var mainSiteBlockNotified: Triple<MainSiteUploadBlock, String?, String?>? = null
+    @Volatile private var lastLoggedPump: Pair<String?, String?>? = null
 
-    /**
-     * Shows, changes or clears the lasting notification for [DataSyncSelectorV3.mainSiteUploadBlock] and says whether
-     * uploading stops, so the upload pass can stop with one call (2026-10-30). Posted only when the reason changes. Waiting
-     * for the first check stops uploading too, but only the status line says so: it lasts until the first load.
-     */
+    /** Keep the upload guard and status details without a persistent notification. */
     internal fun reportMainSiteUploadBlock(block: MainSiteUploadBlock?): Boolean {
-        val shown = block.takeIf { it != MainSiteUploadBlock.NOT_CHECKED }
-        // Refresh for a different device or pump, without alerting on every status timestamp.
-        val evidence = looperEvidence.takeIf { shown == MainSiteUploadBlock.REAL_LOOPER }
-        val key = shown?.let { Triple(it, evidence?.device, evidence?.pump) }
-        if (key != mainSiteBlockNotified || (block == null && !siteNotificationChecked)) {
+        if (!siteNotificationChecked) {
+            notificationManager.dismiss(NotificationId.NSCLIENT_UPLOAD_TO_BG_SITE)
             siteNotificationChecked = true
-            if (shown == null) notificationManager.dismiss(NotificationId.NSCLIENT_UPLOAD_TO_BG_SITE)
-            else {
-                val text = looperMessage(evidence) + " " + rh.gs(SyncStrings.ns_upload_stopped_real_looper_notification)
+        }
+        if (block == MainSiteUploadBlock.REAL_LOOPER) {
+            val evidence = looperEvidence
+            val key = evidence?.device to evidence?.pump
+            if (key != lastLoggedPump) {
+                val text = looperMessage(evidence)
                 aapsLogger.warn(LTag.NSCLIENT, text)
                 nsClientRepository.addLog("● STOP", text)
-                notificationManager.post(NotificationId.NSCLIENT_UPLOAD_TO_BG_SITE, text)
+                lastLoggedPump = key
             }
-            mainSiteBlockNotified = key
-        }
+        } else lastLoggedPump = null
         return block != null
     }
 
@@ -1524,6 +1519,7 @@ class NSClientV3Plugin(
                 title = KeysStrings.ns_secondary_settings,
                 items = listOf(
                     BooleanKey.NsClientSecondaryEnabled,
+                    BooleanKey.NsClientSecondaryGlucoseOnly,
                     BooleanKey.NsClientRawFromSecondary,
                     BooleanKey.NsClientBgFromLiveSite,
                     BooleanKey.NsClientSecondaryAcceptTherapyEvent,

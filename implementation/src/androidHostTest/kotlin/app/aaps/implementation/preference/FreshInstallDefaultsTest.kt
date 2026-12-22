@@ -1,6 +1,13 @@
 package app.aaps.implementation.preference
 
+import app.aaps.core.data.plugin.PluginType
 import app.aaps.core.interfaces.configuration.Config
+import app.aaps.core.interfaces.plugin.ActivePlugin
+import app.aaps.core.interfaces.plugin.PluginBase
+import app.aaps.core.interfaces.pump.Pump
+import app.aaps.core.interfaces.pump.VirtualPump
+import app.aaps.core.keys.StringNonKey
+import app.aaps.core.keys.interfaces.AppPlatform
 import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.BooleanNonKey
 import app.aaps.core.keys.DoubleKey
@@ -10,6 +17,7 @@ import app.aaps.core.keys.interfaces.Preferences
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
+import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
@@ -111,6 +119,54 @@ class FreshInstallDefaultsTest {
         verify(preferences).put(DoubleKey.ApsAutoIsfMax, 2.6)
         verify(preferences).put(StringKey.ApsAutoIsfStandardProfileName, "Profile150")
         verify(preferences).put(BooleanKey.ApsAutoIsfStepsFromPhone, false) // off in ForkAutoIsfDefaults and BuildDefaultsReset alike
+    }
+
+    private abstract class VirtualFixture(
+        description: app.aaps.core.interfaces.plugin.PluginDescription,
+        logger: app.aaps.core.interfaces.logging.AAPSLogger,
+        resolver: app.aaps.core.interfaces.resources.TextResolver,
+        notifications: app.aaps.core.interfaces.notifications.NotificationManager
+    ) : PluginBase(description, logger, resolver, notifications), Pump, VirtualPump
+
+    private fun iosSelection(): ActivePlugin {
+        forkSetUp(client = false, pumpDrivers = true)
+        whenever(config.platform).thenReturn(AppPlatform.Ios)
+        whenever(config.APS).thenReturn(true)
+        whenever(preferences.get(StringNonKey.ActivePluginPump)).thenReturn("")
+        whenever(preferences.get(StringNonKey.DefaultsResetBuild)).thenReturn("")
+        val plugins = mock<ActivePlugin>()
+        val virtual = mock<VirtualFixture>()
+        whenever(virtual.pluginId).thenReturn("VirtualPumpPlugin")
+        whenever(virtual.isEnabled(PluginType.PUMP)).thenReturn(true)
+        whenever(plugins.getSpecificPluginsList(PluginType.PUMP)).thenReturn(arrayListOf<PluginBase>(virtual))
+        whenever(plugins.activePumpInternal).thenReturn(virtual)
+        return plugins
+    }
+
+    @Test
+    fun iosVirtualWaitsForSelectionAndKeepsStoredSettings() {
+        val plugins = iosSelection()
+        whenever(preferences.getIfExists(BooleanKey.ApsUseSmb)).thenReturn(false)
+        FreshInstallDefaults.afterPumpSelection(preferences, config, plugins)
+        verify(preferences).put(DoubleKey.ApsAutoIsfMax, 2.6)
+        verify(preferences).put(eq(StringNonKey.DefaultsResetBuild), any<String>())
+        verify(preferences, never()).put(eq(BooleanKey.ApsUseSmb), any<Boolean>())
+    }
+
+    @Test
+    fun iosUpdateAndDifferentActivePumpDoNotReceiveVirtualDefaults() {
+        val plugins = iosSelection()
+        whenever(preferences.get(BooleanNonKey.GeneralSetupWizardProcessed)).thenReturn(true)
+        FreshInstallDefaults.afterPumpSelection(preferences, config, plugins)
+        whenever(preferences.get(BooleanNonKey.GeneralSetupWizardProcessed)).thenReturn(false)
+        whenever(preferences.get(StringNonKey.DefaultsResetBuild)).thenReturn("previous")
+        FreshInstallDefaults.afterPumpSelection(preferences, config, plugins)
+        whenever(preferences.get(StringNonKey.DefaultsResetBuild)).thenReturn("")
+        val hardware = mock<Pump>()
+        whenever(plugins.activePumpInternal).thenReturn(hardware)
+        FreshInstallDefaults.afterPumpSelection(preferences, config, plugins)
+        verify(preferences, never()).put(any<DoubleKey>(), any<Double>())
+        verify(preferences, never()).put(any<BooleanKey>(), any<Boolean>())
     }
 
     /** A real-pump master is set up by hand */

@@ -65,17 +65,13 @@ import app.aaps.ui.UiStrings
 /**
  * How each alert rings on this phone (`_docs/ALARMS.md`, section 6): a short list of the four parts - the pump, the CGM,
  * the BG alarms and the app's own alerts - each opening its own screen, as the settings of AAPS do (decided
- * 2026-11-26). Each part says the devices it is for and how many of its settings are silent or off here
- * ([sectionSilentOrOff]), so nothing is hidden by the extra step. On top the choices are explained once, and the count
- * of the whole phone ([silentOrOff]) is the same as the line in the notification sheet.
+ * 2026-11-26). Each part lists its devices. The choices are explained above the list.
  */
 @Composable
 fun AlertKindsScreen(
     sections: List<AlertSettingsSection>,
     /** The phone can vibrate, so Vibrate is offered and explained. */
     vibrates: Boolean,
-    silentOrOff: Int,
-    sectionSilentOrOff: (AlertSettingsSection) -> Int,
     onOpen: (AlertSection) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -95,18 +91,16 @@ fun AlertKindsScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(AapsSpacing.small)) {
                     Text(stringResource(UiStrings.alert_kinds_intro), style = MaterialTheme.typography.bodyMedium)
                     if (vibrates) Text(stringResource(UiStrings.alert_kinds_vibrate_intro), style = MaterialTheme.typography.bodyMedium)
-                    if (silentOrOff > 0)
-                        Text(stringResource(UiStrings.alert_kinds_silent_or_off, silentOrOff), style = MaterialTheme.typography.bodyMedium)
                 }
             }
-            items(sections, key = { it.section.name }) { section -> SectionCard(section, sectionSilentOrOff(section)) { onOpen(section.section) } }
+            items(sections, key = { it.section.name }) { section -> SectionCard(section) { onOpen(section.section) } }
         }
     }
 }
 
-/** One part in the list: its name, the devices it is for or what it holds, and what is silent or off in it. */
+/** One part in the list: its name, the devices it is for or what it holds, and its description. */
 @Composable
-private fun SectionCard(section: AlertSettingsSection, silentOrOff: Int, onClick: () -> Unit) {
+private fun SectionCard(section: AlertSettingsSection, onClick: () -> Unit) {
     AapsCard(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
         Row(modifier = Modifier.fillMaxWidth().padding(AapsSpacing.extraLarge), verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AapsSpacing.small)) {
@@ -115,7 +109,6 @@ private fun SectionCard(section: AlertSettingsSection, silentOrOff: Int, onClick
                 val detailColor = MaterialTheme.colorScheme.onSurfaceVariant
                 section.devices.forEach { device -> Text(stringResource(device), style = detail, color = detailColor) }
                 section.section.summary()?.let { Text(stringResource(it), style = detail, color = detailColor) }
-                if (silentOrOff > 0) Text(stringResource(UiStrings.alert_kinds_section_silent_or_off, silentOrOff), style = detail)
             }
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
         }

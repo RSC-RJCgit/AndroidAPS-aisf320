@@ -31,7 +31,6 @@ import app.aaps.core.ui.compose.pump.PumpCommunicationStatus
 import app.aaps.ui.compose.automation.NativeAutomationReviewDialog
 import app.aaps.core.ui.compose.stringResource
 import app.aaps.ui.UiStrings
-import app.aaps.ui.compose.alertKinds.silentOrOff
 import app.aaps.ui.compose.loopSheet.LoopActionViewModel
 import app.aaps.ui.compose.maintenance.ImportSource
 import app.aaps.ui.compose.maintenance.MaintenanceViewModel
@@ -115,8 +114,6 @@ fun OverviewScreen(
     // Notification sheet, opened from outside when something important arrives
     autoShowNotificationSheet: Boolean,
     onAutoShowConsumed: () -> Unit,
-    // The line in the sheet that leads to the alert kinds; a platform with no alerts passes nothing
-    onOpenAlertKinds: (() -> Unit)? = null
 ) {
     val state by mainViewModel.uiState.collectAsStateWithLifecycle()
     val codedAutomationReview by mainViewModel.codedAutomationReview.collectAsStateWithLifecycle()
@@ -124,8 +121,6 @@ fun OverviewScreen(
     val searchState by searchViewModel.uiState.collectAsStateWithLifecycle()
     val calcProgress by mainViewModel.calcProgressFlow.collectAsStateWithLifecycle()
     val notifications by notificationManager.notifications.collectAsStateWithLifecycle()
-    val alertKindChoices by builtInSearchables.alertKindsSettings.choices.collectAsStateWithLifecycle()
-    val alertKindPauses by builtInSearchables.alertKindsSettings.pauses.collectAsStateWithLifecycle()
     val quickLaunchItems by mainViewModel.quickLaunchItems.collectAsStateWithLifecycle()
     val permState by permissionsViewModel.uiState.collectAsStateWithLifecycle()
     val bolusState by bolusProgressData.state.collectAsStateWithLifecycle()
@@ -247,8 +242,6 @@ fun OverviewScreen(
         onNotificationActionClick = onNotificationActionClick,
         autoShowNotificationSheet = autoShowNotificationSheet,
         onAutoShowConsumed = onAutoShowConsumed,
-        silentAlertKinds = silentOrOff(alertKindChoices, alertKindPauses),
-        onOpenAlertKinds = onOpenAlertKinds.takeIf { builtInSearchables.alertKindsSettings.settingsItem != null },
         pumpSetupPlugin = pumpSetupPlugin,
         bgSetupPlugin = bgSetupPlugin,
         bgQualityBadgeIcon = bgQualityBadgeIcon,

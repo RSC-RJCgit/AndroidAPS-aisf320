@@ -461,13 +461,15 @@
     <string name="ns_client_secret_summary">Enter your Nightscout API secret (min. 12 characters)</string>
     <string name="nsclient_token_title">Nightscout access token</string>
     <string name="nsclient_token_summary">Enter your Nightscout access token (min. 17 characters)</string>
-    <string name="ns_secondary_settings">Secondary NS (bolus, carbs, and profile)</string>
+    <string name="ns_secondary_settings">Secondary Nightscout</string>
     <string name="client_graph_follow_master_time_zone">Follow master time zone</string>
     <string name="client_graph_follow_master_time_zone_summary">Use the master time zone when it is available. On virtual masters this also sets the time zone for profiles, automation and AutoISF time-of-day rules. Turn this off to use your manual offset.</string>
     <string name="client_graph_manual_utc_offset">Manual UTC offset</string>
     <string name="client_graph_manual_utc_offset_summary">Enter an offset such as +09:30 or -05:00. On virtual masters this also sets the time zone for profiles, automation and AutoISF time-of-day rules. Leave blank to use the device time zone when no master time zone is selected.</string>
-    <string name="ns_secondary_enabled">Download bolus, carbs, and profile from secondary NS</string>
-    <string name="ns_secondary_enabled_summary">Pull manual boluses, carbs, and the profile store from a separate Nightscout site, for example the main phone. SMBs are not copied. This phone does not take the profile store from its own Nightscout while this is on.</string>
+    <string name="ns_secondary_enabled">Enable secondary Nightscout</string>
+    <string name="ns_secondary_enabled_summary">Choose which data to receive from a separate Nightscout site.</string>
+    <string name="ns_secondary_glucose_only">BGL only</string>
+    <string name="ns_secondary_glucose_only_summary">Allow only the selected glucose or raw readings. Turn off to also import secondary treatments, profiles and device data.</string>
     <string name="ns_raw_from_secondary">Raw from secondary NS when the reading has none</string>
     <string name="ns_raw_from_secondary_summary">BG stays from this phone\'s BG source. A reading with no raw of its own gets the secondary site\'s reading of the same minute as raw; with none there, raw stays empty. Hides \"Get BG from this connection\".</string>
     <string name="ns_bg_from_live_site">Get BG from this connection (Live\'s site)</string>
@@ -479,7 +481,7 @@
     <string name="ns_profile_accept_from">Accept profile store only from</string>
     <string name="ns_profile_accept_from_summary">Profiles are taken only from this uploader. Empty: learn the first one received. * : take any upload.</string>
     <string name="ns_secondary_url">Secondary NS URL</string>
-    <string name="ns_secondary_url_summary" comment="Example of a Nightscout address.">Nightscout URL to download bolus and carbs from (for example https://mymainns.herokuapp.com)</string>
+    <string name="ns_secondary_url_summary" comment="Example of a Nightscout address.">Nightscout URL for the secondary connection</string>
     <string name="ns_secondary_token">Secondary NS access token</string>
     <string name="ns_secondary_token_summary">Access token for the secondary Nightscout site. Leave blank if that site does not use one.</string>
     <string name="trio_remote_settings">Trio remote control</string>

@@ -170,6 +170,7 @@ class IobCobCalculatorPlugin(
             preferences.observe(StringKey.NsClientUrl).map {},
             preferences.observe(StringKey.NsClientSecondaryUrl).map {},
             preferences.observe(BooleanKey.NsClientSecondaryEnabled).map {},
+            preferences.observe(BooleanKey.NsClientSecondaryGlucoseOnly).map {},
         ).map {
             MasterGraphTimeZone.invalidate()
             AppTimeZone.current()

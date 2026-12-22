@@ -509,7 +509,7 @@ class NSDeviceStatusHandler(
         }
         val enactedRate = deviceStatus.openaps?.enacted?.let { e -> runCatching { readLoopResult(deviceStatus, e, clock).rate }.getOrNull() }
         storeReceivedAutoIsf(rt, clock, enactedRate)
-        if (stepsFromPrimarySite(preferences.get(BooleanKey.NsClientSecondaryEnabled)) &&
+        if (stepsFromPrimarySite(preferences.get(BooleanKey.NsClientSecondaryEnabled) && !preferences.get(BooleanKey.NsClientSecondaryGlucoseOnly)) &&
             preferences.get(BooleanKey.ApsAutoIsfUseLiveStepsOnVirtual) &&
             now - clock <= LiveSteps.MAX_AGE_MS
         ) {
@@ -526,7 +526,7 @@ class NSDeviceStatusHandler(
      * skipped, or how many rows came from this phone, were too old, had no loop result, had no step lines, or were kept.
      */
     fun takeLiveSteps(deviceStatuses: List<NSDeviceStatus>): String {
-        if (stepsFromPrimarySite(preferences.get(BooleanKey.NsClientSecondaryEnabled))) return "skipped: secondary site is off"
+        if (stepsFromPrimarySite(preferences.get(BooleanKey.NsClientSecondaryEnabled) && !preferences.get(BooleanKey.NsClientSecondaryGlucoseOnly))) return "skipped: secondary site is off"
         if (!preferences.get(BooleanKey.ApsAutoIsfUseLiveStepsOnVirtual)) return "skipped: step import is off"
         if (config.AAPSCLIENT) return "skipped: this is a client"
         if (activePlugin.activePump.selectedActivePump() !is VirtualPump) return "skipped: pump is not the Virtual pump"

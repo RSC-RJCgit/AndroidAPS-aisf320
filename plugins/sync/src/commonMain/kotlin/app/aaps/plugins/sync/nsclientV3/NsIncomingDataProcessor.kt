@@ -467,8 +467,8 @@ class NsIncomingDataProcessor(
         }
         // The secondary site is exempt from the master rule below: the user chose it as the profile source
         val accept = when {
-            fromSecondary -> true
-            preferences.get(BooleanKey.NsClientSecondaryEnabled) -> false
+            fromSecondary -> !preferences.get(BooleanKey.NsClientSecondaryGlucoseOnly)
+            preferences.get(BooleanKey.NsClientSecondaryEnabled) && !preferences.get(BooleanKey.NsClientSecondaryGlucoseOnly) -> false
             config.AAPSCLIENT -> !nsClient.masterOrPairedClientFlow.value
             else -> doFullSync && takesInFullSync((profileJson["subject"] as? JsonPrimitive)?.contentOrNull)
         }

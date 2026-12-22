@@ -48,7 +48,7 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.flow.StateFlow
 
-/** The alert kinds in the settings and in the notification sheet (`_docs/ALARMS.md`, section 6). */
+/** The alert kinds in the settings (`_docs/ALARMS.md`, section 6). */
 interface AlertKindsSettings {
 
     /** The settings item that opens the list, or null where there are no alerts. */
@@ -101,9 +101,6 @@ class AlertKindsSettingsImpl(
             if (section == null) AlertKindsScreen(
                 sections = sections,
                 vibrates = alertPlatform.canVibrate,
-                // The same count as the line in the notification sheet
-                silentOrOff = silentOrOff(current, pauses),
-                sectionSilentOrOff = { sectionSilentOrOff(it, current, pauses) },
                 onOpen = { open = it },
                 onBack = onBack,
                 listState = listState
@@ -178,7 +175,7 @@ class AlertKindsSettingsImpl(
 }
 
 /**
- * How many settings are silent or off on this phone, for the line that keeps them from being forgotten: a group, a kind
+ * How many settings are silent or off on this phone: a group, a kind
  * or an exception that is Silent or Off, and a paused kind. One that rings, also by vibration, is not counted.
  */
 fun silentOrOff(choices: Map<String, AlertChoice>, pauses: Map<String, Long>): Int =
@@ -208,7 +205,7 @@ data class AlertExceptionRow(val kind: AlertKind, val choice: AlertChoice, val c
  */
 data class AlertSettingsSection(val section: AlertSection, val devices: List<TextRef>, val rows: List<AlertSettingRow>, val ids: Set<String>)
 
-/** As [silentOrOff], for the groups and kinds of [section] only: shown on its entry in the list of parts. */
+/** As [silentOrOff], for the groups and kinds of [section] only. */
 fun sectionSilentOrOff(section: AlertSettingsSection, choices: Map<String, AlertChoice>, pauses: Map<String, Long>): Int =
     silentOrOff(choices.filterKeys { it in section.ids }, pauses.filterKeys { it in section.ids })
 

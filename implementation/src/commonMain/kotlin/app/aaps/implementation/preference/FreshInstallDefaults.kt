@@ -1,6 +1,11 @@
 package app.aaps.implementation.preference
 
+import app.aaps.core.data.plugin.PluginType
 import app.aaps.core.interfaces.configuration.Config
+import app.aaps.core.interfaces.plugin.ActivePlugin
+import app.aaps.core.interfaces.pump.VirtualPump
+import app.aaps.core.keys.StringNonKey
+import app.aaps.core.keys.interfaces.AppPlatform
 import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.BooleanNonKey
 import app.aaps.core.keys.StringKey
@@ -42,6 +47,24 @@ object FreshInstallDefaults {
      */
     internal fun applyForkDefaults(preferences: Preferences, config: Config, defaults: List<ForkDefault> = forkAutoIsfDefaults) {
         if (!config.AAPSCLIENT && config.PUMPDRIVERS) return
+        writeMissing(preferences, config, defaults)
+    }
+
+    // The iOS full target can include hardware drivers. Wait for actual pump selection.
+    fun afterPumpSelection(preferences: Preferences, config: Config, plugins: ActivePlugin) {
+        if (config.platform != AppPlatform.Ios || !config.APS || !config.PUMPDRIVERS || config.AAPSCLIENT) return
+        if (preferences.get(BooleanNonKey.GeneralSetupWizardProcessed) ||
+            preferences.get(StringNonKey.DefaultsResetBuild).isNotEmpty()
+        ) return
+        val selected = plugins.getSpecificPluginsList(PluginType.PUMP).singleOrNull { it.isEnabled(PluginType.PUMP) }
+        if (selected !is VirtualPump || plugins.activePumpInternal !== selected) return
+        val saved = preferences.get(StringNonKey.ActivePluginPump)
+        if (saved.isNotEmpty() && saved != selected.pluginId) return
+        writeMissing(preferences, config, forkAutoIsfDefaults)
+        BuildDefaultsReset.apply(preferences, config, selected.pluginId, missingOnly = true)
+    }
+
+    private fun writeMissing(preferences: Preferences, config: Config, defaults: List<ForkDefault>) {
         for (default in defaults) {
             if (!default.isStored(preferences)) default.write(preferences, localOnly = config.AAPSCLIENT)
         }

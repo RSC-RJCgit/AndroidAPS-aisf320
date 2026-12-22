@@ -49,7 +49,7 @@ object MasterGraphTimeZone {
         if (secondaryEnabled && secondary.isNotBlank()) secondary.trim() else primary.trim()
 
     fun selectedSite(preferences: Preferences): String =
-        if (preferences.get(BooleanKey.NsClientSecondaryEnabled)) {
+        if (preferences.get(BooleanKey.NsClientSecondaryEnabled) && !preferences.get(BooleanKey.NsClientSecondaryGlucoseOnly)) {
             selectedSite(preferences.get(StringKey.NsClientUrl), preferences.get(StringKey.NsClientSecondaryUrl), secondaryEnabled = true)
         } else preferences.get(StringKey.NsClientUrl).trim()
 

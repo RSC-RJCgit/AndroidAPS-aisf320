@@ -30,6 +30,10 @@ import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.semantics.Role
 import app.aaps.core.interfaces.overview.graph.BgInfoData
 import app.aaps.core.interfaces.overview.graph.BgRange
+import app.aaps.core.keys.StringNonKey
+import app.aaps.core.ui.compose.LocalConfig
+import app.aaps.core.ui.compose.LocalPreferences
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.aaps.core.ui.CoreUiStrings
 import app.aaps.core.ui.compose.AapsSpacing
 import app.aaps.core.ui.compose.AapsTheme
@@ -172,9 +176,16 @@ fun MainTopBar(
 private fun TopBarBgValue(info: BgInfoData, compact: Boolean, large: Boolean, onClick: (() -> Unit)? = null) {
     val style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge
     val largeScale = if (LocalLargeQuickLaunchLandscape.current) 1.25f else TOP_BAR_BG_LARGE_SCALE
+    val config = LocalConfig.current
+    val pump = LocalPreferences.current.observe(StringNonKey.ActivePluginPump).collectAsStateWithLifecycle().value
     val color = when (info.bgRange) {
         BgRange.HIGH     -> AapsTheme.generalColors.bgHigh
-        BgRange.IN_RANGE -> AapsTheme.generalColors.bgInRange
+        BgRange.IN_RANGE -> when {
+            config.AAPSCLIENT2 -> Color(0xFF009CFF)
+            config.AAPSCLIENT1 -> Color.Yellow
+            config.APS && (!config.PUMPDRIVERS || pump == "VirtualPumpPlugin") -> Color.Magenta
+            else -> AapsTheme.generalColors.bgInRange
+        }
         BgRange.LOW      -> AapsTheme.generalColors.bgLow
     }
     Text(

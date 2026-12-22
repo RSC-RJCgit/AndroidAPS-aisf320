@@ -525,12 +525,19 @@ enum class BooleanKey(
     TrioRemoteEnabled("trio_remote_enabled", false, KeysStrings.trio_remote_enabled, KeysStrings.trio_remote_enabled_summary),
     TrioSimulatorReceiver("trio_simulator_receiver", false, KeysStrings.trio_simulator_receiver, KeysStrings.trio_simulator_receiver_summary, showInNsClientMode = false),
     TrioSimulatorSender("trio_simulator_sender", false, KeysStrings.trio_simulator_sender, KeysStrings.trio_simulator_sender_summary),
+    NsClientSecondaryGlucoseOnly(
+        "nsclient_secondary_glucose_only", false,
+        KeysStrings.ns_secondary_glucose_only, KeysStrings.ns_secondary_glucose_only_summary,
+        calculatedDefaultValue = true,
+        dependency = NsClientSecondaryEnabled
+    ),
     NsClientSecondaryAcceptTherapyEvent(
         "nsclient_secondary_receive_therapy_events",
         true,
         KeysStrings.ns_secondary_receive_therapy_events,
         KeysStrings.ns_secondary_receive_therapy_events_summary,
-        dependency = NsClientSecondaryEnabled
+        dependency = NsClientSecondaryEnabled,
+        visibility = ElementVisibility { !it.preferences.get(NsClientSecondaryGlucoseOnly) }
     ),
     // iOS only (2026-10-30, per explicit request), on by default there. BG stays from this phone's BG source; the second
     // site only fills raw where a reading has none. Off everywhere else (calculated default, the key is iOS only).

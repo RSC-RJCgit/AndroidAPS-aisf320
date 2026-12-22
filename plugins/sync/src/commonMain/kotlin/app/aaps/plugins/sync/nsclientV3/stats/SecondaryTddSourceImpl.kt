@@ -50,7 +50,7 @@ class SecondaryTddSourceImpl(
     private val empty = mutableSetOf<Long>()
 
     override suspend fun dailyTdds(dayStarts: List<Long>): Map<Long, TDD> = mutex.withLock {
-        if (!preferences.get(BooleanKey.NsClientSecondaryEnabled)) return emptyMap()
+        if (!preferences.get(BooleanKey.NsClientSecondaryEnabled) || preferences.get(BooleanKey.NsClientSecondaryGlucoseOnly)) return emptyMap()
         val url = preferences.get(StringKey.NsClientSecondaryUrl).trim()
         if (url.isEmpty()) return emptyMap()
         val now = dateUtil.now()
