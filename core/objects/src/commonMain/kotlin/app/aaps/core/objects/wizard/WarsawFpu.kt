@@ -6,6 +6,7 @@ import app.aaps.core.objects.profile.ProfileSealed
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.math.floor
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
@@ -128,26 +129,43 @@ const val WARSAW_NO_BG = "no BG or sensor"
 /** How old the newest reading may be before a part counts it as missing. Three readings, so two may be lost. */
 const val WARSAW_BG_MAX_AGE_MINUTES = 15
 
-/** The longest the last part may wait on a missing sensor, counted from its own due time (2026-12-24, per explicit request). */
-const val WARSAW_NO_BG_MAX_WAIT_MINUTES = 120
-
 /** True when there is no usable reading: none at all, or one older than [WARSAW_BG_MAX_AGE_MINUTES]. */
 fun warsawBgMissing(glucoseMgdl: Double?, ageMs: Long?): Boolean =
     glucoseMgdl == null || glucoseMgdl <= 0.0 || ageMs == null || ageMs < 0L || ageMs > WARSAW_BG_MAX_AGE_MINUTES * MS_PER_MINUTE
 
 /**
- * The deadline for a part held only because the sensor is missing. An earlier part keeps the ordinary window, because
- * what it cannot give is carried to the next part instead of being dropped. The last part has nowhere to carry to, so its
- * own 30 minute window grows by the minutes it has already spent waiting, up to [WARSAW_NO_BG_MAX_WAIT_MINUTES] of them
- * (2026-12-24, per explicit request: the same arithmetic the 3426 app uses, so the two builds wait the same length).
+ * How far a series has slid, in milliseconds, while a part waited on a missing sensor (2026-12-24, per explicit request).
+ *
+ * A part held only by a missing reading keeps its own units and pushes its due time out by one re-check at a time. The
+ * parts behind it read the same slide, so the whole series moves together and the 30 minute spacing survives the gap.
+ * Nothing is carried and no part grows. There is no limit on the slide: it ends when the sensor comes back, or when the
+ * next meal's series takes the waiting parts over (see BolusWizard.scheduleWarsawDoses).
+ *
+ * In memory only, which is safe because each part also saves its own slid due time while it waits, so an app restart
+ * during a gap resumes the parts where they had moved to rather than firing them all at once.
  */
-fun warsawNoBgDeadlineMs(firstDueAt: Long, nextDueAt: Long?, noBgMinutesWaited: Int = 0): Long =
-    if (nextDueAt != null) warsawRetryDeadlineMs(firstDueAt, nextDueAt)
-    else firstDueAt + (WARSAW_LAST_DOSE_WINDOW_MINUTES + noBgMinutesWaited.coerceAtMost(WARSAW_NO_BG_MAX_WAIT_MINUTES)) * MS_PER_MINUTE
+internal object WarsawSeriesSlide {
+    private val mutex = Mutex()
+    private val slide = HashMap<Long, Long>()
 
-/** True when one more re-check still falls inside [warsawNoBgDeadlineMs]. */
-fun warsawCanRetryNoBg(now: Long, firstDueAt: Long, nextDueAt: Long?, noBgMinutesWaited: Int = 0): Boolean =
-    now + WARSAW_RETRY_MINUTES * MS_PER_MINUTE <= warsawNoBgDeadlineMs(firstDueAt, nextDueAt, noBgMinutesWaited)
+    /** Moves the series to at least [ms]; an earlier part's larger slide is never undone by a later one. */
+    suspend fun raiseTo(token: Long, ms: Long) {
+        if (ms > 0L) mutex.withLock { if (ms > (slide[token] ?: 0L)) slide[token] = ms }
+    }
+
+    suspend fun get(token: Long): Long = mutex.withLock { slide[token] ?: 0L }
+
+    suspend fun clear(token: Long) {
+        mutex.withLock { slide.remove(token) }
+    }
+}
+
+/**
+ * The most a part may be grown by units an earlier part could not give: twice what it was planned to be
+ * (2026-12-24, per explicit request). What is over that goes on to the part after it rather than being given now, so a
+ * backlog spreads down the series instead of landing in one dose. insulinReq still caps what actually reaches the pump.
+ */
+fun warsawCarryAllowed(planned: Double, carried: Double): Double = carried.coerceAtMost(planned)
 
 /** Amount as it is written in a care portal note: two decimals, for example 1.30. */
 fun warsawNoteAmount(units: Double): String {

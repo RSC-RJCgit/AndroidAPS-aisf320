@@ -642,6 +642,7 @@ class BolusWizard(
             WarsawMovedTokens.add(oldToken)
             PendingFollowUps.removeFpuParts(preferences, oldToken)
         }
+        if (oldToken > 0L) WarsawSeriesSlide.clear(oldToken)
         val token = WarsawScheduleGate.next()
         val scheduledAt = dateUtil.now()
         if (leftover > 0.0) movedWarsawNote(leftover, waiting, source)
@@ -678,14 +679,13 @@ class BolusWizard(
         initialDueAt: Long = firstDueAt,
         allowProfile50: Boolean = false,
         deferralNotedAtStart: Boolean = false,
-        noBgMinutesAtStart: Int = 0,
     ) {
         // 2026-11-22, per explicit request: saved while it waits, so it survives an app restart (see PendingFollowUps). A dose that
         // ends normally is removed; one the app was killed in stays saved and is taken back at the next start.
         val pendingKey = PendingFollowUps.newKey(token, "fpu")
         runWarsawDoseChecks(
             planned, iobBaseline, source, token, firstDueAt, nextDueAt, retryLater, label, initialDueAt, allowProfile50, deferralNotedAtStart,
-            pendingKey, noBgMinutesAtStart
+            pendingKey
         )
         PendingFollowUps.remove(preferences, pendingKey)
     }
@@ -703,20 +703,17 @@ class BolusWizard(
         allowProfile50: Boolean,
         deferralNotedAtStart: Boolean,
         pendingKey: String,
-        noBgMinutesAtStart: Int,
     ) {
         var dueAt = initialDueAt
         var deferralNoted = deferralNotedAtStart
-        // True while the only thing stopping this part is a missing or stale reading, so the window must not cancel it.
+        // True while the only thing stopping this part is a missing or stale reading. The part is never cancelled for that:
+        // the whole series slides instead, so this part and the ones behind it keep their own units and their spacing.
         var noBgHold = false
-        // How long this part has already waited on a missing sensor. The last part's window grows by it.
-        var noBgMinutes = noBgMinutesAtStart
         while (true) {
             if (trioLater == null) PendingFollowUps.save(preferences, pendingKey, pendingEntry("fpu", token, source) {
                 put("planned", planned); put("iobBaseline", iobBaseline); put("firstDueAt", firstDueAt); nextDueAt?.let { put("nextDueAt", it) }
                 put("retryLater", retryLater); put("label", label); put("dueAt", dueAt); put("allowProfile50", allowProfile50)
                 put("deferralNoted", deferralNoted); put("fpuSizingIc", fpuSizingIc); put("fpuSizingProfile", fpuSizingProfile)
-                put("noBgMinutes", noBgMinutes)
             })
             // Wait for the due time in steps of at most 2 minutes, so a newer confirm cancels this dose at once.
             while (true) {
@@ -739,17 +736,19 @@ class BolusWizard(
                     recordCancelledDose(label, planned, why, iobBaseline, source, useIobRise = false)
                     return
                 }
-                val wait = dueAt - dateUtil.now()
-                if (wait <= 0L) break
+                // A part earlier in this meal may be waiting on the sensor. While it is, the whole series moves out together.
+                val slidDueAt = max(dueAt, firstDueAt + WarsawSeriesSlide.get(token))
+                val wait = slidDueAt - dateUtil.now()
+                if (wait <= 0L) {
+                    dueAt = slidDueAt
+                    break
+                }
                 delay(min(wait, 120_000L))
             }
-            val deadline = if (noBgHold) warsawNoBgDeadlineMs(firstDueAt, nextDueAt, noBgMinutes) else warsawRetryDeadlineMs(firstDueAt, nextDueAt)
-            if (dateUtil.now() > deadline) {
-                if (noBgHold && nextDueAt != null) {
-                    carryToNextPart(token, planned, label, source)
-                    return
-                }
-                val expired = if (noBgHold) "no BG for $noBgMinutes min" else "retry window expired"
+            val slide = WarsawSeriesSlide.get(token)
+            val deadline = warsawRetryDeadlineMs(firstDueAt + slide, nextDueAt?.plus(slide))
+            if (!noBgHold && dateUtil.now() > deadline) {
+                val expired = "retry window expired"
                 warsawNote("C", planned, expired, source, fpuWhat(label, planned))
                 recordCancelledDose(label, planned, expired, iobBaseline, source, useIobRise = false)
                 return
@@ -787,21 +786,17 @@ class BolusWizard(
             // An IOB-rise hold (2026-11-20) waits and is checked again like the insulinReq cap
             val capWait = reason.startsWith("insulinReq") || reason.startsWith("IOB rose") || reason == WARSAW_NO_BG
             noBgHold = reason == WARSAW_NO_BG
-            // The window counts the re-check that is about to be scheduled, as the 3426 app does.
-            val noBgWaited = if (noBgHold) noBgMinutes + WARSAW_RETRY_MINUTES else noBgMinutes
-            val canRetry =
-                if (noBgHold) warsawCanRetryNoBg(now, firstDueAt, nextDueAt, noBgWaited) else warsawCanRetry(now, firstDueAt, nextDueAt)
+            // A missing sensor never ends a part. It moves this part on by one re-check and takes the rest of the series
+            // with it, so no dose is dropped and none is made bigger.
+            if (noBgHold) WarsawSeriesSlide.raiseTo(token, now + WARSAW_RETRY_MINUTES * 60_000L - firstDueAt)
+            val canRetry = noBgHold || warsawCanRetry(now, firstDueAt + slide, nextDueAt?.plus(slide))
             if ((retryLater || capWait) && canRetry) {
-                noBgMinutes = noBgWaited
                 aapsLogger.info(LTag.CORE, "Warsaw dose deferred: $reason, checking again in $WARSAW_RETRY_MINUTES min")
                 if (!deferralNoted) {
                     warsawNote("D", planned, "checked again every $WARSAW_RETRY_MINUTES min: $reason", source, fpuWhat(label, planned))
                     deferralNoted = true
                 }
                 dueAt = now + WARSAW_RETRY_MINUTES * 60_000L
-            } else if (noBgHold && nextDueAt != null) {
-                carryToNextPart(token, planned, label, source)
-                return
             } else {
                 aapsLogger.info(LTag.CORE, "Warsaw dose dropped: $reason")
                 val dropReason = if (retryLater || capWait) "$reason, not delivered within the retry window" else reason
@@ -889,7 +884,15 @@ class BolusWizard(
         // are owed for food already eaten, so a basal change later in the meal should not take them away.
         val (icFactor, icNote) = partIcResize(fpuSizingProfile, fpuSizingIc, upOnly = true)
         // 2026-11-28, per explicit request (same as 3426): what an earlier part of this meal could not give in its window comes on top
-        val carried = WarsawCarryOver.take(token)
+        // 2026-12-24, per explicit request: a part takes at most its own size again, so a backlog spreads down the series
+        // instead of landing in one dose. What is over goes straight back for the part after this one.
+        val offered = WarsawCarryOver.take(token)
+        val carried = warsawCarryAllowed(planned, offered)
+        val overflow = Round.roundTo(offered - carried, 0.001)
+        if (overflow > 0.0) {
+            WarsawCarryOver.add(token, overflow)
+            aapsLogger.info(LTag.CORE, "Warsaw dose: $offered U offered, capped to $carried U, $overflow U left for the next part")
+        }
         val partPlanned = planned + carried
         if (carried > 0.0) aapsLogger.info(LTag.CORE, "Warsaw dose: $carried U carried from an earlier part")
         val sizedPlanned = Round.roundTo(partPlanned * icFactor, step)
@@ -1001,17 +1004,6 @@ class BolusWizard(
     private fun zeroBolusIds(timestamp: Long): IDs {
         val pump = activePlugin.activePump
         return IDs(pumpId = timestamp, pumpType = pump.model(), pumpSerial = pump.serialNumber())
-    }
-
-    /**
-     * Hands a part's units to the next part of the same meal instead of cancelling them (2026-12-24, per explicit request).
-     * Used when the sensor was down for the part's whole window: the units are owed for food already eaten, and a missing
-     * reading is no reason to drop them. It is not a cancelled dose, so it gets no cancel row.
-     */
-    private suspend fun carryToNextPart(token: Long, planned: Double, label: String, source: Sources) {
-        WarsawCarryOver.add(token, planned)
-        aapsLogger.info(LTag.CORE, "Warsaw dose $label: no BG for its whole window, $planned U carried to the next part")
-        warsawNote("D", planned, "no BG for its whole window, carried to the next part", source, fpuWhat(label, planned))
     }
 
     private suspend fun recordCancelledDose(label: String, amount: Double, reason: String, iobBaseline: Double, source: Sources, useIobRise: Boolean = true) {
@@ -1285,7 +1277,7 @@ class BolusWizard(
                     runWarsawDose(
                         d("planned"), d("iobBaseline"), source, token, l("firstDueAt"), entry["nextDueAt"]?.jsonPrimitive?.longOrNull,
                         b("retryLater", true), s("label"), initialDueAt = l("dueAt"), allowProfile50 = b("allowProfile50", false),
-                        deferralNotedAtStart = b("deferralNoted", false), noBgMinutesAtStart = i("noBgMinutes")
+                        deferralNotedAtStart = b("deferralNoted", false)
                     )
                 }
             }
