@@ -12,6 +12,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import app.aaps.core.interfaces.aps.configuredProfileRole
 import app.aaps.core.keys.StringKey
 import app.aaps.core.ui.compose.AapsSpacing
 import app.aaps.core.ui.compose.LocalAapsScale
@@ -64,6 +65,45 @@ private val steroidChipRoles = listOf(
 /** Every role the chip reads, so the chip can refresh when one of them changes (2026-12-06). */
 internal val tierChipRoleKeys: List<StringKey> = tierChipRoles.map { it.second } + steroidChipRoles.map { it.second } +
     listOf(StringKey.ApsAutoIsfStandardProfileName, StringKey.ApsAutoIsfLowProfileName)
+
+/**
+ * The tier a standing reduction would go back to, as "-A", "-B" or "-C", so the chip reads "tAL-B".
+ *
+ * 2026-12-23, per explicit request, to match 3426's chip. 3426 reads a saved role key; there is none here, because
+ * `restorationProfileName` works the restore profile out again each time. So this follows the same route it does:
+ * which ladder the running profile sits in, then that ladder's current role, then that role's tier. The ladders and
+ * both role names are preferences the chip already reads, and `configuredProfileRole` is the loop's own matcher, so
+ * this is the same answer rather than a second opinion.
+ *
+ * Empty when the running profile is in no ladder, when the role names no tier, or when no reduction is standing:
+ * outside a reduction nothing is going to be restored, so a tier here would be a promise the loop has not made. The
+ * loop also falls back to the running profile when the role names a profile that does not exist, and the running
+ * profile's own tier is already the chip's main label, so nothing is added for that case either.
+ */
+fun restoreTierSuffix(runningName: String, reductionRuns: Boolean, role: (StringKey) -> String): String {
+    if (!reductionRuns) return ""
+    val running = runningName.trim()
+    val standard = standardLadderKeys.map { role(it).trim() }
+    val low = lowLadderKeys.map { role(it).trim() }
+    val match = configuredProfileRole(running, standard, low) ?: return ""
+    val restoreKey = if (match.low) StringKey.ApsAutoIsfLowProfileName else StringKey.ApsAutoIsfStandardProfileName
+    val restoreName = role(restoreKey).trim()
+    if (restoreName.isEmpty()) return ""
+    val tier = tierChipRoles.firstOrNull { role(it.second).trim() == restoreName }?.first ?: return ""
+    return "-${tier[1]}"
+}
+
+/** The two ladders, in rung order, as the loop builds them. */
+private val standardLadderKeys = listOf(
+    StringKey.ApsAutoIsfStandard100ProfileName,
+    StringKey.ApsAutoIsfStandard105ProfileName,
+    StringKey.ApsAutoIsfStandard110ProfileName,
+)
+private val lowLadderKeys = listOf(
+    StringKey.ApsAutoIsfLow70ProfileName,
+    StringKey.ApsAutoIsfLow80ProfileName,
+    StringKey.ApsAutoIsfLow90ProfileName,
+)
 
 /**
  * The [TierChip] text for [runningName] (the running profile without percent or time shift); empty hides the chip.

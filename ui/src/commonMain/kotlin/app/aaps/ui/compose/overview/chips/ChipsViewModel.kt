@@ -383,7 +383,16 @@ class ChipsViewModel(
         viewModelScope.launch {
             val running = profileFunction.getOriginalProfileName()
             if (running.isBlank()) return@launch
-            tierChipText = tierChipLabel(running) { preferences.get(it) }
+            // Anything but a plain 100% means a reduction is standing. EPS carries no originalDuration here (a timed
+            // switch is a separate PS), and a timed 100% is not a reduction anyway, so these two say it.
+            val reductionRuns = (profileFunction.getProfile() as? ProfileSealed.EPS)?.value?.let {
+                it.originalPercentage != 100 || it.originalTimeshift != 0L
+            } == true
+            // The suffix hangs off a tier, never alone: with no tier the chip stays hidden, as it was before, rather
+            // than appearing as a bare "-B" on a setup whose roles name no tier profile.
+            val baseTier = tierChipLabel(running) { preferences.get(it) }
+            tierChipText = if (baseTier.isEmpty()) "" else
+                baseTier + restoreTierSuffix(running, reductionRuns) { preferences.get(it) }
         }
     }
 
