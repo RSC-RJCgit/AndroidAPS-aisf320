@@ -444,42 +444,42 @@ enum class StringKey(
         defaultedBySM = true,
         sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
     ),
-    ApsAutoIsfStandard100ProfileName(
+    ApsAutoIsfStandardTierAProfileName(
         key = "autoisf_standard100_profile_name",
         defaultValue = "",
         title = KeysStrings.pref_title_aps_standard100_profile_name,
         defaultedBySM = true,
         sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
     ),
-    ApsAutoIsfStandard105ProfileName(
+    ApsAutoIsfStandardTierBProfileName(
         key = "autoisf_standard105_profile_name",
         defaultValue = "",
         title = KeysStrings.pref_title_aps_standard105_profile_name,
         defaultedBySM = true,
         sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
     ),
-    ApsAutoIsfStandard110ProfileName(
+    ApsAutoIsfStandardTierCProfileName(
         key = "autoisf_standard110_profile_name",
         defaultValue = "",
         title = KeysStrings.pref_title_aps_standard110_profile_name,
         defaultedBySM = true,
         sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
     ),
-    ApsAutoIsfLow70ProfileName(
+    ApsAutoIsfLowTierAProfileName(
         key = "autoisf_low70_profile_name",
         defaultValue = "",
         title = KeysStrings.pref_title_aps_low70_profile_name,
         defaultedBySM = true,
         sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
     ),
-    ApsAutoIsfLow80ProfileName(
+    ApsAutoIsfLowTierBProfileName(
         key = "autoisf_low80_profile_name",
         defaultValue = "",
         title = KeysStrings.pref_title_aps_low80_profile_name,
         defaultedBySM = true,
         sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
     ),
-    ApsAutoIsfLow90ProfileName(
+    ApsAutoIsfLowTierCProfileName(
         key = "autoisf_low90_profile_name",
         defaultValue = "",
         title = KeysStrings.pref_title_aps_low90_profile_name,

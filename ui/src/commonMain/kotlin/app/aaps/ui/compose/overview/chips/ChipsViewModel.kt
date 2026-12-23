@@ -694,7 +694,7 @@ class ChipsViewModel(
         val profile = profileFunction.getProfile()
         val originalPercent = (profile as? ProfileSealed.EPS)?.value?.originalPercentage ?: profile?.percentage
         if (!tierC && originalPercent != 100) return actions
-        val profileName = if (tierC) preferences.get(StringKey.ApsAutoIsfStandard110ProfileName).trim() else profileFunction.getOriginalProfileName()
+        val profileName = if (tierC) preferences.get(StringKey.ApsAutoIsfStandardTierCProfileName).trim() else profileFunction.getOriginalProfileName()
         if (profileName == preferences.get(StringKey.ApsAutoIsfSteroid110ProfileName)) {
             actions += QuickLaunchAction.Steroid130
         }
@@ -748,12 +748,12 @@ class ChipsViewModel(
     fun codedProfileRoles(): List<CodedProfileRole> = listOf(
         CodedProfileRole("Standard current", StringKey.ApsAutoIsfStandardProfileName, optional = false, blockSteroidName = true),
         CodedProfileRole("Low current", StringKey.ApsAutoIsfLowProfileName, optional = false, blockSteroidName = true),
-        CodedProfileRole("Standard tier A", StringKey.ApsAutoIsfStandard100ProfileName, optional = true, blockSteroidName = true),
-        CodedProfileRole("Standard tier B", StringKey.ApsAutoIsfStandard105ProfileName, optional = true, blockSteroidName = true),
-        CodedProfileRole("Standard tier C", StringKey.ApsAutoIsfStandard110ProfileName, optional = true, blockSteroidName = true),
-        CodedProfileRole("Low tier A", StringKey.ApsAutoIsfLow70ProfileName, optional = true, blockSteroidName = true),
-        CodedProfileRole("Low tier B", StringKey.ApsAutoIsfLow80ProfileName, optional = true, blockSteroidName = true),
-        CodedProfileRole("Low tier C", StringKey.ApsAutoIsfLow90ProfileName, optional = true, blockSteroidName = true),
+        CodedProfileRole("Standard tier A", StringKey.ApsAutoIsfStandardTierAProfileName, optional = true, blockSteroidName = true),
+        CodedProfileRole("Standard tier B", StringKey.ApsAutoIsfStandardTierBProfileName, optional = true, blockSteroidName = true),
+        CodedProfileRole("Standard tier C", StringKey.ApsAutoIsfStandardTierCProfileName, optional = true, blockSteroidName = true),
+        CodedProfileRole("Low tier A", StringKey.ApsAutoIsfLowTierAProfileName, optional = true, blockSteroidName = true),
+        CodedProfileRole("Low tier B", StringKey.ApsAutoIsfLowTierBProfileName, optional = true, blockSteroidName = true),
+        CodedProfileRole("Low tier C", StringKey.ApsAutoIsfLowTierCProfileName, optional = true, blockSteroidName = true),
         CodedProfileRole("Steroid 100", StringKey.ApsAutoIsfSteroid100ProfileName, optional = false, blockSteroidName = false),
         CodedProfileRole("Steroid 110", StringKey.ApsAutoIsfSteroid110ProfileName, optional = false, blockSteroidName = false),
         CodedProfileRole("Steroid 130", StringKey.ApsAutoIsfSteroid130ProfileName, optional = false, blockSteroidName = false),

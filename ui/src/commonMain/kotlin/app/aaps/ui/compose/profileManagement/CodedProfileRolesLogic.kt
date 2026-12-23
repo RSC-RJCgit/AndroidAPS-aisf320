@@ -23,12 +23,12 @@ data class CodedProfileSave(
 fun stringKeyForCodedRole(key: String): StringKey = when (key) {
     StringKey.ApsAutoIsfStandardProfileName.key -> StringKey.ApsAutoIsfStandardProfileName
     StringKey.ApsAutoIsfLowProfileName.key -> StringKey.ApsAutoIsfLowProfileName
-    StringKey.ApsAutoIsfStandard100ProfileName.key -> StringKey.ApsAutoIsfStandard100ProfileName
-    StringKey.ApsAutoIsfStandard105ProfileName.key -> StringKey.ApsAutoIsfStandard105ProfileName
-    StringKey.ApsAutoIsfStandard110ProfileName.key -> StringKey.ApsAutoIsfStandard110ProfileName
-    StringKey.ApsAutoIsfLow70ProfileName.key -> StringKey.ApsAutoIsfLow70ProfileName
-    StringKey.ApsAutoIsfLow80ProfileName.key -> StringKey.ApsAutoIsfLow80ProfileName
-    StringKey.ApsAutoIsfLow90ProfileName.key -> StringKey.ApsAutoIsfLow90ProfileName
+    StringKey.ApsAutoIsfStandardTierAProfileName.key -> StringKey.ApsAutoIsfStandardTierAProfileName
+    StringKey.ApsAutoIsfStandardTierBProfileName.key -> StringKey.ApsAutoIsfStandardTierBProfileName
+    StringKey.ApsAutoIsfStandardTierCProfileName.key -> StringKey.ApsAutoIsfStandardTierCProfileName
+    StringKey.ApsAutoIsfLowTierAProfileName.key -> StringKey.ApsAutoIsfLowTierAProfileName
+    StringKey.ApsAutoIsfLowTierBProfileName.key -> StringKey.ApsAutoIsfLowTierBProfileName
+    StringKey.ApsAutoIsfLowTierCProfileName.key -> StringKey.ApsAutoIsfLowTierCProfileName
     StringKey.ApsAutoIsfSteroid100ProfileName.key -> StringKey.ApsAutoIsfSteroid100ProfileName
     StringKey.ApsAutoIsfSteroid110ProfileName.key -> StringKey.ApsAutoIsfSteroid110ProfileName
     StringKey.ApsAutoIsfSteroid130ProfileName.key -> StringKey.ApsAutoIsfSteroid130ProfileName
@@ -204,11 +204,11 @@ data class TierFillPlan(
 )
 
 fun tierProfileSpecs(): List<TierProfileSpec> = listOf(
-    TierProfileSpec(StringKey.ApsAutoIsfStandard105ProfileName.key, 130, "Standard tier B"),
-    TierProfileSpec(StringKey.ApsAutoIsfStandard110ProfileName.key, 150, "Standard tier C"),
-    TierProfileSpec(StringKey.ApsAutoIsfLow70ProfileName.key, 80, "Low tier A"),
-    TierProfileSpec(StringKey.ApsAutoIsfLow80ProfileName.key, 90, "Low tier B"),
-    TierProfileSpec(StringKey.ApsAutoIsfLow90ProfileName.key, 95, "Low tier C"),
+    TierProfileSpec(StringKey.ApsAutoIsfStandardTierBProfileName.key, 130, "Standard tier B"),
+    TierProfileSpec(StringKey.ApsAutoIsfStandardTierCProfileName.key, 150, "Standard tier C"),
+    TierProfileSpec(StringKey.ApsAutoIsfLowTierAProfileName.key, 80, "Low tier A"),
+    TierProfileSpec(StringKey.ApsAutoIsfLowTierBProfileName.key, 90, "Low tier B"),
+    TierProfileSpec(StringKey.ApsAutoIsfLowTierCProfileName.key, 95, "Low tier C"),
     TierProfileSpec(StringKey.ApsAutoIsfSteroid100ProfileName.key, 100, "Steroid tier A"),
     TierProfileSpec(StringKey.ApsAutoIsfSteroid110ProfileName.key, 110, "Steroid Profile110"),
     TierProfileSpec(StringKey.ApsAutoIsfSteroid130ProfileName.key, 130, "Steroid Profile130"),

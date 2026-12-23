@@ -2033,8 +2033,8 @@ class BolusWizard(
         val running = profileFunction.getOriginalProfileName().trim().lowercase()
         if (running.isEmpty()) return false
         val lowRoles = listOf(
-            StringKey.ApsAutoIsfLowProfileName, StringKey.ApsAutoIsfLow70ProfileName,
-            StringKey.ApsAutoIsfLow80ProfileName, StringKey.ApsAutoIsfLow90ProfileName,
+            StringKey.ApsAutoIsfLowProfileName, StringKey.ApsAutoIsfLowTierAProfileName,
+            StringKey.ApsAutoIsfLowTierBProfileName, StringKey.ApsAutoIsfLowTierCProfileName,
         )
         return lowRoles.any { key ->
             // String? on purpose: an unstubbed test mock returns null here

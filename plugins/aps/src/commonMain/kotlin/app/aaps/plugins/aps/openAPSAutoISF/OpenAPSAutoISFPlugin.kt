@@ -2429,7 +2429,7 @@ open class OpenAPSAutoISFPlugin(
             iob = iob,
             riseHold = riseHoldThisCycle || hpBudgetActiveNow,
         )
-        val standard110 = preferences.get(StringKey.ApsAutoIsfStandard110ProfileName)
+        val standard110 = preferences.get(StringKey.ApsAutoIsfStandardTierCProfileName)
         val caution = (statesOn && !states().inState("MJ", "NOMJremains")) ||
             (standard110.isNotEmpty() && profileName == standard110) ||
             (!stepBrakesOffNow && steps30 > 200)
@@ -3356,7 +3356,8 @@ open class OpenAPSAutoISFPlugin(
 
     /**
      * Takes the floor off and puts the saved tier back, at the end of the day window or once glucose is under 7.5 mmol/L,
-     * whichever comes first. A role changed by hand since the floor went on keeps its new value, and a saved name that is no
+     * whichever comes first. It only acts while the tier it set is still the one in force; a tier moved since makes it
+     * stand down instead. A role changed by hand since the floor went on keeps its new value, and a saved name that is no
      * longer a stored profile is not written back (the same rules as the tier C revert).
      */
     private suspend fun revertDayTierBFloor(now: Long, bg: Double, minuteOfDay: Int) {
@@ -3365,6 +3366,17 @@ open class OpenAPSAutoISFPlugin(
         val dayOver = !inDayTierBFloorWindow(minuteOfDay)
         val raisedLow = preferences.get(StringKey.ApsAutoIsfLowProfileName).trim()
         val raisedStandard = preferences.get(StringKey.ApsAutoIsfStandardProfileName).trim()
+        // 2026-12-24, per explicit request: the floor only puts a tier back while the tier it set is still the one in
+        // force. A tier moved since -- by hand, or by a hypo reset that drops every role to tier A -- wins, and the
+        // floor just stands down. Writing a saved tier over it would undo a later decision made on better information.
+        val liveIndex = sharedRoleLadderIndex(raisedStandard, raisedLow, standardLadderNames(), lowLadderNames())
+        if (liveIndex != 1) {
+            preferences.put(BooleanNonKey.ApsAutoIsfDayTierBFloorActive, false)
+            preferences.put(StringNonKey.ApsAutoIsfDayTierBFloorPrevLow, "")
+            preferences.put(StringNonKey.ApsAutoIsfDayTierBFloorPrevStandard, "")
+            aapsLogger.debug(LTag.APS, "Day tier B floor stood down: role tier is now $liveIndex, not the tier B it set")
+            return
+        }
         val savedLow = preferences.get(StringNonKey.ApsAutoIsfDayTierBFloorPrevLow).trim()
         val savedStandard = preferences.get(StringNonKey.ApsAutoIsfDayTierBFloorPrevStandard).trim()
         val store = profileRepository.profile.value ?: return
@@ -3450,6 +3462,16 @@ open class OpenAPSAutoISFPlugin(
         if (!preferences.get(BooleanNonKey.ApsAutoIsfStuckHighTierCActive) || bg >= 135.1) return
         val escalatedLow = preferences.get(StringKey.ApsAutoIsfLowProfileName).trim()
         val escalatedStandard = preferences.get(StringKey.ApsAutoIsfStandardProfileName).trim()
+        // 2026-12-24, per explicit request: only put roles back while the tier this escalation set is still the one in
+        // force. A tier moved since -- by hand, or by a hypo reset to tier A -- wins, and this stands down.
+        val liveIndex = sharedRoleLadderIndex(escalatedStandard, escalatedLow, standardLadderNames(), lowLadderNames())
+        if (liveIndex != 2) {
+            preferences.put(BooleanNonKey.ApsAutoIsfStuckHighTierCActive, false)
+            preferences.put(StringNonKey.ApsAutoIsfStuckHighPrevLow, "")
+            preferences.put(StringNonKey.ApsAutoIsfStuckHighPrevStandard, "")
+            aapsLogger.debug(LTag.APS, "Stuck high tier C stood down: role tier is now $liveIndex, not the tier C it set")
+            return
+        }
         val savedLow = preferences.get(StringNonKey.ApsAutoIsfStuckHighPrevLow).trim()
         val savedStandard = preferences.get(StringNonKey.ApsAutoIsfStuckHighPrevStandard).trim()
         val store = profileRepository.profile.value ?: return
@@ -3595,12 +3617,12 @@ open class OpenAPSAutoISFPlugin(
                 roleValues = mapOf(
                     StringKey.ApsAutoIsfStandardProfileName.key to preferences.get(StringKey.ApsAutoIsfStandardProfileName),
                     StringKey.ApsAutoIsfLowProfileName.key to preferences.get(StringKey.ApsAutoIsfLowProfileName),
-                    StringKey.ApsAutoIsfStandard100ProfileName.key to preferences.get(StringKey.ApsAutoIsfStandard100ProfileName),
-                    StringKey.ApsAutoIsfStandard105ProfileName.key to preferences.get(StringKey.ApsAutoIsfStandard105ProfileName),
-                    StringKey.ApsAutoIsfStandard110ProfileName.key to preferences.get(StringKey.ApsAutoIsfStandard110ProfileName),
-                    StringKey.ApsAutoIsfLow70ProfileName.key to preferences.get(StringKey.ApsAutoIsfLow70ProfileName),
-                    StringKey.ApsAutoIsfLow80ProfileName.key to preferences.get(StringKey.ApsAutoIsfLow80ProfileName),
-                    StringKey.ApsAutoIsfLow90ProfileName.key to preferences.get(StringKey.ApsAutoIsfLow90ProfileName),
+                    StringKey.ApsAutoIsfStandardTierAProfileName.key to preferences.get(StringKey.ApsAutoIsfStandardTierAProfileName),
+                    StringKey.ApsAutoIsfStandardTierBProfileName.key to preferences.get(StringKey.ApsAutoIsfStandardTierBProfileName),
+                    StringKey.ApsAutoIsfStandardTierCProfileName.key to preferences.get(StringKey.ApsAutoIsfStandardTierCProfileName),
+                    StringKey.ApsAutoIsfLowTierAProfileName.key to preferences.get(StringKey.ApsAutoIsfLowTierAProfileName),
+                    StringKey.ApsAutoIsfLowTierBProfileName.key to preferences.get(StringKey.ApsAutoIsfLowTierBProfileName),
+                    StringKey.ApsAutoIsfLowTierCProfileName.key to preferences.get(StringKey.ApsAutoIsfLowTierCProfileName),
                 ),
                 profileNames = names,
             )
@@ -3717,7 +3739,7 @@ open class OpenAPSAutoISFPlugin(
             lowRungs = lowRungs,
             standardRungs = standardRungs,
             lowCurrent = lowCurrent,
-            standardAnchor = preferences.get(StringKey.ApsAutoIsfStandard100ProfileName).trim(),
+            standardAnchor = preferences.get(StringKey.ApsAutoIsfStandardTierAProfileName).trim(),
             standardCurrent = standardCurrent,
         ) ?: return false
         if (lowCurrent == names.first && standardCurrent == names.second) return false
@@ -4968,13 +4990,13 @@ open class OpenAPSAutoISFPlugin(
     // The Standard and Low roles a "SetRole <prefKey>=<profile>" Note can name.
     private val setRoleNoteKeys = listOf(
         StringKey.ApsAutoIsfStandardProfileName,
-        StringKey.ApsAutoIsfStandard100ProfileName,
-        StringKey.ApsAutoIsfStandard105ProfileName,
-        StringKey.ApsAutoIsfStandard110ProfileName,
+        StringKey.ApsAutoIsfStandardTierAProfileName,
+        StringKey.ApsAutoIsfStandardTierBProfileName,
+        StringKey.ApsAutoIsfStandardTierCProfileName,
         StringKey.ApsAutoIsfLowProfileName,
-        StringKey.ApsAutoIsfLow70ProfileName,
-        StringKey.ApsAutoIsfLow80ProfileName,
-        StringKey.ApsAutoIsfLow90ProfileName,
+        StringKey.ApsAutoIsfLowTierAProfileName,
+        StringKey.ApsAutoIsfLowTierBProfileName,
+        StringKey.ApsAutoIsfLowTierCProfileName,
         // 2026-10-08: the six Steroid roles, as in 3426's setRoleNoteKeys. A client's role picker can name them, and this app ignored
         // those notes before.
         StringKey.ApsAutoIsfSteroid100ProfileName,
@@ -5033,12 +5055,12 @@ open class OpenAPSAutoISFPlugin(
 
     private fun setRoleKeyForIndex(oneBasedIndex: Int): StringKey? = listOf(
         StringKey.ApsAutoIsfStandardProfileName,
-        StringKey.ApsAutoIsfStandard105ProfileName,
-        StringKey.ApsAutoIsfStandard110ProfileName,
+        StringKey.ApsAutoIsfStandardTierBProfileName,
+        StringKey.ApsAutoIsfStandardTierCProfileName,
         StringKey.ApsAutoIsfLowProfileName,
-        StringKey.ApsAutoIsfLow70ProfileName,
-        StringKey.ApsAutoIsfLow80ProfileName,
-        StringKey.ApsAutoIsfLow90ProfileName,
+        StringKey.ApsAutoIsfLowTierAProfileName,
+        StringKey.ApsAutoIsfLowTierBProfileName,
+        StringKey.ApsAutoIsfLowTierCProfileName,
     ).getOrNull(oneBasedIndex - 1)
 
     private fun applySetRole(roleKey: StringKey, profileName: String): Boolean {
@@ -5067,12 +5089,12 @@ open class OpenAPSAutoISFPlugin(
     private fun roleKeyForBlankFill(key: String): StringKey? = when (key) {
         StringKey.ApsAutoIsfStandardProfileName.key -> StringKey.ApsAutoIsfStandardProfileName
         StringKey.ApsAutoIsfLowProfileName.key -> StringKey.ApsAutoIsfLowProfileName
-        StringKey.ApsAutoIsfStandard100ProfileName.key -> StringKey.ApsAutoIsfStandard100ProfileName
-        StringKey.ApsAutoIsfStandard105ProfileName.key -> StringKey.ApsAutoIsfStandard105ProfileName
-        StringKey.ApsAutoIsfStandard110ProfileName.key -> StringKey.ApsAutoIsfStandard110ProfileName
-        StringKey.ApsAutoIsfLow70ProfileName.key -> StringKey.ApsAutoIsfLow70ProfileName
-        StringKey.ApsAutoIsfLow80ProfileName.key -> StringKey.ApsAutoIsfLow80ProfileName
-        StringKey.ApsAutoIsfLow90ProfileName.key -> StringKey.ApsAutoIsfLow90ProfileName
+        StringKey.ApsAutoIsfStandardTierAProfileName.key -> StringKey.ApsAutoIsfStandardTierAProfileName
+        StringKey.ApsAutoIsfStandardTierBProfileName.key -> StringKey.ApsAutoIsfStandardTierBProfileName
+        StringKey.ApsAutoIsfStandardTierCProfileName.key -> StringKey.ApsAutoIsfStandardTierCProfileName
+        StringKey.ApsAutoIsfLowTierAProfileName.key -> StringKey.ApsAutoIsfLowTierAProfileName
+        StringKey.ApsAutoIsfLowTierBProfileName.key -> StringKey.ApsAutoIsfLowTierBProfileName
+        StringKey.ApsAutoIsfLowTierCProfileName.key -> StringKey.ApsAutoIsfLowTierCProfileName
         else -> null
     }
 
@@ -5564,7 +5586,7 @@ open class OpenAPSAutoISFPlugin(
      */
     private suspend fun profileStrengthNow(): Double {
         val current = profileFunction.getProfile()
-        val tierA = preferences.get(StringKey.ApsAutoIsfStandard100ProfileName).trim()
+        val tierA = preferences.get(StringKey.ApsAutoIsfStandardTierAProfileName).trim()
             .ifEmpty { preferences.get(StringKey.ApsAutoIsfStandardProfileName).trim() }
         val reference = tierA.takeIf { it.isNotEmpty() }?.let { profileRepository.profile.value?.getSpecificProfile(it) }
             ?.let { ProfileSealed.Pure(value = it, activePlugin = null) }
@@ -5748,7 +5770,7 @@ open class OpenAPSAutoISFPlugin(
         if (preferences.get(BooleanNonKey.ApsAutoIsfOldPodInsReqBoostActive) && !tempTargetSet) {
             val baseline = preferences.get(DoubleKey.ApsAutoIsfSmbDeliveryBaseline)
             putBoostSmbRatio(baseline * 1.3)
-            val standard110 = preferences.get(StringKey.ApsAutoIsfStandard110ProfileName).trim()
+            val standard110 = preferences.get(StringKey.ApsAutoIsfStandardTierCProfileName).trim()
             // 2026-11-14, per explicit request (v3 Live 12 Nov: ~170 per-minute switches): switch only when Standard110 is not
             // already running, and not within 35 min of LowBgTierAReset acting (recent-low caution wins over this rescue).
             // 2026-11-28, per explicit request (same as 3426): no switch to Standard110 while a Steroid profile runs (SMB x1.3 still applies)
@@ -6482,7 +6504,7 @@ open class OpenAPSAutoISFPlugin(
         val lowCurrent = preferences.get(StringKey.ApsAutoIsfLowProfileName).trim()
         val standardCurrent = preferences.get(StringKey.ApsAutoIsfStandardProfileName).trim()
         val names = sharedRungNames(index, lowRungs, standardRungs, lowCurrent,
-            preferences.get(StringKey.ApsAutoIsfStandard100ProfileName).trim(), standardCurrent) ?: return false
+            preferences.get(StringKey.ApsAutoIsfStandardTierAProfileName).trim(), standardCurrent) ?: return false
         val (newLow, newStandard) = names
         val store = profileRepository.profile.value ?: return false
         if (store.getSpecificProfile(newLow) == null || store.getSpecificProfile(newStandard) == null) return false
@@ -7436,10 +7458,10 @@ open class OpenAPSAutoISFPlugin(
         preferences.put(BooleanKey.ApsAutoIsfSteroidsUseTierC, true)
         val steroid = name.trim()
         if (steroid.isBlank() || profileRepository.profile.value?.getSpecificProfile(steroid) == null) return
-        val before = preferences.get(StringKey.ApsAutoIsfStandard110ProfileName).trim()
+        val before = preferences.get(StringKey.ApsAutoIsfStandardTierCProfileName).trim()
         if (before == steroid) return
         if (preferences.get(StringNonKey.ApsAutoIsfSteroidTierCSaved).isBlank()) preferences.put(StringNonKey.ApsAutoIsfSteroidTierCSaved, before)
-        preferences.put(StringKey.ApsAutoIsfStandard110ProfileName, steroid)
+        preferences.put(StringKey.ApsAutoIsfStandardTierCProfileName, steroid)
         sendAutoSms("Steroids: tier C $before -> $steroid", noteTag = true)
         carePortalNote("StTierC", smsText = lastSmsText)
         aapsLogger.debug(LTag.APS, "Steroids use tier C: tier C $before -> $steroid")
@@ -7452,11 +7474,11 @@ open class OpenAPSAutoISFPlugin(
     private suspend fun restoreTierCAfterSteroids(now: Long, always: Boolean = false) {
         val saved = preferences.get(StringNonKey.ApsAutoIsfSteroidTierCSaved).trim()
         if (saved.isBlank() && !always) return
-        val steroid = preferences.get(StringKey.ApsAutoIsfStandard110ProfileName).trim()
+        val steroid = preferences.get(StringKey.ApsAutoIsfStandardTierCProfileName).trim()
         val onLow = profileFunction.getOriginalProfileName().trim() in lowLadderNames()
         val tierB = (if (onLow) lowLadderNames() else standardLadderNames())[1]
         if (tierB.isNotBlank()) writeNamedPercent(now, tierB, 100, 0, "StOffTierB", reassertSame = true)
-        if (saved.isNotBlank()) preferences.put(StringKey.ApsAutoIsfStandard110ProfileName, saved)
+        if (saved.isNotBlank()) preferences.put(StringKey.ApsAutoIsfStandardTierCProfileName, saved)
         preferences.put(StringNonKey.ApsAutoIsfSteroidTierCSaved, "")
         sendAutoSms("Steroids Off: tier C $steroid -> $saved, profile $tierB", noteTag = true)
         carePortalNote("StTierCBack", smsText = lastSmsText)
@@ -7495,7 +7517,7 @@ open class OpenAPSAutoISFPlugin(
         val index = sourceRoleRung(standardCurrent, lowCurrent, roleRunningName(running), standardRungs, lowRungs)
         if (index < 0) return false
         val (newLow, newStandard) = sharedRungNames(index, lowRungs, standardRungs, lowCurrent,
-            preferences.get(StringKey.ApsAutoIsfStandard100ProfileName).trim(), standardCurrent) ?: return false
+            preferences.get(StringKey.ApsAutoIsfStandardTierAProfileName).trim(), standardCurrent) ?: return false
         val store = profileRepository.profile.value ?: return false
         if (store.getSpecificProfile(newLow) == null || store.getSpecificProfile(newStandard) == null) return false
         val target = if (toLow) newLow else newStandard
@@ -7517,11 +7539,11 @@ open class OpenAPSAutoISFPlugin(
         val switchAt = preferences.get(LongNonKey.ApsAutoIsfMjStandardSwitchAt)
         preferences.put(LongNonKey.ApsAutoIsfMjStandardSwitchAt, 0L)
         if (switchAt <= 0L || isMjNight(minuteOfDay)) return
-        val mjTierA = preferences.get(StringKey.ApsAutoIsfStandard100ProfileName).trim()
+        val mjTierA = preferences.get(StringKey.ApsAutoIsfStandardTierAProfileName).trim()
         val running = persistenceLayer.getProfileSwitchActiveAt(now) ?: return
         if (running.profileName != mjTierA || abs(running.timestamp - switchAt) > 60_000L) return
         applyMjStandardTierA()   // MJ is off now: Standard tier A goes back to the usual profile
-        if (preferences.get(StringKey.ApsAutoIsfStandard100ProfileName).trim() == mjTierA) return
+        if (preferences.get(StringKey.ApsAutoIsfStandardTierAProfileName).trim() == mjTierA) return
         if (switchToRoleAtSharedTier(now, toLow = false, note = "AutoISF: $automation back to Standard tier A"))
             aapsLogger.info(LTag.APS, "$automation: back to Standard tier A")
     }
@@ -7555,9 +7577,9 @@ open class OpenAPSAutoISFPlugin(
         fun norm(name: String) = name.trim().lowercase()
         val running = norm(original)
         val tierRoles = listOf(
-            "tAS" to StringKey.ApsAutoIsfStandard100ProfileName, "tBS" to StringKey.ApsAutoIsfStandard105ProfileName,
-            "tCS" to StringKey.ApsAutoIsfStandard110ProfileName, "tAL" to StringKey.ApsAutoIsfLow70ProfileName,
-            "tBL" to StringKey.ApsAutoIsfLow80ProfileName, "tCL" to StringKey.ApsAutoIsfLow90ProfileName,
+            "tAS" to StringKey.ApsAutoIsfStandardTierAProfileName, "tBS" to StringKey.ApsAutoIsfStandardTierBProfileName,
+            "tCS" to StringKey.ApsAutoIsfStandardTierCProfileName, "tAL" to StringKey.ApsAutoIsfLowTierAProfileName,
+            "tBL" to StringKey.ApsAutoIsfLowTierBProfileName, "tCL" to StringKey.ApsAutoIsfLowTierCProfileName,
         )
         val steroidRoles = listOf(
             "St100" to StringKey.ApsAutoIsfSteroid100ProfileName, "St110" to StringKey.ApsAutoIsfSteroid110ProfileName,
@@ -7583,15 +7605,15 @@ open class OpenAPSAutoISFPlugin(
     }
 
     private fun lowLadderNames(): List<String> = listOf(
-        preferences.get(StringKey.ApsAutoIsfLow70ProfileName).trim(),
-        preferences.get(StringKey.ApsAutoIsfLow80ProfileName).trim(),
-        preferences.get(StringKey.ApsAutoIsfLow90ProfileName).trim(),
+        preferences.get(StringKey.ApsAutoIsfLowTierAProfileName).trim(),
+        preferences.get(StringKey.ApsAutoIsfLowTierBProfileName).trim(),
+        preferences.get(StringKey.ApsAutoIsfLowTierCProfileName).trim(),
     )
 
     private fun standardLadderNames(): List<String> = listOf(
-        preferences.get(StringKey.ApsAutoIsfStandard100ProfileName).trim(),
-        preferences.get(StringKey.ApsAutoIsfStandard105ProfileName).trim(),
-        preferences.get(StringKey.ApsAutoIsfStandard110ProfileName).trim(),
+        preferences.get(StringKey.ApsAutoIsfStandardTierAProfileName).trim(),
+        preferences.get(StringKey.ApsAutoIsfStandardTierBProfileName).trim(),
+        preferences.get(StringKey.ApsAutoIsfStandardTierCProfileName).trim(),
     )
 
     // 2026-11-25, per explicit request (same as 3426): any Activity-reason temp target, glucose at or under 8.5 mmol/L,
@@ -7617,7 +7639,7 @@ open class OpenAPSAutoISFPlugin(
         if (steroidManaged()) return
         val prevStandard = preferences.get(StringKey.ApsAutoIsfStandardProfileName).trim()
         val prevLow = preferences.get(StringKey.ApsAutoIsfLowProfileName).trim()
-        val lowA = preferences.get(StringKey.ApsAutoIsfLow70ProfileName).trim().ifBlank { prevLow }
+        val lowA = preferences.get(StringKey.ApsAutoIsfLowTierAProfileName).trim().ifBlank { prevLow }
         if (prevStandard.isBlank() || lowA.isBlank()) return
         // The effective-profile event moves both roles to Tier A, as for any role switch.
         if (!switchToStandardFor(lowA, 0, now, "AutoISF: activity Tier A Low", reassertSame = true)) {
@@ -8283,18 +8305,18 @@ open class OpenAPSAutoISFPlugin(
     private fun applyMjStandardTierA() {
         val store = states()
         val mjOn = mjTierLimitOn()
-        val tierA = preferences.get(StringKey.ApsAutoIsfStandard100ProfileName).trim()
-        val lowC = preferences.get(StringKey.ApsAutoIsfLow90ProfileName).trim()
+        val tierA = preferences.get(StringKey.ApsAutoIsfStandardTierAProfileName).trim()
+        val lowC = preferences.get(StringKey.ApsAutoIsfLowTierCProfileName).trim()
         val own = preferences.get(StringNonKey.ApsAutoIsfStandardTierAOwnName)
         if (mjOn) {
             if (tierA.isEmpty() || lowC.isEmpty() || tierA == lowC) return
             preferences.put(StringNonKey.ApsAutoIsfStandardTierAOwnName, tierA)
-            preferences.put(StringKey.ApsAutoIsfStandard100ProfileName, lowC)
+            preferences.put(StringKey.ApsAutoIsfStandardTierAProfileName, lowC)
             aapsLogger.info(LTag.APS, "MJ ${store.getState("MJ")}: Standard tier A set to the Low tier C profile '$lowC' (was '$tierA')")
         } else if (own.isNotEmpty()) {
             // Only if MJ's choice is still there: a profile the user picked meanwhile stays
             if (tierA == lowC) {
-                preferences.put(StringKey.ApsAutoIsfStandard100ProfileName, own)
+                preferences.put(StringKey.ApsAutoIsfStandardTierAProfileName, own)
                 aapsLogger.info(LTag.APS, "MJ ended: Standard tier A back to '$own'")
             }
             preferences.put(StringNonKey.ApsAutoIsfStandardTierAOwnName, "")

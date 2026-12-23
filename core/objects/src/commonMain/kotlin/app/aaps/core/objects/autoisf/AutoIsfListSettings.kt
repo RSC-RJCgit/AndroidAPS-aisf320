@@ -14,14 +14,14 @@ import app.aaps.core.keys.readTier
 import app.aaps.core.keys.tierSummary
 
 internal val standardTierRoleKeys = listOf(
-    StringKey.ApsAutoIsfStandard100ProfileName,
-    StringKey.ApsAutoIsfStandard105ProfileName,
-    StringKey.ApsAutoIsfStandard110ProfileName,
+    StringKey.ApsAutoIsfStandardTierAProfileName,
+    StringKey.ApsAutoIsfStandardTierBProfileName,
+    StringKey.ApsAutoIsfStandardTierCProfileName,
 )
 internal val lowTierRoleKeys = listOf(
-    StringKey.ApsAutoIsfLow70ProfileName,
-    StringKey.ApsAutoIsfLow80ProfileName,
-    StringKey.ApsAutoIsfLow90ProfileName,
+    StringKey.ApsAutoIsfLowTierAProfileName,
+    StringKey.ApsAutoIsfLowTierBProfileName,
+    StringKey.ApsAutoIsfLowTierCProfileName,
 )
 internal val autoIsfProfileRoleKeys = listOf(
     StringKey.ApsAutoIsfStandardProfileName,

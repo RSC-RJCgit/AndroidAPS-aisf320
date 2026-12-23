@@ -44,12 +44,12 @@ fun TierChip(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) 
 }
 
 private val tierChipRoles = listOf(
-    "tAS" to StringKey.ApsAutoIsfStandard100ProfileName,
-    "tBS" to StringKey.ApsAutoIsfStandard105ProfileName,
-    "tCS" to StringKey.ApsAutoIsfStandard110ProfileName,
-    "tAL" to StringKey.ApsAutoIsfLow70ProfileName,
-    "tBL" to StringKey.ApsAutoIsfLow80ProfileName,
-    "tCL" to StringKey.ApsAutoIsfLow90ProfileName,
+    "tAS" to StringKey.ApsAutoIsfStandardTierAProfileName,
+    "tBS" to StringKey.ApsAutoIsfStandardTierBProfileName,
+    "tCS" to StringKey.ApsAutoIsfStandardTierCProfileName,
+    "tAL" to StringKey.ApsAutoIsfLowTierAProfileName,
+    "tBL" to StringKey.ApsAutoIsfLowTierBProfileName,
+    "tCL" to StringKey.ApsAutoIsfLowTierCProfileName,
 )
 
 private val steroidChipRoles = listOf(
@@ -95,14 +95,14 @@ fun restoreTierSuffix(runningName: String, reductionRuns: Boolean, role: (String
 
 /** The two ladders, in rung order, as the loop builds them. */
 private val standardLadderKeys = listOf(
-    StringKey.ApsAutoIsfStandard100ProfileName,
-    StringKey.ApsAutoIsfStandard105ProfileName,
-    StringKey.ApsAutoIsfStandard110ProfileName,
+    StringKey.ApsAutoIsfStandardTierAProfileName,
+    StringKey.ApsAutoIsfStandardTierBProfileName,
+    StringKey.ApsAutoIsfStandardTierCProfileName,
 )
 private val lowLadderKeys = listOf(
-    StringKey.ApsAutoIsfLow70ProfileName,
-    StringKey.ApsAutoIsfLow80ProfileName,
-    StringKey.ApsAutoIsfLow90ProfileName,
+    StringKey.ApsAutoIsfLowTierAProfileName,
+    StringKey.ApsAutoIsfLowTierBProfileName,
+    StringKey.ApsAutoIsfLowTierCProfileName,
 )
 
 /**

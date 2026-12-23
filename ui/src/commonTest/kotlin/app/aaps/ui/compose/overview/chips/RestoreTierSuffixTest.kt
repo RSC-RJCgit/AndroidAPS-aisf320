@@ -8,12 +8,12 @@ class RestoreTierSuffixTest {
 
     // A whole set of roles: the running profile is Low tier A, and the current Low role is Low tier B
     private val roles = mapOf(
-        StringKey.ApsAutoIsfStandard100ProfileName to "Std100",
-        StringKey.ApsAutoIsfStandard105ProfileName to "Std105",
-        StringKey.ApsAutoIsfStandard110ProfileName to "Std110",
-        StringKey.ApsAutoIsfLow70ProfileName to "Low70",
-        StringKey.ApsAutoIsfLow80ProfileName to "Low80",
-        StringKey.ApsAutoIsfLow90ProfileName to "Low90",
+        StringKey.ApsAutoIsfStandardTierAProfileName to "Std100",
+        StringKey.ApsAutoIsfStandardTierBProfileName to "Std105",
+        StringKey.ApsAutoIsfStandardTierCProfileName to "Std110",
+        StringKey.ApsAutoIsfLowTierAProfileName to "Low70",
+        StringKey.ApsAutoIsfLowTierBProfileName to "Low80",
+        StringKey.ApsAutoIsfLowTierCProfileName to "Low90",
         StringKey.ApsAutoIsfLowProfileName to "Low80",
         StringKey.ApsAutoIsfStandardProfileName to "Std105",
     )
