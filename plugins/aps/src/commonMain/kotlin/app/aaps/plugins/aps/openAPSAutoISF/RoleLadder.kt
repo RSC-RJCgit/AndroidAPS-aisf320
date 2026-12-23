@@ -24,6 +24,25 @@ internal fun hypoTierDropBlocked(eventMinuteOfDay: Int, steps60: Int): Boolean =
 internal const val DAY_TIER_B_FLOOR_START_MINUTE = 9 * 60
 internal const val DAY_TIER_B_FLOOR_END_MINUTE = 23 * 60
 
+/** Glucose above which the floor goes on: 8.0 mmol/L. */
+internal const val DAY_TIER_B_FLOOR_ON_MGDL = 144.1
+/** The short delta the floor needs as well: 0.2 mmol/L. */
+internal const val DAY_TIER_B_FLOOR_ON_SHORT_DELTA_MGDL = 3.6
+/** Glucose under which the floor comes off again, before the day window ends: 7.5 mmol/L. */
+internal const val DAY_TIER_B_FLOOR_OFF_MGDL = 135.1
+
+internal fun inDayTierBFloorWindow(minuteOfDay: Int): Boolean =
+    minuteOfDay in DAY_TIER_B_FLOOR_START_MINUTE until DAY_TIER_B_FLOOR_END_MINUTE
+
+// Whether glucose and its trend, inside the day window, call for the tier B floor. The other guards
+// (a recent low, a hypo alarm still unwinding, an MJ tier limit, the tier already being B or C) are checked by the caller.
+internal fun dayTierBFloorDue(minuteOfDay: Int, bg: Double, shortDelta: Double): Boolean =
+    inDayTierBFloorWindow(minuteOfDay) && bg > DAY_TIER_B_FLOOR_ON_MGDL && shortDelta >= DAY_TIER_B_FLOOR_ON_SHORT_DELTA_MGDL
+
+// Whether a floor that is on has run its course: the day window has ended, or glucose has come back under 7.5 mmol/L.
+internal fun dayTierBFloorOver(minuteOfDay: Int, bg: Double): Boolean =
+    !inDayTierBFloorWindow(minuteOfDay) || bg < DAY_TIER_B_FLOOR_OFF_MGDL
+
 // Overnight lows are often sensor compression, so hypo events between 01:00 and 07:00 are ignored.
 internal fun inHypoIgnoreWindow(minuteOfDay: Int): Boolean = minuteInWindow(minuteOfDay, 60, 7 * 60)
 

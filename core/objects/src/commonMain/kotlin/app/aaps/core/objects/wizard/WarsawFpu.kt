@@ -137,16 +137,17 @@ fun warsawBgMissing(glucoseMgdl: Double?, ageMs: Long?): Boolean =
 
 /**
  * The deadline for a part held only because the sensor is missing. An earlier part keeps the ordinary window, because
- * what it cannot give is carried to the next part instead of being dropped. The last part has nowhere to carry to, so it
- * waits up to [WARSAW_NO_BG_MAX_WAIT_MINUTES] after its own due time.
+ * what it cannot give is carried to the next part instead of being dropped. The last part has nowhere to carry to, so its
+ * own 30 minute window grows by the minutes it has already spent waiting, up to [WARSAW_NO_BG_MAX_WAIT_MINUTES] of them
+ * (2026-12-24, per explicit request: the same arithmetic the 3426 app uses, so the two builds wait the same length).
  */
-fun warsawNoBgDeadlineMs(firstDueAt: Long, nextDueAt: Long?): Long =
+fun warsawNoBgDeadlineMs(firstDueAt: Long, nextDueAt: Long?, noBgMinutesWaited: Int = 0): Long =
     if (nextDueAt != null) warsawRetryDeadlineMs(firstDueAt, nextDueAt)
-    else firstDueAt + WARSAW_NO_BG_MAX_WAIT_MINUTES * MS_PER_MINUTE
+    else firstDueAt + (WARSAW_LAST_DOSE_WINDOW_MINUTES + noBgMinutesWaited.coerceAtMost(WARSAW_NO_BG_MAX_WAIT_MINUTES)) * MS_PER_MINUTE
 
 /** True when one more re-check still falls inside [warsawNoBgDeadlineMs]. */
-fun warsawCanRetryNoBg(now: Long, firstDueAt: Long, nextDueAt: Long?): Boolean =
-    now + WARSAW_RETRY_MINUTES * MS_PER_MINUTE <= warsawNoBgDeadlineMs(firstDueAt, nextDueAt)
+fun warsawCanRetryNoBg(now: Long, firstDueAt: Long, nextDueAt: Long?, noBgMinutesWaited: Int = 0): Boolean =
+    now + WARSAW_RETRY_MINUTES * MS_PER_MINUTE <= warsawNoBgDeadlineMs(firstDueAt, nextDueAt, noBgMinutesWaited)
 
 /** Amount as it is written in a care portal note: two decimals, for example 1.30. */
 fun warsawNoteAmount(units: Double): String {

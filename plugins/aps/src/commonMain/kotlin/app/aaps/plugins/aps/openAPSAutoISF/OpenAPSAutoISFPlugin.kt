@@ -3303,8 +3303,7 @@ open class OpenAPSAutoISFPlugin(
      */
     private suspend fun applyDayTierBFloor(now: Long, bg: Double, shortDelta: Double, minuteOfDay: Int) {
         if (preferences.get(BooleanNonKey.ApsAutoIsfDayTierBFloorActive)) return
-        if (minuteOfDay !in DAY_TIER_B_FLOOR_START_MINUTE until DAY_TIER_B_FLOOR_END_MINUTE) return
-        if (bg <= 144.1 /* 8.0 mmol */ || shortDelta < 3.6 /* 0.2 mmol */) return
+        if (!dayTierBFloorDue(minuteOfDay, bg, shortDelta)) return
         if (!runMarks.ready(RunMark.DAY_TIER_B_FLOOR, 30, now)) return
         // The same guards its neighbours use: no low in the last hour, no hypo alarm still unwinding, and no MJ tier limit.
         if (recentLowBgMgdl(now) < 72.1 /* 4.0 mmol */) {
@@ -3362,8 +3361,8 @@ open class OpenAPSAutoISFPlugin(
      */
     private suspend fun revertDayTierBFloor(now: Long, bg: Double, minuteOfDay: Int) {
         if (!preferences.get(BooleanNonKey.ApsAutoIsfDayTierBFloorActive)) return
-        val dayOver = minuteOfDay !in DAY_TIER_B_FLOOR_START_MINUTE until DAY_TIER_B_FLOOR_END_MINUTE
-        if (!dayOver && bg >= 135.1 /* 7.5 mmol */) return
+        if (!dayTierBFloorOver(minuteOfDay, bg)) return
+        val dayOver = !inDayTierBFloorWindow(minuteOfDay)
         val raisedLow = preferences.get(StringKey.ApsAutoIsfLowProfileName).trim()
         val raisedStandard = preferences.get(StringKey.ApsAutoIsfStandardProfileName).trim()
         val savedLow = preferences.get(StringNonKey.ApsAutoIsfDayTierBFloorPrevLow).trim()

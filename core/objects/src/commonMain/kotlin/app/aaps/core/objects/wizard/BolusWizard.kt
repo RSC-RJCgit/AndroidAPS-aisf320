@@ -678,11 +678,15 @@ class BolusWizard(
         initialDueAt: Long = firstDueAt,
         allowProfile50: Boolean = false,
         deferralNotedAtStart: Boolean = false,
+        noBgMinutesAtStart: Int = 0,
     ) {
         // 2026-11-22, per explicit request: saved while it waits, so it survives an app restart (see PendingFollowUps). A dose that
         // ends normally is removed; one the app was killed in stays saved and is taken back at the next start.
         val pendingKey = PendingFollowUps.newKey(token, "fpu")
-        runWarsawDoseChecks(planned, iobBaseline, source, token, firstDueAt, nextDueAt, retryLater, label, initialDueAt, allowProfile50, deferralNotedAtStart, pendingKey)
+        runWarsawDoseChecks(
+            planned, iobBaseline, source, token, firstDueAt, nextDueAt, retryLater, label, initialDueAt, allowProfile50, deferralNotedAtStart,
+            pendingKey, noBgMinutesAtStart
+        )
         PendingFollowUps.remove(preferences, pendingKey)
     }
 
@@ -699,16 +703,20 @@ class BolusWizard(
         allowProfile50: Boolean,
         deferralNotedAtStart: Boolean,
         pendingKey: String,
+        noBgMinutesAtStart: Int,
     ) {
         var dueAt = initialDueAt
         var deferralNoted = deferralNotedAtStart
         // True while the only thing stopping this part is a missing or stale reading, so the window must not cancel it.
         var noBgHold = false
+        // How long this part has already waited on a missing sensor. The last part's window grows by it.
+        var noBgMinutes = noBgMinutesAtStart
         while (true) {
             if (trioLater == null) PendingFollowUps.save(preferences, pendingKey, pendingEntry("fpu", token, source) {
                 put("planned", planned); put("iobBaseline", iobBaseline); put("firstDueAt", firstDueAt); nextDueAt?.let { put("nextDueAt", it) }
                 put("retryLater", retryLater); put("label", label); put("dueAt", dueAt); put("allowProfile50", allowProfile50)
                 put("deferralNoted", deferralNoted); put("fpuSizingIc", fpuSizingIc); put("fpuSizingProfile", fpuSizingProfile)
+                put("noBgMinutes", noBgMinutes)
             })
             // Wait for the due time in steps of at most 2 minutes, so a newer confirm cancels this dose at once.
             while (true) {
@@ -735,13 +743,13 @@ class BolusWizard(
                 if (wait <= 0L) break
                 delay(min(wait, 120_000L))
             }
-            val deadline = if (noBgHold) warsawNoBgDeadlineMs(firstDueAt, nextDueAt) else warsawRetryDeadlineMs(firstDueAt, nextDueAt)
+            val deadline = if (noBgHold) warsawNoBgDeadlineMs(firstDueAt, nextDueAt, noBgMinutes) else warsawRetryDeadlineMs(firstDueAt, nextDueAt)
             if (dateUtil.now() > deadline) {
                 if (noBgHold && nextDueAt != null) {
                     carryToNextPart(token, planned, label, source)
                     return
                 }
-                val expired = if (noBgHold) "no BG for $WARSAW_NO_BG_MAX_WAIT_MINUTES min" else "retry window expired"
+                val expired = if (noBgHold) "no BG for $noBgMinutes min" else "retry window expired"
                 warsawNote("C", planned, expired, source, fpuWhat(label, planned))
                 recordCancelledDose(label, planned, expired, iobBaseline, source, useIobRise = false)
                 return
@@ -779,8 +787,12 @@ class BolusWizard(
             // An IOB-rise hold (2026-11-20) waits and is checked again like the insulinReq cap
             val capWait = reason.startsWith("insulinReq") || reason.startsWith("IOB rose") || reason == WARSAW_NO_BG
             noBgHold = reason == WARSAW_NO_BG
-            val canRetry = if (noBgHold) warsawCanRetryNoBg(now, firstDueAt, nextDueAt) else warsawCanRetry(now, firstDueAt, nextDueAt)
+            // The window counts the re-check that is about to be scheduled, as the 3426 app does.
+            val noBgWaited = if (noBgHold) noBgMinutes + WARSAW_RETRY_MINUTES else noBgMinutes
+            val canRetry =
+                if (noBgHold) warsawCanRetryNoBg(now, firstDueAt, nextDueAt, noBgWaited) else warsawCanRetry(now, firstDueAt, nextDueAt)
             if ((retryLater || capWait) && canRetry) {
+                noBgMinutes = noBgWaited
                 aapsLogger.info(LTag.CORE, "Warsaw dose deferred: $reason, checking again in $WARSAW_RETRY_MINUTES min")
                 if (!deferralNoted) {
                     warsawNote("D", planned, "checked again every $WARSAW_RETRY_MINUTES min: $reason", source, fpuWhat(label, planned))
@@ -1273,7 +1285,7 @@ class BolusWizard(
                     runWarsawDose(
                         d("planned"), d("iobBaseline"), source, token, l("firstDueAt"), entry["nextDueAt"]?.jsonPrimitive?.longOrNull,
                         b("retryLater", true), s("label"), initialDueAt = l("dueAt"), allowProfile50 = b("allowProfile50", false),
-                        deferralNotedAtStart = b("deferralNoted", false)
+                        deferralNotedAtStart = b("deferralNoted", false), noBgMinutesAtStart = i("noBgMinutes")
                     )
                 }
             }
