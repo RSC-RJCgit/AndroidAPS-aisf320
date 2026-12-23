@@ -1266,7 +1266,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         if (preferences.get(BooleanKey.ApsAutoIsfDayTierBFloorActive)) return
         if (sharedRoleLadderIndex() != 0) return
         if (!isTimeBetween(9, 0, 23, 0) || !readyToRun("DayTierBFloor", 30)) return
-        if (bgMgdl <= 144.1 /* 8.0 mmol */ || shortDeltaMgdl < 3.6 /* 0.2 mmol */) return
+        if (!dayTierBFloorBgTrigger(bgMgdl, shortDeltaMgdl)) return
         if (preferences.get(BooleanKey.ApsAutoIsfStuckHighTierCActive)) return
         if (preferences.get(BooleanKey.ApsAutoIsfProfileBatchRevertEnabled) || preferences.get(BooleanKey.ApsAutoIsfProfileBatchRevertCEnabled)) return
         if (hypoRoleRevertConditionActive()) {
@@ -1296,7 +1296,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     private fun dayTierBFloorOff(bgMgdl: Double) {
         if (!preferences.get(BooleanKey.ApsAutoIsfDayTierBFloorActive)) return
         val dayOver = !isTimeBetween(9, 0, 23, 0)
-        if (!dayOver && bgMgdl >= 135.1 /* 7.5 mmol */) return
+        if (!dayOver && !dayTierBFloorBgRelease(bgMgdl)) return
         val raisedLow = preferences.get(StringKey.ApsAutoIsfLowProfileName)
         val raisedStandard = preferences.get(StringKey.ApsAutoIsfStandardProfileName)
         val savedLow = preferences.get(StringKey.ApsAutoIsfDayTierBFloorPrevLowRole)

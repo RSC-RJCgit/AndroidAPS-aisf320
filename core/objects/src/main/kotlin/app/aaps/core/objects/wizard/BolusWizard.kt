@@ -2380,8 +2380,7 @@ class BolusWizard @Inject constructor(
             // A check failed at/after the due time: re-check in 10 min unless that would be inside the last 10 min before the
             // next FPU part is due (30 min after its own due time for the last part), in which case drop it as expired.
             // The dose stays counted in the Warsaw pending total while it waits. onExpired runs only on that final drop.
-            val noBgGrace = T.mins(noBgMinutes.coerceAtMost(WARSAW_NO_BG_MAX_WAIT_MINUTES).toLong()).msecs()
-            val doseDeadline = nextDueAt?.let { it - T.mins(10).msecs() } ?: (firstDueAt + T.mins(30).msecs() + noBgGrace)
+            val doseDeadline = warsawDoseDeadlineMs(firstDueAt, nextDueAt, noBgMinutes)
             if (dateUtil.now() > doseDeadline) {
                 cancelDoseNote(fpuWhat(label, dose), dose, "retry window expired", label, iobBaseline, useIobRise = false)
                 decrementWarsawPendingRemaining(dose)
@@ -2402,8 +2401,7 @@ class BolusWizard @Inject constructor(
             ) {
                 val retryAt = dateUtil.now() + T.mins(10).msecs()
                 val waited = if (noBg) noBgMinutes + 10 else noBgMinutes
-                val deadline = nextDueAt?.let { it - T.mins(10).msecs() }
-                    ?: (firstDueAt + T.mins(30).msecs() + T.mins(waited.coerceAtMost(WARSAW_NO_BG_MAX_WAIT_MINUTES).toLong()).msecs())
+                val deadline = warsawDoseDeadlineMs(firstDueAt, nextDueAt, waited)
                 if ((retryLater || forceRetry || noBg) && retryAt <= deadline) {
                     aapsLogger.info(LTag.CORE, "DelayedDose($label): $logReason — deferring ${dose}U, re-check at ${dateUtil.timeString(retryAt)} (window ends ${dateUtil.timeString(deadline)})")
                     if (!deferNoted) deferDoseNote(fpuWhat(label, dose), dose, noteReason)
@@ -2464,7 +2462,7 @@ class BolusWizard @Inject constructor(
             // 2026-12-24, per explicit request: no reading at all, or one older than WARSAW_BG_MAX_AGE_MINUTES, is its own
             // reason. A sensor that is down says nothing about whether this part should be given, so it is never cancelled
             // for it. Three readings' worth of age, so two may be lost.
-            val sensorGap = gs == null || (dateUtil.now() - gs.date) > T.mins(WARSAW_BG_MAX_AGE_MINUTES.toLong()).msecs()
+            val sensorGap = warsawSensorGap(gs?.glucose, gs?.let { dateUtil.now() - it.date })
             if (sensorGap) {
                 deferOrCancel("no BGL or sensor", "no BGL or sensor", noBg = true)
                 return@postDelayed
