@@ -178,15 +178,15 @@ private fun TopBarBgValue(info: BgInfoData, compact: Boolean, large: Boolean, on
     val largeScale = if (LocalLargeQuickLaunchLandscape.current) 1.25f else TOP_BAR_BG_LARGE_SCALE
     val config = LocalConfig.current
     val pump = LocalPreferences.current.observe(StringNonKey.ActivePluginPump).collectAsStateWithLifecycle().value
-    val color = when (info.bgRange) {
-        BgRange.HIGH     -> AapsTheme.generalColors.bgHigh
-        BgRange.IN_RANGE -> when {
-            config.AAPSCLIENT2 -> Color(0xFF009CFF)
-            config.AAPSCLIENT1 -> Color.Yellow
-            config.APS && (!config.PUMPDRIVERS || pump == "VirtualPumpPlugin") -> Color.Magenta
-            else -> AapsTheme.generalColors.bgInRange
-        }
-        BgRange.LOW      -> AapsTheme.generalColors.bgLow
+    // 2026-12-23, per explicit request: one colour per build, which an alert never changes, so this number says at a
+    // glance which app is on screen. Client 1 is orange (was yellow). The range colours were only ever applied here,
+    // and the big BG circle still colours itself by range, so nothing is lost: the low and high signal stays where
+    // it is read. isOutdated still strikes the number through, which is not a colour.
+    val color = when {
+        config.AAPSCLIENT2 -> Color(0xFF009CFF)
+        config.AAPSCLIENT1 -> TOP_BAR_BG_CLIENT1_COLOR
+        config.APS && (!config.PUMPDRIVERS || pump == "VirtualPumpPlugin") -> Color.Magenta
+        else -> AapsTheme.generalColors.bgInRange
     }
     Text(
         text = info.bgText,
@@ -202,3 +202,6 @@ private fun TopBarBgValue(info: BgInfoData, compact: Boolean, large: Boolean, on
 }
 
 private const val TOP_BAR_BG_LARGE_SCALE = 1.9f
+
+/** Client 1's top bar BG colour (2026-12-23, per explicit request): orange, so the build is clear at a glance. */
+private val TOP_BAR_BG_CLIENT1_COLOR = Color(0xFFFF9800)
