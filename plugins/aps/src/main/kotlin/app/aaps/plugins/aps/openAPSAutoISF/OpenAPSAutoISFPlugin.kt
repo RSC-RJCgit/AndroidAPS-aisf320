@@ -187,6 +187,9 @@ private const val REARM_MAX = 3
 /** How long after Shower12 the slow-rise blocks stay out (2026-12-17, per explicit request), the same 15 minutes the SMB cap uses. */
 private const val SHOWER_BLOCK_MINUTES = 15L
 
+/** Shower12 stays out of the 30 minutes after a hypo or compression warning (2026-12-23, per explicit request). */
+private const val SHOWER_WARNING_BLOCK_MINUTES = 30L
+
 /** StuckRisingSlowly's timed percent switch (2026-12-17, per explicit request), the same pairing RecentPod already uses. */
 private const val SLOW_RISE_PERCENT = 130
 
@@ -8631,7 +8634,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         // --- Shower12: drops iobTH to 12% during quiet morning rise (no steps, no COB, long post-bolus) ---
         // 5-min floor throttle added on top of the preconditions (see readyToRun() usage note).
         if (readyToRun("Shower12", 5) && profile_percentage > 50 && iobThresholdPercent > 12
-            && steroidsOffGate()) {
+            && steroidsOffGate() && !hypoOrCompressionWarningWithin(dateUtil.now(), SHOWER_WARNING_BLOCK_MINUTES)) {
             val g  = glucoseStatus.glucose
             val d  = glucoseStatus.delta
             val sd = glucoseStatus.shortAvgDelta
@@ -12464,6 +12467,22 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     private fun compressionSuspectedWithin(now: Long, minutes: Long): Boolean {
         val raisedAt = preferences.get(LongKey.ApsAutoIsfCompressionSuspectAt)
         return raisedAt > 0L && now - raisedAt in 0..T.mins(minutes).msecs()
+    }
+
+    /**
+     * Any hypo or compression warning in the last [minutes] minutes.
+     *
+     * 2026-12-23, per explicit request: Shower12 must not drop iobTH to 12 just after one of these. Covers the
+     * suspected compression low (CompSusp), its rebound (CompConf, the recovery), the gentle warning
+     * (GentleHypoRisk) and the two hypo alarms. A fall that was really the sensor being lain on, or a hypo the
+     * loop has just warned about, is not a shower, and 12% is the least protective iobTH there is.
+     */
+    private fun hypoOrCompressionWarningWithin(now: Long, minutes: Long): Boolean {
+        val window = T.mins(minutes).msecs()
+        fun recent(at: Long) = at > 0L && now - at in 0..window
+        if (recent(preferences.get(LongKey.ApsAutoIsfCompressionSuspectAt))) return true
+        if (recent(preferences.get(LongKey.ApsAutoIsfCompressionConfirmedAt))) return true
+        return listOf("GentleHypoRisk", "AlarmHypo1", "AlarmHypo2").any { recent(lastRunTimestamps[it] ?: 0L) }
     }
 
     private fun compressionWarningWithinHour(now: Long): Boolean {
