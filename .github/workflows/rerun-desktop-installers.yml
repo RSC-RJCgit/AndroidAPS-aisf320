@@ -1,0 +1,56 @@
+# The arm64 desktop installer jobs ask for a GitHub-hosted Apple silicon runner (macos-latest).
+# That pool is much smaller than the Intel one, so the jobs often wait without ever getting a
+# runner and GitHub cancels them after about 15 minutes. Nothing is wrong with the build: the
+# same run usually passes when it is started again an hour later, once the pool has room.
+#
+# This workflow looks for those cancelled jobs every hour and starts them again, up to two extra
+# tries. It runs on Ubuntu and only calls the GitHub API, so it never uses a Mac and cannot hold
+# up a TestFlight build on the self-hosted runner.
+#
+# A schedule only fires on the branch that is the repository default at the time, so this file is kept
+# on both the v3 and the v4 branch. Only the default branch's copy runs, so they cannot both fire, and
+# the hourly check keeps working on the day the default moves from one to the other. Keep them equal.
+name: Rerun desktop installers
+
+on:
+  schedule:
+    # Not on the hour: GitHub delays schedules that everyone asks for at once.
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+jobs:
+  rerun:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Start the cancelled macOS installer jobs again
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          since=$(date -u -d '12 hours ago' +%Y-%m-%dT%H:%M:%SZ)
+          # Runs of the installer workflow that ended badly in the last 12 hours and have not been
+          # tried three times yet. A run that is still going is left alone.
+          runs=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow windows-msi.yml \
+            --status completed --limit 30 \
+            --json databaseId,attempt,createdAt,conclusion \
+            --jq ".[] | select(.createdAt > \"$since\") | select(.attempt < 3) \
+                      | select(.conclusion == \"failure\" or .conclusion == \"cancelled\") | .databaseId")
+          if [ -z "$runs" ]; then
+            echo "Nothing to start again."
+            exit 0
+          fi
+          printf '%s\n' "$runs" | while read -r id; do
+            # Only the macOS jobs that never finished. A job that really failed to build is left
+            # alone, because starting it again would only fail the same way.
+            jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs" --paginate \
+              --jq '.jobs[] | select(.conclusion == "cancelled") | select(.name | contains("macOS")) | .id')
+            printf '%s\n' "$jobs" | while read -r job; do
+              [ -n "$job" ] || continue
+              echo "Run $id: starting job $job again"
+              gh run rerun --repo "$GITHUB_REPOSITORY" --job "$job" || echo "Run $id: job $job could not be started again"
+            done
+          done

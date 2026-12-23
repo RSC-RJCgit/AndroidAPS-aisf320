@@ -75,6 +75,7 @@ open class PointsWithLabelGraphSeries<E : DataPointWithLabelInterface> : BaseSer
         // HistoryBrowseActivity before each draw): no values, of the SMB marks only the bottom arrows with their dose shafts (and
         // the Tier 3 boost's arrow at the BG dot), no zero or protein/fat
         // bolus arrows, no peak labels, no dose check dots, and of the therapy events only the Tier 3 boost "B" announcement.
+        // The red steps arrows are drawn here as well (2026-12-24, per explicit request): they were left out until then.
         // The caller also leaves the rows and notes series out. Graph 5 adds none of these, so it stays as it is.
         var simpleGraphs: Boolean = false
 
@@ -85,8 +86,7 @@ open class PointsWithLabelGraphSeries<E : DataPointWithLabelInterface> : BaseSer
         internal fun hiddenInSimpleGraphs(value: DataPointWithLabelInterface): Boolean = when {
             value.shape == Shape.HOUR_PEAK || value.shape == Shape.IOB_PEAK || value.shape == Shape.IOB_PEAK_MAIN_BOTTOM ||
                 value.shape == Shape.ACTIVITY_PEAK || value.shape == Shape.DOSE_CHECK_DOT ||
-                value.shape == Shape.INSULIN_COLUMNS_TITLE || value.shape == Shape.EXTENDEDBOLUS ||
-                value.shape == Shape.STEP_CUT_ONLY -> true
+                value.shape == Shape.INSULIN_COLUMNS_TITLE || value.shape == Shape.EXTENDEDBOLUS -> true
             value.shape == Shape.BOLUS                  -> value.isFpuDose || (value as? BolusDataPoint)?.data?.amount == 0.0
             value is TherapyEventDataPoint              -> !(value.shape == Shape.ANNOUNCEMENT && value.label.trim() == UAM_BOOST_GRAPH_ANNOUNCEMENT)
             else                                        -> false
@@ -425,8 +425,8 @@ open class PointsWithLabelGraphSeries<E : DataPointWithLabelInterface> : BaseSer
                     // Steps arrow (2026-10-29, per explicit request): red, mirrored tip to tip on the baseline arrowhead,
                     // rising into the green band. Its shaft is the insulin step counts took off this SMB, same scale.
                     val stepCutUnits = value.stepCutShaftMultiplier
-                    // Simple graphs: no steps arrow
-                    if (stepCutUnits > 0 && !simpleGraphs) {
+                    // Simple graphs show it too (2026-12-24, per explicit request)
+                    if (stepCutUnits > 0) {
                         val savedColor = mPaint.color
                         mPaint.color = STEP_CUT_ARROW_COLOR
                         mPaint.strokeWidth = 0f
@@ -485,9 +485,9 @@ open class PointsWithLabelGraphSeries<E : DataPointWithLabelInterface> : BaseSer
                     }
                 } else if (value.shape == Shape.STEP_CUT_ONLY) {
                     // 2026-11-24: steps stopped this loop's SMB entirely. The same red arrow as under an SMB (see Shape.SMB),
-                    // tip on the baseline, with nothing else. Simple graphs: none, like the SMB steps arrow.
+                    // tip on the baseline, with nothing else. Simple graphs show it too, like the SMB steps arrow.
                     val stepCutUnits = value.stepCutShaftMultiplier
-                    if (stepCutUnits > 0 && !simpleGraphs) {
+                    if (stepCutUnits > 0) {
                         mPaint.color = STEP_CUT_ARROW_COLOR
                         mPaint.strokeWidth = 0f
                         mPaint.style = Paint.Style.FILL_AND_STROKE
