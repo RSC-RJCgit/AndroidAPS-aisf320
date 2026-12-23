@@ -5,8 +5,8 @@ import org.junit.jupiter.api.Test
 
 /**
  * A missing BGL or a dead sensor says nothing about whether an FPU part should be given, so it must not cancel the part
- * (2026-12-24, per explicit request). An earlier part keeps its units for the next one, and the last part waits up to
- * [WARSAW_NO_BG_MAX_WAIT_MINUTES] on top of its own 30 minutes.
+ * (2026-12-24, per explicit request). The whole series slides out together instead: every part keeps its own units and
+ * the 30 minute spacing survives the gap. What a part is handed for other reasons is capped at its own size again.
  */
 class WarsawNoBgTest {
 
@@ -28,39 +28,52 @@ class WarsawNoBgTest {
     }
 
     /**
-     * An earlier part still stops 10 minutes before the next one is due, because its units go to that part rather than
-     * being lost. Only the last part, which has nowhere to hand them on to, waits longer.
+     * An 8 part series with the sensor down when part 5 is due at 150, back 60 minutes later. Every part moves by the
+     * same hour, so part 5 goes at 210, part 6 at 240, part 7 at 270 and part 8 at 300, with its last check at 330.
      */
     @Test
-    fun anEarlierPartKeepsItsOwnWindow() {
-        val firstDueAt = 60 * minute
-        val nextDueAt = 90 * minute
-        assertThat(warsawDoseDeadlineMs(firstDueAt, nextDueAt)).isEqualTo(nextDueAt - 10 * minute)
-        // The minutes already spent waiting do not stretch an earlier part's window.
-        assertThat(warsawDoseDeadlineMs(firstDueAt, nextDueAt, noBgMinutesWaited = 90)).isEqualTo(nextDueAt - 10 * minute)
+    fun theWholeSeriesMovesByTheLengthOfTheGap() {
+        val slide = 60 * minute
+        val slidDue = (1..8).map { it * 30 * minute + slide }
+        assertThat(slidDue.drop(4).map { it / minute }).containsExactly(210L, 240L, 270L, 300L).inOrder()
+        for (i in 1 until slidDue.size) assertThat(slidDue[i] - slidDue[i - 1]).isEqualTo(30 * minute)
+        // Each part's window moves with it: part 5 still stops 10 minutes before part 6, and part 8 keeps its own 30.
+        assertThat(warsawDoseDeadlineMs(slidDue[4], slidDue[5])).isEqualTo(230 * minute)
+        assertThat(warsawDoseDeadlineMs(slidDue[7], null)).isEqualTo(330 * minute)
     }
 
     @Test
-    fun theLastPartGrowsItsWindowWhileItWaitsAndStopsAtTwoHours() {
-        val firstDueAt = 60 * minute
-        assertThat(warsawDoseDeadlineMs(firstDueAt, nextDueAt = null)).isEqualTo(firstDueAt + 30 * minute)
-        assertThat(warsawDoseDeadlineMs(firstDueAt, nextDueAt = null, noBgMinutesWaited = 10)).isEqualTo(firstDueAt + 40 * minute)
-        assertThat(WARSAW_NO_BG_MAX_WAIT_MINUTES).isEqualTo(120)
-        assertThat(warsawDoseDeadlineMs(firstDueAt, nextDueAt = null, noBgMinutesWaited = 120)).isEqualTo(firstDueAt + 150 * minute)
-        // Past the cap the window stops growing.
-        assertThat(warsawDoseDeadlineMs(firstDueAt, nextDueAt = null, noBgMinutesWaited = 300)).isEqualTo(firstDueAt + 150 * minute)
+    fun theWindowsAreUnchangedWhenNothingHasSlid() {
+        val firstDueAt = 150 * minute
+        assertThat(warsawDoseDeadlineMs(firstDueAt, 180 * minute)).isEqualTo(170 * minute)
+        assertThat(warsawDoseDeadlineMs(firstDueAt, null)).isEqualTo(180 * minute)
     }
 
-    /** The re-check is 10 minutes out, so each wait adds 10 and the last one that still fits starts at +120. */
+    /**
+     * A part takes at most its own size again from what an earlier part could not give. The rest goes to the part after
+     * it, so a backlog spreads down the series instead of arriving in one dose.
+     */
     @Test
-    fun theLastPartRetriesUntilTheCapIsReached() {
-        val firstDueAt = 60 * minute
-        for (waited in 0..120 step 10) {
-            val retryAt = firstDueAt + (waited + 10) * minute
-            assertThat(retryAt <= warsawDoseDeadlineMs(firstDueAt, null, waited + 10)).isTrue()
+    fun aPartTakesAtMostItsOwnSizeAgain() {
+        assertThat(warsawCarryAllowed(0.3, 0.9)).isEqualTo(0.3)
+        assertThat(warsawCarryAllowed(0.3, 0.2)).isEqualTo(0.2)
+        assertThat(warsawCarryAllowed(0.3, 0.3)).isEqualTo(0.3)
+        assertThat(warsawCarryAllowed(0.3, 0.0)).isEqualTo(0.0)
+        for (carried in listOf(0.0, 0.05, 0.3, 1.0, 5.0)) {
+            assertThat(0.3 + warsawCarryAllowed(0.3, carried)).isAtMost(2 * 0.3 + 0.000001)
         }
-        // One wait past the cap, and the re-check falls outside the window that no longer grows.
-        val past = firstDueAt + 170 * minute
-        assertThat(past > warsawDoseDeadlineMs(firstDueAt, null, 130)).isTrue()
+    }
+
+    /** Three parts' worth offered to a 0.2 U part is paid out 0.2 at a time, not all at once. */
+    @Test
+    fun aBacklogSpreadsOverTheFollowingParts() {
+        var pot = 0.6
+        val taken = mutableListOf<Double>()
+        repeat(4) {
+            val carried = warsawCarryAllowed(0.2, pot)
+            taken.add(Math.round(carried * 100) / 100.0)
+            pot -= carried
+        }
+        assertThat(taken).containsExactly(0.2, 0.2, 0.2, 0.0).inOrder()
     }
 }

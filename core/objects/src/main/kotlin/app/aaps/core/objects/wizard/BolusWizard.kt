@@ -1504,6 +1504,7 @@ class BolusWizard @Inject constructor(
         if (leftover != null) {
             FpuMovedTokens.add(leftover.token)
             FpuCarryOver.take(leftover.token)
+            FpuSeriesSlide.clear(leftover.token)
             PendingFollowUps.removeFpuParts(preferences, leftover.token)
         }
         val myScheduleToken = ScheduledDoseSupersession.bump()
@@ -2326,11 +2327,7 @@ class BolusWizard @Inject constructor(
         nextDueAt: Long? = null,
         firstDueAt: Long = deliverAt,
         deferNoted: Boolean = false,
-        retryLater: Boolean = true,
-        // 2026-12-24, per explicit request: how long this part has already waited because there was no BGL at all, or the
-        // newest reading was stale. Those waits never cancel a part: an earlier part hands its units to the next one, and
-        // the last part keeps its window open for up to WARSAW_NO_BG_MAX_WAIT_MINUTES. See the sensor gap handling below.
-        noBgMinutes: Int = 0
+        retryLater: Boolean = true
     ) {
         val pendingKey = "$myScheduleToken|fpu|$label"
         PendingFollowUps.save(preferences, pendingKey, pendingEntry("fpu", myScheduleToken).apply {
@@ -2373,14 +2370,18 @@ class BolusWizard @Inject constructor(
             // pump/superbolus checks below run only when this dose is actually due, so a transient condition
             // (e.g. a short 50% profile switch) can't cancel doses that aren't due for hours -- previously
             // fpu1..fpu4 (due 1h apart) were all cancelled together by one switch minutes after scheduling.
-            if (dateUtil.now() < deliverAt) {
-                scheduleSingleDelayedDose(dose, delayMins, label, schedulingPct, iobBaseline, myScheduleToken, deliverAt, isLast, nextDueAt, firstDueAt, deferNoted, retryLater)
+            // 2026-12-24, per explicit request: an earlier part of this meal may be waiting on the sensor. While it is, the
+            // whole series moves out together, so this part keeps its own units and its 30 minute spacing.
+            val slide = FpuSeriesSlide.get(myScheduleToken)
+            val slidDeliverAt = max(deliverAt, firstDueAt + slide)
+            if (dateUtil.now() < slidDeliverAt) {
+                scheduleSingleDelayedDose(dose, delayMins, label, schedulingPct, iobBaseline, myScheduleToken, slidDeliverAt, isLast, nextDueAt, firstDueAt, deferNoted, retryLater)
                 return@postDelayed
             }
             // A check failed at/after the due time: re-check in 10 min unless that would be inside the last 10 min before the
             // next FPU part is due (30 min after its own due time for the last part), in which case drop it as expired.
             // The dose stays counted in the Warsaw pending total while it waits. onExpired runs only on that final drop.
-            val doseDeadline = warsawDoseDeadlineMs(firstDueAt, nextDueAt, noBgMinutes)
+            val doseDeadline = warsawDoseDeadlineMs(firstDueAt + slide, nextDueAt?.plus(slide))
             if (dateUtil.now() > doseDeadline) {
                 cancelDoseNote(fpuWhat(label, dose), dose, "retry window expired", label, iobBaseline, useIobRise = false)
                 decrementWarsawPendingRemaining(dose)
@@ -2400,19 +2401,14 @@ class BolusWizard @Inject constructor(
                 noBg: Boolean = false, onExpired: (() -> Unit)? = null
             ) {
                 val retryAt = dateUtil.now() + T.mins(10).msecs()
-                val waited = if (noBg) noBgMinutes + 10 else noBgMinutes
-                val deadline = warsawDoseDeadlineMs(firstDueAt, nextDueAt, waited)
-                if ((retryLater || forceRetry || noBg) && retryAt <= deadline) {
+                // A missing sensor never ends a part. It moves this part on by one re-check and takes the rest of the
+                // series with it, so no dose is dropped and none is made bigger (2026-12-24, per explicit request).
+                if (noBg) FpuSeriesSlide.raiseTo(myScheduleToken, retryAt - firstDueAt)
+                val deadline = warsawDoseDeadlineMs(firstDueAt + FpuSeriesSlide.get(myScheduleToken), nextDueAt?.plus(FpuSeriesSlide.get(myScheduleToken)))
+                if ((retryLater || forceRetry || noBg) && (noBg || retryAt <= deadline)) {
                     aapsLogger.info(LTag.CORE, "DelayedDose($label): $logReason — deferring ${dose}U, re-check at ${dateUtil.timeString(retryAt)} (window ends ${dateUtil.timeString(deadline)})")
                     if (!deferNoted) deferDoseNote(fpuWhat(label, dose), dose, noteReason)
-                    scheduleSingleDelayedDose(dose, delayMins, label, schedulingPct, iobBaseline, myScheduleToken, retryAt, isLast, nextDueAt, firstDueAt, true, retryLater, waited)
-                } else if (noBg && nextDueAt != null) {
-                    // The units are owed for food already eaten, and a dead sensor is no reason to drop them, so they go on
-                    // to the next part of this meal instead of being cancelled (2026-12-24, per explicit request).
-                    FpuCarryOver.add(myScheduleToken, dose)
-                    aapsLogger.info(LTag.CORE, "DelayedDose($label): $logReason for its whole window — ${dose}U carried to the next part")
-                    deferDoseNote(fpuWhat(label, dose), dose, "$noteReason, carried to the next part")
-                    decrementWarsawPendingRemaining(dose)
+                    scheduleSingleDelayedDose(dose, delayMins, label, schedulingPct, iobBaseline, myScheduleToken, retryAt, isLast, nextDueAt, firstDueAt, true, retryLater)
                 } else {
                     aapsLogger.info(LTag.CORE, "DelayedDose($label): $logReason — ${if (retryLater) "retry window over, " else ""}cancelling ${dose}U")
                     onExpired?.invoke()
@@ -2488,7 +2484,14 @@ class BolusWizard @Inject constructor(
             // this part (see ProfileIcResize). What the cap leaves goes back in the sized units below.
             val (icFactor, icNote) = partIcResize(fpuSizingProfile, fpuSizingIc, upOnly = true)
             // 2026-11-28, per explicit request: what an earlier part of this meal could not give in its own window comes on top
-            val carried = FpuCarryOver.take(myScheduleToken)
+            // 2026-12-24, per explicit request: a part takes at most its own size again, so a backlog spreads down the
+            // series instead of landing in one dose. What is over goes straight back for the part after this one.
+            val offered = FpuCarryOver.take(myScheduleToken)
+            val carried = warsawCarryAllowed(dose, offered)
+            if (offered - carried > 0.0) {
+                FpuCarryOver.add(myScheduleToken, offered - carried)
+                aapsLogger.info(LTag.CORE, "DelayedDose($label): ${offered}U offered, capped to ${carried}U, the rest waits for the next part")
+            }
             val partDose = dose + carried
             val carriedNote = if (carried >= pumpStep / 2.0) " Includes ${decimalFormatter.to2Decimal(carried * icFactor)}U carried from an earlier part." else ""
             val sizedDose = partDose * icFactor
@@ -2715,6 +2718,29 @@ internal object FpuCarryOver {
     @Synchronized fun take(token: Long): Double = carry.remove(token) ?: 0.0
 
     @Synchronized fun peek(token: Long): Double = carry[token] ?: 0.0
+}
+
+/**
+ * How far one meal's protein/fat series has slid, in milliseconds, while a part waited on a missing sensor
+ * (2026-12-24, per explicit request). The parts behind the one that is waiting read the same slide, so the series moves
+ * together and its 30 minute spacing survives the gap. Nothing is carried and no part grows. There is no limit on the
+ * slide: it ends when the sensor comes back, or when a newer entry takes the waiting parts over. In memory only; each
+ * part also saves its own slid time, so a restart resumes them where they had moved to.
+ */
+internal object FpuSeriesSlide {
+
+    private val slide = HashMap<Long, Long>()
+
+    /** Moves the series to at least [ms]; an earlier part's larger slide is never undone by a later one. */
+    @Synchronized fun raiseTo(token: Long, ms: Long) {
+        if (ms > 0L && ms > (slide[token] ?: 0L)) slide[token] = ms
+    }
+
+    @Synchronized fun get(token: Long): Long = slide[token] ?: 0L
+
+    @Synchronized fun clear(token: Long) {
+        slide.remove(token)
+    }
 }
 
 /** Schedules whose waiting protein/fat parts went to a newer entry (2026-12-15, see BolusWizard.FpuLeftover). In memory only. */
