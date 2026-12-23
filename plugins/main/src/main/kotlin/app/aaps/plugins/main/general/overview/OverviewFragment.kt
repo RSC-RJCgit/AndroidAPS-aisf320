@@ -2523,7 +2523,12 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         val profile = profileFunction.getProfile()
         // 2026-12-06, per explicit request: while the profile is still loading the last label stays, so the chip does not blink out
         val runningName = if (profile == null) "" else profileFunction.getOriginalProfileName()
-        val tierLabel = if (runningName.isBlank()) lastTierLabel else tierChipLabel(runningName).also { lastTierLabel = it }
+        // Same test the ribbon colour uses below: anything but a plain permanent 100% means a reduction is standing
+        val reductionRuns = (profile as? ProfileSealed.EPS)?.value?.let {
+            it.originalPercentage != 100 || it.originalTimeshift != 0L || it.originalDuration != 0L
+        } == true
+        val tierLabel = if (runningName.isBlank()) lastTierLabel
+        else (tierChipLabel(runningName) + storedTierSuffix(reductionRuns)).also { lastTierLabel = it }
         runOnUiThread {
             _binding ?: return@runOnUiThread
             val profileBackgroundColor = profile?.let {
@@ -2555,19 +2560,36 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
     // 2026-12-06, per explicit request: names match without spaces at the ends and without capitals.
     private var lastTierLabel = ""
 
+    private val tierRoles = listOf(
+        "tAS" to StringKey.ApsAutoIsfStandard100ProfileName,
+        "tBS" to StringKey.ApsAutoIsfStandard105ProfileName,
+        "tCS" to StringKey.ApsAutoIsfStandard110ProfileName,
+        "tAL" to StringKey.ApsAutoIsfLow70ProfileName,
+        "tBL" to StringKey.ApsAutoIsfLow80ProfileName,
+        "tCL" to StringKey.ApsAutoIsfLow90ProfileName,
+    )
+
+    /**
+     * The tier a standing reduction would go back to, as "-A", "-B" or "-C", so the chip reads "tAL-B".
+     *
+     * 2026-12-23, per explicit request. Only while a reduction is actually running, because that is the only time
+     * `applyCurrentProfileAt100` reads `ApsAutoIsfLastReductionRoleKey`: outside that the stored value is the leftover
+     * of the last one and would be read as a promise the loop has not made. The stored value is the role's preference
+     * key, not a profile name, so it is matched against the keys themselves.
+     */
+    private fun storedTierSuffix(reductionRuns: Boolean): String {
+        if (!reductionRuns) return ""
+        val stored = preferences.get(StringKey.ApsAutoIsfLastReductionRoleKey).trim()
+        if (stored.isEmpty()) return ""
+        val tier = tierRoles.firstOrNull { it.second.key == stored }?.first ?: return ""
+        return "-${tier[1]}"
+    }
+
     private fun tierChipLabel(runningName: String): String {
         fun norm(name: String) = name.trim().lowercase()
         val running = norm(runningName)
         if (running.isEmpty()) return ""
         fun matches(key: StringKey) = norm(preferences.get(key)).let { it.isNotEmpty() && it == running }
-        val tierRoles = listOf(
-            "tAS" to StringKey.ApsAutoIsfStandard100ProfileName,
-            "tBS" to StringKey.ApsAutoIsfStandard105ProfileName,
-            "tCS" to StringKey.ApsAutoIsfStandard110ProfileName,
-            "tAL" to StringKey.ApsAutoIsfLow70ProfileName,
-            "tBL" to StringKey.ApsAutoIsfLow80ProfileName,
-            "tCL" to StringKey.ApsAutoIsfLow90ProfileName,
-        )
         val tiers = tierRoles.filter { matches(it.second) }.map { it.first }
         if (tiers.isNotEmpty()) return tiers.joinToString("·")
         listOf(
