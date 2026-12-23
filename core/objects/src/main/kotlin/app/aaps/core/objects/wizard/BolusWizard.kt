@@ -2326,7 +2326,11 @@ class BolusWizard @Inject constructor(
         nextDueAt: Long? = null,
         firstDueAt: Long = deliverAt,
         deferNoted: Boolean = false,
-        retryLater: Boolean = true
+        retryLater: Boolean = true,
+        // 2026-12-24, per explicit request: how long this part has already waited because there was no BGL at all, or the
+        // newest reading was stale. Those waits never cancel a part: an earlier part hands its units to the next one, and
+        // the last part keeps its window open for up to WARSAW_NO_BG_MAX_WAIT_MINUTES. See the sensor gap handling below.
+        noBgMinutes: Int = 0
     ) {
         val pendingKey = "$myScheduleToken|fpu|$label"
         PendingFollowUps.save(preferences, pendingKey, pendingEntry("fpu", myScheduleToken).apply {
@@ -2376,7 +2380,8 @@ class BolusWizard @Inject constructor(
             // A check failed at/after the due time: re-check in 10 min unless that would be inside the last 10 min before the
             // next FPU part is due (30 min after its own due time for the last part), in which case drop it as expired.
             // The dose stays counted in the Warsaw pending total while it waits. onExpired runs only on that final drop.
-            val doseDeadline = nextDueAt?.let { it - T.mins(10).msecs() } ?: (firstDueAt + T.mins(30).msecs())
+            val noBgGrace = T.mins(noBgMinutes.coerceAtMost(WARSAW_NO_BG_MAX_WAIT_MINUTES).toLong()).msecs()
+            val doseDeadline = nextDueAt?.let { it - T.mins(10).msecs() } ?: (firstDueAt + T.mins(30).msecs() + noBgGrace)
             if (dateUtil.now() > doseDeadline) {
                 cancelDoseNote(fpuWhat(label, dose), dose, "retry window expired", label, iobBaseline, useIobRise = false)
                 decrementWarsawPendingRemaining(dose)
@@ -2391,13 +2396,25 @@ class BolusWizard @Inject constructor(
             }
             val gate = AutomaticBolusGate.shared
             val cycle = gate.snapshot()
-            fun deferOrCancel(logReason: String, noteReason: String, withLabel: Boolean = true, forceRetry: Boolean = false, onExpired: (() -> Unit)? = null) {
+            fun deferOrCancel(
+                logReason: String, noteReason: String, withLabel: Boolean = true, forceRetry: Boolean = false,
+                noBg: Boolean = false, onExpired: (() -> Unit)? = null
+            ) {
                 val retryAt = dateUtil.now() + T.mins(10).msecs()
-                val deadline = nextDueAt?.let { it - T.mins(10).msecs() } ?: (firstDueAt + T.mins(30).msecs())
-                if ((retryLater || forceRetry) && retryAt <= deadline) {
+                val waited = if (noBg) noBgMinutes + 10 else noBgMinutes
+                val deadline = nextDueAt?.let { it - T.mins(10).msecs() }
+                    ?: (firstDueAt + T.mins(30).msecs() + T.mins(waited.coerceAtMost(WARSAW_NO_BG_MAX_WAIT_MINUTES).toLong()).msecs())
+                if ((retryLater || forceRetry || noBg) && retryAt <= deadline) {
                     aapsLogger.info(LTag.CORE, "DelayedDose($label): $logReason — deferring ${dose}U, re-check at ${dateUtil.timeString(retryAt)} (window ends ${dateUtil.timeString(deadline)})")
                     if (!deferNoted) deferDoseNote(fpuWhat(label, dose), dose, noteReason)
-                    scheduleSingleDelayedDose(dose, delayMins, label, schedulingPct, iobBaseline, myScheduleToken, retryAt, isLast, nextDueAt, firstDueAt, true, retryLater)
+                    scheduleSingleDelayedDose(dose, delayMins, label, schedulingPct, iobBaseline, myScheduleToken, retryAt, isLast, nextDueAt, firstDueAt, true, retryLater, waited)
+                } else if (noBg && nextDueAt != null) {
+                    // The units are owed for food already eaten, and a dead sensor is no reason to drop them, so they go on
+                    // to the next part of this meal instead of being cancelled (2026-12-24, per explicit request).
+                    FpuCarryOver.add(myScheduleToken, dose)
+                    aapsLogger.info(LTag.CORE, "DelayedDose($label): $logReason for its whole window — ${dose}U carried to the next part")
+                    deferDoseNote(fpuWhat(label, dose), dose, "$noteReason, carried to the next part")
+                    decrementWarsawPendingRemaining(dose)
                 } else {
                     aapsLogger.info(LTag.CORE, "DelayedDose($label): $logReason — ${if (retryLater) "retry window over, " else ""}cancelling ${dose}U")
                     onExpired?.invoke()
@@ -2444,6 +2461,14 @@ class BolusWizard @Inject constructor(
             if (lowIobSlowFall)
                 aapsLogger.info(LTag.CORE, "DelayedDose($label): BG 6.0 or more, only slowly falling, IOB under $FPU_LOW_IOB_U U — check passed (${gateGlucoseText(gs?.glucose, gs?.delta, gs?.shortAvgDelta, profileFunction.getUnits())})")
             val bgOk = rising || highNotFalling || highSlowFall || lowIobSlowFall
+            // 2026-12-24, per explicit request: no reading at all, or one older than WARSAW_BG_MAX_AGE_MINUTES, is its own
+            // reason. A sensor that is down says nothing about whether this part should be given, so it is never cancelled
+            // for it. Three readings' worth of age, so two may be lost.
+            val sensorGap = gs == null || (dateUtil.now() - gs.date) > T.mins(WARSAW_BG_MAX_AGE_MINUTES.toLong()).msecs()
+            if (sensorGap) {
+                deferOrCancel("no BGL or sensor", "no BGL or sensor", noBg = true)
+                return@postDelayed
+            }
             if (!bgOk) {
                 deferOrCancel("BG safety check failed (${gateGlucoseText(gs?.glucose, gs?.delta, gs?.shortAvgDelta, profileFunction.getUnits())})", "BG safety check failed")
                 return@postDelayed

@@ -166,8 +166,11 @@ private const val MEAL_BOOST_CAP_MINUTES = 45
  * How big a Tier 3 UAM boost has to be, as a share of max IOB, before its protein/fat series is scheduled as well
  * (2026-12-20, per explicit request; was a flat 1 U and Virtual pump only). A share, not a fixed number of units, so it keeps
  * step with the max IOB setting instead of drifting away from it. See insertUamTier3PseudoWizardEntry.
+ *
+ * 2026-12-24, per explicit request: 7.5% instead of 10%, so smaller boosts start a series as well. At a max IOB of about
+ * 9.3 U the line moves from 0.93 U to 0.70 U.
  */
-private const val UAM_BOOST_FPU_MAX_IOB_SHARE = 0.10
+private const val UAM_BOOST_FPU_MAX_IOB_SHARE = 0.075
 
 /**
  * How long the loop may ask for an automatic bolus and get none before "NoSmb" speaks, and the shortest gap between
@@ -1251,6 +1254,85 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             addCarePortalNote("HiBrkB")
             markRun("HiBrkTierB")
         }
+    }
+
+    // 2026-12-24, per explicit request: during the day, a rise above 8.0 mmol/L puts a floor of tier B under the roles.
+    // From Tier A only, 09:00-23:00, with SDelta at or above 0.2 mmol. Tier B is already at the floor and Tier C is above
+    // it, so neither moves. The roles it replaces are saved and dayTierBFloorOff() writes them back.
+    //
+    // StuckHighTierC needs no change for this: when it escalates afterwards it reads the roles in force, which are now
+    // Tier B, so Tier B is what it saves and what it reverts to. The floor survives a Tier C round trip.
+    private fun applyDayTierBFloor(bgMgdl: Double, shortDeltaMgdl: Double) {
+        if (preferences.get(BooleanKey.ApsAutoIsfDayTierBFloorActive)) return
+        if (sharedRoleLadderIndex() != 0) return
+        if (!isTimeBetween(9, 0, 23, 0) || !readyToRun("DayTierBFloor", 30)) return
+        if (bgMgdl <= 144.1 /* 8.0 mmol */ || shortDeltaMgdl < 3.6 /* 0.2 mmol */) return
+        if (preferences.get(BooleanKey.ApsAutoIsfStuckHighTierCActive)) return
+        if (preferences.get(BooleanKey.ApsAutoIsfProfileBatchRevertEnabled) || preferences.get(BooleanKey.ApsAutoIsfProfileBatchRevertCEnabled)) return
+        if (hypoRoleRevertConditionActive()) {
+            aapsLogger.debug(LTag.APS, "DayTierBFloor skipped: hypo-alarm revert condition active")
+            return
+        }
+        if (!allRecentBgInRange(1, minMgdl = 72.1 /* 4.0 mmol */, maxMgdl = null)) {
+            aapsLogger.debug(LTag.APS, "DayTierBFloor skipped: a low in the last hour")
+            return
+        }
+        val currentLow = preferences.get(StringKey.ApsAutoIsfLowProfileName)
+        val currentStandard = preferences.get(StringKey.ApsAutoIsfStandardProfileName)
+        if (!applySharedRoleRung(1, "DayTierBFloor")) return
+        preferences.put(StringKey.ApsAutoIsfDayTierBFloorPrevLowRole, currentLow)
+        preferences.put(StringKey.ApsAutoIsfDayTierBFloorPrevStandardRole, currentStandard)
+        preferences.put(BooleanKey.ApsAutoIsfDayTierBFloorActive, true)
+        markRun("DayTierBFloor")
+        sendSms(
+            "DayTierBFloor: BGL ${round(bgMgdl / 18.0182, 1)} SDelta ${round(shortDeltaMgdl / 18.0182, 2)} -> tier B", noteTag = true
+        )
+        addCarePortalNote("TBFOn", smsText = lastSmsText) // 5 chars -- no Graph4NoteLabel truncation collision, see that file
+    }
+
+    // Takes the day tier B floor off and writes the saved roles back, at 23:00 or once glucose is under 7.5 mmol/L,
+    // whichever comes first (2026-12-24, per explicit request). A role changed by hand since the floor went on keeps its new
+    // value, and a saved name that is no longer a stored profile is not written back, as for the StuckHighTierC revert.
+    private fun dayTierBFloorOff(bgMgdl: Double) {
+        if (!preferences.get(BooleanKey.ApsAutoIsfDayTierBFloorActive)) return
+        val dayOver = !isTimeBetween(9, 0, 23, 0)
+        if (!dayOver && bgMgdl >= 135.1 /* 7.5 mmol */) return
+        val raisedLow = preferences.get(StringKey.ApsAutoIsfLowProfileName)
+        val raisedStandard = preferences.get(StringKey.ApsAutoIsfStandardProfileName)
+        val savedLow = preferences.get(StringKey.ApsAutoIsfDayTierBFloorPrevLowRole)
+        val savedStandard = preferences.get(StringKey.ApsAutoIsfDayTierBFloorPrevStandardRole)
+        // tierCRoleRestorable is not only about Tier C: it asks whether the live role still holds what the automation gave
+        // it, so the third argument is the rung this one wrote, Tier B.
+        val restoredLow = if (tierCRoleRestorable(savedLow, raisedLow.trim(), preferences.get(StringKey.ApsAutoIsfLow80ProfileName).trim())) savedLow else ""
+        val restoredStandard =
+            if (tierCRoleRestorable(savedStandard, raisedStandard.trim(), preferences.get(StringKey.ApsAutoIsfStandard105ProfileName).trim())) savedStandard else ""
+        if (savedLow.isNotBlank() && restoredLow.isBlank()) aapsLogger.debug(LTag.APS, "DayTierBFloor off: kept Low=$raisedLow, saved $savedLow not restored")
+        if (savedStandard.isNotBlank() && restoredStandard.isBlank()) aapsLogger.debug(LTag.APS, "DayTierBFloor off: kept Standard=$raisedStandard, saved $savedStandard not restored")
+        val currentProfileName = profileFunction.getOriginalProfileName()
+        val restoredTarget = when {
+            currentProfileName == raisedLow && restoredLow.isNotBlank() -> restoredLow
+            currentProfileName == raisedStandard && restoredStandard.isNotBlank() -> restoredStandard
+            else -> ""
+        }
+        if (restoredTarget.isNotBlank()) {
+            if (!switchProfileIfNeeded(restoredTarget, reassertSame = true, automation = "DayTierBFloor restore")) return
+            // Current roles and delivery band follow the effective-profile event, not this request.
+        } else {
+            if (restoredLow.isNotBlank()) preferences.put(StringKey.ApsAutoIsfLowProfileName, restoredLow)
+            if (restoredStandard.isNotBlank()) preferences.put(StringKey.ApsAutoIsfStandardProfileName, restoredStandard)
+            applyRoleTierDeliveryNudge(
+                roleTierBandForIndex(sharedRoleLadderIndex(raisedStandard, raisedLow)),
+                roleTierBandForIndex(sharedRoleLadderIndex(restoredStandard.ifBlank { raisedStandard }, restoredLow.ifBlank { raisedLow }))
+            )
+        }
+        preferences.put(BooleanKey.ApsAutoIsfDayTierBFloorActive, false)
+        preferences.put(StringKey.ApsAutoIsfDayTierBFloorPrevLowRole, "")
+        preferences.put(StringKey.ApsAutoIsfDayTierBFloorPrevStandardRole, "")
+        sendSms(
+            "DayTierBFloor off: ${if (dayOver) "day over" else "BGL ${round(bgMgdl / 18.0182, 1)}"} -> " +
+                "Standard=${restoredStandard.ifBlank { raisedStandard }} Low=${restoredLow.ifBlank { raisedLow }}", noteTag = true
+        )
+        addCarePortalNote("TBFOf", smsText = lastSmsText) // 5 chars -- no Graph4NoteLabel truncation collision, see that file
     }
 
     // Added 2026-08-30: resolves a fine-grained tier (e.g. Standard110, Low80) down to a real profile
@@ -8392,6 +8474,9 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             addCarePortalNote("STCOf", smsText = lastSmsText) // 5 chars -- no Graph4NoteLabel truncation collision, see that file
         }
 
+        applyDayTierBFloor(glucoseStatus.glucose, glucoseStatus.shortAvgDelta)
+        dayTierBFloorOff(glucoseStatus.glucose)
+
         // --- NightFrSkip: one-shot 1–2 cycle FastRise skip inside the 00:30-04:00 0.6U/10min cap ---
         // 4 Sep 2026 03:40-04:02: BG 6.4→8.0 while FastRise 750 chopped Req 0.77-1.11 to 0.05 SMB every
         // ~60s (~0.70U over 18 min). First SMBs at 03:40-03:42 were already ratio×Req (FastRise still
@@ -11982,7 +12067,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                     aapsLogger.info(
                         LTag.APS,
                         "UamBoost FPU: SMB ${round(smbDelivered, 2)}U is at or over ${round(boostFpuFloor, 2)}U " +
-                            "(${(UAM_BOOST_FPU_MAX_IOB_SHARE * 100).toInt()}% of max IOB ${round(maxIob, 2)}U) - scheduling the series"
+                            "(${round(UAM_BOOST_FPU_MAX_IOB_SHARE * 100, 1)}% of max IOB ${round(maxIob, 2)}U) - scheduling the series"
                     )
                     insertUamTier3PseudoWizardEntry(smbDelivered)
                 }

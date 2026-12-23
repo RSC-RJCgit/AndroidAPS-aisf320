@@ -280,6 +280,7 @@ class DelayedBolusWorker(
         const val KEY_ORIGINAL_DOSE = "originalDose"
         const val KEY_FULL_REQUIRED = "fullRequired"
         const val KEY_ATTEMPT = "attempt"
+        const val KEY_NO_BG_MINUTES = "noBgMinutes"
         const val KEY_ORIGINAL_TIME = "originalTime"
         const val KEY_ORIGINAL_CARBS = "originalCarbs"
         const val KEY_ORIGINAL_IOB = "originalIob"
@@ -334,6 +335,11 @@ class DelayedBolusWorker(
         }
         const val MAX_ATTEMPTS = 16
 
+        // 2026-12-24, per explicit request: the longest a hold may keep waiting when there is no BGL at all, or the newest
+        // reading is stale. A missing or dead sensor says nothing about whether the held units should be given, so those
+        // waits do not spend one of the MAX_ATTEMPTS ordinary checks; this caps them instead.
+        const val NO_BG_MAX_WAIT_MINUTES = 120
+
         // Gate (changed 2026-09-19 at explicit request, after a real 16:37 check held a 5.3 mmol rising
         // BG for 10 more minutes because LD sat exactly on the old 0.05 limit): BG > 5.0, D > 0.10,
         // SD > 0.10, LD > 0 (all mmol). The old "SD >= 0.15 unless BG > 5.5" bypass is gone.
@@ -367,7 +373,8 @@ class DelayedBolusWorker(
             overMaxBolus: Double = 0.0,
             sizingIc: Double = 0.0,
             sizingProfile: String = "",
-            sizingUpOnly: Boolean = false
+            sizingUpOnly: Boolean = false,
+            noBgMinutes: Int = 0
         ) {
             WorkManager.getInstance(context)
                 .enqueueUniqueWork(
@@ -387,7 +394,8 @@ class DelayedBolusWorker(
                             KEY_OVER_MAX_BOLUS to overMaxBolus,
                             KEY_SIZING_IC to sizingIc,
                             KEY_SIZING_PROFILE to sizingProfile,
-                            KEY_SIZING_UP_ONLY to sizingUpOnly
+                            KEY_SIZING_UP_ONLY to sizingUpOnly,
+                            KEY_NO_BG_MINUTES to noBgMinutes
                         ))
                         .build()
                 )
@@ -398,6 +406,7 @@ class DelayedBolusWorker(
         val originalDose = inputData.getDouble(KEY_ORIGINAL_DOSE, 0.0)
         val fullRequired = inputData.getDouble(KEY_FULL_REQUIRED, 0.0)
         val attempt = inputData.getInt(KEY_ATTEMPT, 1)
+        val noBgMinutes = inputData.getInt(KEY_NO_BG_MINUTES, 0)
         val originalTime = inputData.getLong(KEY_ORIGINAL_TIME, dateUtil.now())
         val originalCarbs = inputData.getDouble(KEY_ORIGINAL_CARBS, 0.0)
         val originalIob = inputData.getDouble(KEY_ORIGINAL_IOB, 0.0)
@@ -617,7 +626,22 @@ class DelayedBolusWorker(
                 hpCheck == SplitHpCheck.Wait -> "HP1 missing or stale"
                 else         -> "unknown"
             }
-            if (attempt < MAX_ATTEMPTS) {
+            // 2026-12-24, per explicit request: no BGL at all, or a stale reading, holds this check without spending one of
+            // the ordinary attempts, so a sensor gap can no longer run the sequence out and drop what is still held. The
+            // wait itself ends after NO_BG_MAX_WAIT_MINUTES.
+            val sensorGap = gs == null || !bglFresh
+            if (sensorGap) {
+                val waited = noBgMinutes + POLL_MINUTES
+                if (waited <= NO_BG_MAX_WAIT_MINUTES) {
+                    aapsLogger.info(LTag.CORE, "Delayed bolus attempt $attempt: $reason — waited $waited min for a reading, checking again in $POLL_MINUTES min")
+                    addCheckNote("$dbLabel wait: $reason")
+                    enqueue(applicationContext, originalDose, fullRequired, attempt, originalTime, originalCarbs, originalIob, deliveredSoFar, heldBackBy, overMaxBolus, sizingIc, sizingProfile, sizingUpOnly, waited)
+                } else {
+                    aapsLogger.info(LTag.CORE, "Delayed bolus: $reason for $NO_BG_MAX_WAIT_MINUTES min — no delayed dose delivered")
+                    addCheckNote("$dbLabel end: $reason for $NO_BG_MAX_WAIT_MINUTES min; $notGiven")
+                    unblockSmb("gave up waiting for a reading")
+                }
+            } else if (attempt < MAX_ATTEMPTS) {
                 aapsLogger.info(LTag.CORE, "Delayed bolus attempt $attempt: $reason — scheduling attempt ${attempt + 1} in $POLL_MINUTES min")
                 addCheckNote(if (criteriaOk && bglFresh) "$dbLabel wait HP1" else "$dbLabel wait")
                 enqueue(applicationContext, originalDose, fullRequired, attempt + 1, originalTime, originalCarbs, originalIob, deliveredSoFar, heldBackBy, overMaxBolus, sizingIc, sizingProfile, sizingUpOnly)

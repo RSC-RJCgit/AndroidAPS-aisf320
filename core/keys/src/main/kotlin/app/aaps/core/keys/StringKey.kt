@@ -140,6 +140,12 @@ enum class StringKey(
     // flight. Not shown in any preference screen.
     ApsAutoIsfStuckHighTierCPrevStandardRole("autoisf_stuckhigh_tierc_prev_standard_role", "", defaultedBySM = true, exportable = false),
     ApsAutoIsfStuckHighTierCPrevLowRole("autoisf_stuckhigh_tierc_prev_low_role", "", defaultedBySM = true, exportable = false),
+
+    // The Standard and Low roles the day tier B floor replaced, written back when it comes off at 23:00 or under
+    // 7.5 mmol (2026-12-24, per explicit request). Both blank whenever the floor is off. Not shown in any
+    // preference screen.
+    ApsAutoIsfDayTierBFloorPrevStandardRole("autoisf_day_tier_b_floor_prev_standard_role", "", defaultedBySM = true, exportable = false),
+    ApsAutoIsfDayTierBFloorPrevLowRole("autoisf_day_tier_b_floor_prev_low_role", "", defaultedBySM = true, exportable = false),
     // 2026-12-14, per explicit request: the Low profile the night floor switch replaced. The tier rules use it while that
     // switch runs. Internal bookkeeping.
     ApsAutoIsfNightFloorFrom("autoisf_night_floor_from", "", defaultedBySM = true, exportable = false),
