@@ -20,6 +20,10 @@ internal fun lowNameForRunning(running: String, standardRungs: List<String>, low
 internal fun hypoTierDropBlocked(eventMinuteOfDay: Int, steps60: Int): Boolean =
     steps60 > 1000 || inHypoIgnoreWindow(eventMinuteOfDay)
 
+/** The day window of the tier B floor: 09:00 until 23:00 (2026-12-24, per explicit request). */
+internal const val DAY_TIER_B_FLOOR_START_MINUTE = 9 * 60
+internal const val DAY_TIER_B_FLOOR_END_MINUTE = 23 * 60
+
 // Overnight lows are often sensor compression, so hypo events between 01:00 and 07:00 are ignored.
 internal fun inHypoIgnoreWindow(minuteOfDay: Int): Boolean = minuteInWindow(minuteOfDay, 60, 7 * 60)
 

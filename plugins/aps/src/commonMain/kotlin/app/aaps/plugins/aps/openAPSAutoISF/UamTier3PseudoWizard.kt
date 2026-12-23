@@ -14,8 +14,11 @@ internal const val UAM_TIER3_PLACEHOLDER_PROTEIN_G = 15
  * How big a Tier 3 UAM boost has to be, as a share of max IOB, before it gets a calc row and a protein/fat series
  * (2026-12-20, per explicit request; was a flat 1 U, and the Virtual pump only). A share, not a fixed number of units, so it
  * keeps step with the max IOB setting instead of drifting away from it.
+ *
+ * 2026-12-24, per explicit request: 7.5% instead of 10%, so smaller boosts start a series as well. At a max IOB of about
+ * 9.3 U the line moves from 0.93 U to 0.70 U.
  */
-internal const val UAM_BOOST_FPU_MAX_IOB_SHARE = 0.10
+internal const val UAM_BOOST_FPU_MAX_IOB_SHARE = 0.075
 
 /**
  * When the first part of that series is due, in minutes (2026-12-20, per explicit request). An hour, not the usual half, so

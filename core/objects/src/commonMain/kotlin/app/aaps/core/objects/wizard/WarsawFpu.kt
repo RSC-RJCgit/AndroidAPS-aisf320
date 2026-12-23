@@ -118,6 +118,36 @@ fun warsawRetryDeadlineMs(firstDueAt: Long, nextDueAt: Long?): Long =
 fun warsawCanRetry(now: Long, firstDueAt: Long, nextDueAt: Long?): Boolean =
     now + WARSAW_RETRY_MINUTES * MS_PER_MINUTE <= warsawRetryDeadlineMs(firstDueAt, nextDueAt)
 
+/**
+ * The reason a part gives when there is no BG reading at all, or the newest one is too old. It is kept apart from
+ * "glucose check failed" because a dead or missing sensor says nothing about whether the dose should be given, so the part
+ * must not be cancelled for it (2026-12-24, per explicit request).
+ */
+const val WARSAW_NO_BG = "no BG or sensor"
+
+/** How old the newest reading may be before a part counts it as missing. Three readings, so two may be lost. */
+const val WARSAW_BG_MAX_AGE_MINUTES = 15
+
+/** The longest the last part may wait on a missing sensor, counted from its own due time (2026-12-24, per explicit request). */
+const val WARSAW_NO_BG_MAX_WAIT_MINUTES = 120
+
+/** True when there is no usable reading: none at all, or one older than [WARSAW_BG_MAX_AGE_MINUTES]. */
+fun warsawBgMissing(glucoseMgdl: Double?, ageMs: Long?): Boolean =
+    glucoseMgdl == null || glucoseMgdl <= 0.0 || ageMs == null || ageMs < 0L || ageMs > WARSAW_BG_MAX_AGE_MINUTES * MS_PER_MINUTE
+
+/**
+ * The deadline for a part held only because the sensor is missing. An earlier part keeps the ordinary window, because
+ * what it cannot give is carried to the next part instead of being dropped. The last part has nowhere to carry to, so it
+ * waits up to [WARSAW_NO_BG_MAX_WAIT_MINUTES] after its own due time.
+ */
+fun warsawNoBgDeadlineMs(firstDueAt: Long, nextDueAt: Long?): Long =
+    if (nextDueAt != null) warsawRetryDeadlineMs(firstDueAt, nextDueAt)
+    else firstDueAt + WARSAW_NO_BG_MAX_WAIT_MINUTES * MS_PER_MINUTE
+
+/** True when one more re-check still falls inside [warsawNoBgDeadlineMs]. */
+fun warsawCanRetryNoBg(now: Long, firstDueAt: Long, nextDueAt: Long?): Boolean =
+    now + WARSAW_RETRY_MINUTES * MS_PER_MINUTE <= warsawNoBgDeadlineMs(firstDueAt, nextDueAt)
+
 /** Amount as it is written in a care portal note: two decimals, for example 1.30. */
 fun warsawNoteAmount(units: Double): String {
     val cents = kotlin.math.round(units * 100.0).toLong()

@@ -215,6 +215,8 @@ enum class StringNonKey(
     SettingsMasterPasswordSecret(key = "settings_master_password_secret", defaultValue = "", exportable = false),
 
     // Role names saved before a stuck-high tier C escalation. Local only.
+    ApsAutoIsfDayTierBFloorPrevLow(key = "autoisf_day_tier_b_floor_prev_low", defaultValue = "", exportable = false),
+    ApsAutoIsfDayTierBFloorPrevStandard(key = "autoisf_day_tier_b_floor_prev_standard", defaultValue = "", exportable = false),
     ApsAutoIsfStuckHighPrevLow(key = "autoisf_stuck_high_prev_low", defaultValue = "", exportable = false),
     ApsAutoIsfStuckHighPrevStandard(key = "autoisf_stuck_high_prev_standard", defaultValue = "", exportable = false),
     // 2026-12-14, per explicit request: the Low profile the night floor switch replaced. The tier rules use it while that

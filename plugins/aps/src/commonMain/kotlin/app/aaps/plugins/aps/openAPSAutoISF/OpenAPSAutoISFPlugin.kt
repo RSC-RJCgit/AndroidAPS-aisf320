@@ -3258,6 +3258,8 @@ open class OpenAPSAutoISFPlugin(
             aapsLogger.debug(LTag.APS, "Unexplained high tier C")
         }
         revertStuckHighTierC(now, bg)
+        applyDayTierBFloor(now, bg, shortDelta, minuteOfDay)
+        revertDayTierBFloor(now, bg, minuteOfDay)
         val offHigh = offHighBlock(
             ready = runMarks.ready(RunMark.OFF_HIGH, 30, now),
             minuteOfDay = minuteOfDay,
@@ -3288,6 +3290,113 @@ open class OpenAPSAutoISFPlugin(
             carePortalNote("OffP-$offHigh", smsText = lastSmsText)
             aapsLogger.debug(LTag.APS, "OffHighProf block $offHigh")
         }
+    }
+
+    /**
+     * 2026-12-24, per explicit request: during the day, a rise above 8.0 mmol/L puts a floor of tier B under the profile
+     * roles. On tier A it moves both roles up one rung and switches the running profile with them; on tier B or C it does
+     * nothing. The tier it replaces is saved, and [revertDayTierBFloor] puts it back at the end of the day or once glucose
+     * is under 7.5 mmol/L.
+     *
+     * Stuck high tier C needs no change for this: when it fires afterwards it reads the role in force, which is now tier B,
+     * so tier B is what it saves and what it goes back to. The floor survives a tier C round trip.
+     */
+    private suspend fun applyDayTierBFloor(now: Long, bg: Double, shortDelta: Double, minuteOfDay: Int) {
+        if (preferences.get(BooleanNonKey.ApsAutoIsfDayTierBFloorActive)) return
+        if (minuteOfDay !in DAY_TIER_B_FLOOR_START_MINUTE until DAY_TIER_B_FLOOR_END_MINUTE) return
+        if (bg <= 144.1 /* 8.0 mmol */ || shortDelta < 3.6 /* 0.2 mmol */) return
+        if (!runMarks.ready(RunMark.DAY_TIER_B_FLOOR, 30, now)) return
+        // The same guards its neighbours use: no low in the last hour, no hypo alarm still unwinding, and no MJ tier limit.
+        if (recentLowBgMgdl(now) < 72.1 /* 4.0 mmol */) {
+            aapsLogger.debug(LTag.APS, "Day tier B floor skipped: a low in the last 60 min")
+            return
+        }
+        val store = states()
+        val statesOn = preferences.get(BooleanKey.AutomationStatesEnabled)
+        if (statesOn && store.inState("AlarmHypo", "AlarmRecent") &&
+            store.hasStateValues("MJ") && !store.inState("MJ", "NOMJremains")
+        ) {
+            aapsLogger.debug(LTag.APS, "Day tier B floor skipped: hypo alarm revert is active")
+            return
+        }
+        if (mjTierLimitOn()) {
+            aapsLogger.debug(LTag.APS, "Day tier B floor skipped: MJ ${states().getState("MJ")}")
+            return
+        }
+        val lowRungs = lowLadderNames()
+        val standardRungs = standardLadderNames()
+        val currentLow = preferences.get(StringKey.ApsAutoIsfLowProfileName).trim()
+        val currentStandard = preferences.get(StringKey.ApsAutoIsfStandardProfileName).trim()
+        // Only tier A has a floor to raise. Tier B is already at it and tier C is above it.
+        if (sharedRoleLadderIndex(currentStandard, currentLow, standardRungs, lowRungs) > 0) return
+        val targetLow = lowRungs.getOrNull(1)?.ifBlank { currentLow }.orEmpty()
+        val targetStandard = standardRungs.getOrNull(1)?.ifBlank { currentStandard }.orEmpty()
+        if (targetLow.isBlank() || targetStandard.isBlank()) return
+        val profiles = profileRepository.profile.value ?: return
+        if (profiles.getSpecificProfile(targetLow) == null || profiles.getSpecificProfile(targetStandard) == null) return
+        val running = profileFunction.getOriginalProfileName()
+        val role = configuredProfileRole(roleRunningName(running), standardRungs, lowRungs)
+        val switchedTo = when {
+            role != null -> if (role.low) targetLow else targetStandard
+            running == currentLow && running != currentStandard -> targetLow
+            running == currentStandard && running != currentLow -> targetStandard
+            else -> ""
+        }
+        if (switchedTo.isNotBlank() && !switchToStandardFor(switchedTo, 0, now, "AutoISF: day tier B floor", reassertSame = true)) return
+        preferences.put(StringNonKey.ApsAutoIsfDayTierBFloorPrevLow, currentLow)
+        preferences.put(StringNonKey.ApsAutoIsfDayTierBFloorPrevStandard, currentStandard)
+        if (switchedTo.isBlank()) writeSharedRoleNames(1, targetLow, targetStandard)
+        preferences.put(BooleanNonKey.ApsAutoIsfDayTierBFloorActive, true)
+        runMarks.mark(RunMark.DAY_TIER_B_FLOOR, now)
+        sendAutoSms(
+            "DayTierBFloor: g=${decimals(bg / 18.0182, 1)} sd=${decimals(shortDelta / 18.0182, 2)} -> tier B", noteTag = true
+        )
+        carePortalNote("TBFOn", smsText = lastSmsText)
+        aapsLogger.debug(LTag.APS, "Day tier B floor on: Low=$targetLow Standard=$targetStandard, was $currentLow / $currentStandard")
+    }
+
+    /**
+     * Takes the floor off and puts the saved tier back, at the end of the day window or once glucose is under 7.5 mmol/L,
+     * whichever comes first. A role changed by hand since the floor went on keeps its new value, and a saved name that is no
+     * longer a stored profile is not written back (the same rules as the tier C revert).
+     */
+    private suspend fun revertDayTierBFloor(now: Long, bg: Double, minuteOfDay: Int) {
+        if (!preferences.get(BooleanNonKey.ApsAutoIsfDayTierBFloorActive)) return
+        val dayOver = minuteOfDay !in DAY_TIER_B_FLOOR_START_MINUTE until DAY_TIER_B_FLOOR_END_MINUTE
+        if (!dayOver && bg >= 135.1 /* 7.5 mmol */) return
+        val raisedLow = preferences.get(StringKey.ApsAutoIsfLowProfileName).trim()
+        val raisedStandard = preferences.get(StringKey.ApsAutoIsfStandardProfileName).trim()
+        val savedLow = preferences.get(StringNonKey.ApsAutoIsfDayTierBFloorPrevLow).trim()
+        val savedStandard = preferences.get(StringNonKey.ApsAutoIsfDayTierBFloorPrevStandard).trim()
+        val store = profileRepository.profile.value ?: return
+        // tierCRoleRestorable is not only about tier C: it asks whether the live role still holds what the automation gave
+        // it, so the third argument is the rung this automation wrote, tier B.
+        val restoredLow = savedLow.takeIf {
+            tierCRoleRestorable(it, raisedLow, lowLadderNames().getOrNull(1).orEmpty(), store.getSpecificProfile(it) != null)
+        }.orEmpty()
+        val restoredStandard = savedStandard.takeIf {
+            tierCRoleRestorable(it, raisedStandard, standardLadderNames().getOrNull(1).orEmpty(), store.getSpecificProfile(it) != null)
+        }.orEmpty()
+        if (savedLow.isNotBlank() && restoredLow.isBlank()) aapsLogger.debug(LTag.APS, "Day tier B floor off: kept Low=$raisedLow, saved $savedLow not restored")
+        if (savedStandard.isNotBlank() && restoredStandard.isBlank()) aapsLogger.debug(LTag.APS, "Day tier B floor off: kept Standard=$raisedStandard, saved $savedStandard not restored")
+        val running = profileFunction.getOriginalProfileName()
+        val switchedTo = when {
+            running == raisedLow && restoredLow.isNotBlank() -> restoredLow
+            running == raisedStandard && restoredStandard.isNotBlank() -> restoredStandard
+            else -> ""
+        }
+        if (switchedTo.isNotBlank() && !switchToStandardFor(switchedTo, 0, now, "AutoISF: day tier B floor off", reassertSame = true)) return
+        val newLow = restoredLow.ifBlank { raisedLow }
+        val newStandard = restoredStandard.ifBlank { raisedStandard }
+        if (switchedTo.isBlank()) writeSharedRoleNames(sharedRoleLadderIndex(newStandard, newLow, standardLadderNames(), lowLadderNames()), newLow, newStandard)
+        preferences.put(BooleanNonKey.ApsAutoIsfDayTierBFloorActive, false)
+        preferences.put(StringNonKey.ApsAutoIsfDayTierBFloorPrevLow, "")
+        preferences.put(StringNonKey.ApsAutoIsfDayTierBFloorPrevStandard, "")
+        sendAutoSms(
+            "DayTierBFloor off: ${if (dayOver) "day over" else "BGL ${decimals(bg / 18.0182, 1)}"}", noteTag = true
+        )
+        carePortalNote("TBFOf", smsText = lastSmsText)
+        aapsLogger.debug(LTag.APS, "Day tier B floor off: ${if (dayOver) "day over" else "under 7.5"}")
     }
 
     // Points Standard and Low at tier C and remembers the names they had. A second fire does not overwrite those names.

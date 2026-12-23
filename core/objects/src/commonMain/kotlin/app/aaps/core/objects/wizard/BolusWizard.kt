@@ -702,6 +702,8 @@ class BolusWizard(
     ) {
         var dueAt = initialDueAt
         var deferralNoted = deferralNotedAtStart
+        // True while the only thing stopping this part is a missing or stale reading, so the window must not cancel it.
+        var noBgHold = false
         while (true) {
             if (trioLater == null) PendingFollowUps.save(preferences, pendingKey, pendingEntry("fpu", token, source) {
                 put("planned", planned); put("iobBaseline", iobBaseline); put("firstDueAt", firstDueAt); nextDueAt?.let { put("nextDueAt", it) }
@@ -733,8 +735,13 @@ class BolusWizard(
                 if (wait <= 0L) break
                 delay(min(wait, 120_000L))
             }
-            if (dateUtil.now() > warsawRetryDeadlineMs(firstDueAt, nextDueAt)) {
-                val expired = "retry window expired"
+            val deadline = if (noBgHold) warsawNoBgDeadlineMs(firstDueAt, nextDueAt) else warsawRetryDeadlineMs(firstDueAt, nextDueAt)
+            if (dateUtil.now() > deadline) {
+                if (noBgHold && nextDueAt != null) {
+                    carryToNextPart(token, planned, label, source)
+                    return
+                }
+                val expired = if (noBgHold) "no BG for $WARSAW_NO_BG_MAX_WAIT_MINUTES min" else "retry window expired"
                 warsawNote("C", planned, expired, source, fpuWhat(label, planned))
                 recordCancelledDose(label, planned, expired, iobBaseline, source, useIobRise = false)
                 return
@@ -770,14 +777,19 @@ class BolusWizard(
             } ?: return
             val now = dateUtil.now()
             // An IOB-rise hold (2026-11-20) waits and is checked again like the insulinReq cap
-            val capWait = reason.startsWith("insulinReq") || reason.startsWith("IOB rose")
-            if ((retryLater || capWait) && warsawCanRetry(now, firstDueAt, nextDueAt)) {
+            val capWait = reason.startsWith("insulinReq") || reason.startsWith("IOB rose") || reason == WARSAW_NO_BG
+            noBgHold = reason == WARSAW_NO_BG
+            val canRetry = if (noBgHold) warsawCanRetryNoBg(now, firstDueAt, nextDueAt) else warsawCanRetry(now, firstDueAt, nextDueAt)
+            if ((retryLater || capWait) && canRetry) {
                 aapsLogger.info(LTag.CORE, "Warsaw dose deferred: $reason, checking again in $WARSAW_RETRY_MINUTES min")
                 if (!deferralNoted) {
                     warsawNote("D", planned, "checked again every $WARSAW_RETRY_MINUTES min: $reason", source, fpuWhat(label, planned))
                     deferralNoted = true
                 }
                 dueAt = now + WARSAW_RETRY_MINUTES * 60_000L
+            } else if (noBgHold && nextDueAt != null) {
+                carryToNextPart(token, planned, label, source)
+                return
             } else {
                 aapsLogger.info(LTag.CORE, "Warsaw dose dropped: $reason")
                 val dropReason = if (retryLater || capWait) "$reason, not delivered within the retry window" else reason
@@ -835,6 +847,10 @@ class BolusWizard(
         val percent = profileSwitchPercent(profile)
         if (!warsawPercentOk(percent, allowProfile50)) return if (allowProfile50) "profile at $percent%" else "profile under 100%"
         val status = glucoseStatusProvider.glucoseStatusData
+        // 2026-12-24, per explicit request: a missing or stale reading is its own reason, not a glucose check that failed. A
+        // sensor that is down says nothing about whether this part should be given, so the part is never cancelled for it:
+        // see the WARSAW_NO_BG handling in runWarsawDoseChecks.
+        if (warsawBgMissing(status?.glucose, status?.let { dateUtil.now() - it.date })) return WARSAW_NO_BG
         // 2026-12-13, per explicit request (same as 3426): or BG 6.0 mmol or more, both deltas above -0.10 mmol and IOB under
         // 1.0 U (see fpuLowIobSlowFallAllows)
         val lowIobSlowFall = !warsawDoseBgAllows(status?.glucose, status?.delta, status?.shortAvgDelta) &&
@@ -973,6 +989,17 @@ class BolusWizard(
     private fun zeroBolusIds(timestamp: Long): IDs {
         val pump = activePlugin.activePump
         return IDs(pumpId = timestamp, pumpType = pump.model(), pumpSerial = pump.serialNumber())
+    }
+
+    /**
+     * Hands a part's units to the next part of the same meal instead of cancelling them (2026-12-24, per explicit request).
+     * Used when the sensor was down for the part's whole window: the units are owed for food already eaten, and a missing
+     * reading is no reason to drop them. It is not a cancelled dose, so it gets no cancel row.
+     */
+    private suspend fun carryToNextPart(token: Long, planned: Double, label: String, source: Sources) {
+        WarsawCarryOver.add(token, planned)
+        aapsLogger.info(LTag.CORE, "Warsaw dose $label: no BG for its whole window, $planned U carried to the next part")
+        warsawNote("D", planned, "no BG for its whole window, carried to the next part", source, fpuWhat(label, planned))
     }
 
     private suspend fun recordCancelledDose(label: String, amount: Double, reason: String, iobBaseline: Double, source: Sources, useIobRise: Boolean = true) {
@@ -1184,23 +1211,26 @@ class BolusWizard(
         launchDelayedCheck(plan, source, token, attempt = 1, deliveredSoFar = 0.0, dueAt = now + DelayedBolus.POLL_MINUTES * 60_000L)
     }
 
-    private fun launchDelayedCheck(plan: DelayedBolusPlan, source: Sources, token: Long, attempt: Int, deliveredSoFar: Double, dueAt: Long) {
+    private fun launchDelayedCheck(
+        plan: DelayedBolusPlan, source: Sources, token: Long, attempt: Int, deliveredSoFar: Double, dueAt: Long, noBgMinutes: Int = 0
+    ) {
         // 2026-11-22, per explicit request: saved until this check ends, so it survives an app restart (see PendingFollowUps)
         val pendingKey = PendingFollowUps.newKey(token, "delayed")
         val entry = if (trioLater != null) null else pendingEntry("delayed", token, source) {
             put("heldBy", plan.heldBy.name); put("heldUnits", plan.heldUnits); put("carbs", plan.carbs); put("planIc", plan.ic)
             put("fromStandardProfile", plan.fromStandardProfile); put("attempt", attempt); put("deliveredSoFar", deliveredSoFar); put("dueAt", dueAt)
-            put("sizingProfile", plan.sizingProfile)
+            put("sizingProfile", plan.sizingProfile); put("noBgMinutes", noBgMinutes)
         }
         appScope.launch {
             entry?.let { PendingFollowUps.save(preferences, pendingKey, it) }
-            waitAndRunDelayedCheck(plan, source, token, attempt, deliveredSoFar, dueAt, pendingKey)
+            waitAndRunDelayedCheck(plan, source, token, attempt, deliveredSoFar, dueAt, pendingKey, noBgMinutes)
             PendingFollowUps.remove(preferences, pendingKey)
         }
     }
 
     private suspend fun waitAndRunDelayedCheck(
-        plan: DelayedBolusPlan, source: Sources, token: Long, attempt: Int, deliveredSoFar: Double, dueAt: Long, pendingKey: String
+        plan: DelayedBolusPlan, source: Sources, token: Long, attempt: Int, deliveredSoFar: Double, dueAt: Long, pendingKey: String,
+        noBgMinutes: Int
     ) {
         // In steps of at most 2 minutes, so a newer delayed bolus stops this one at once
         while (true) {
@@ -1212,7 +1242,7 @@ class BolusWizard(
             if (wait <= 0L) break
             delay(min(wait, 120_000L))
         }
-        runDelayedCheck(plan, source, token, attempt, deliveredSoFar, pendingKey)
+        runDelayedCheck(plan, source, token, attempt, deliveredSoFar, pendingKey, noBgMinutes)
     }
 
     /** What every saved check carries besides its own arguments: kind, schedule token, source and the bolus time its notes use. */
@@ -1264,14 +1294,16 @@ class BolusWizard(
                 aapsLogger.info(LTag.CORE, "Delayed bolus check ${i("attempt")} resumed after an app restart")
                 launchDelayedCheck(
                     DelayedBolusPlan(heldBy, d("heldUnits"), i("carbs"), d("planIc"), b("fromStandardProfile", true), s("sizingProfile")),
-                    source, token, i("attempt"), d("deliveredSoFar"), l("dueAt")
+                    source, token, i("attempt"), d("deliveredSoFar"), l("dueAt"), i("noBgMinutes")
                 )
             }
             else      -> aapsLogger.error(LTag.CORE, "Pending follow-up check of unknown kind dropped: $entry")
         }
     }
 
-    private suspend fun runDelayedCheck(plan: DelayedBolusPlan, source: Sources, token: Long, attempt: Int, deliveredSoFar: Double, pendingKey: String) {
+    private suspend fun runDelayedCheck(
+        plan: DelayedBolusPlan, source: Sources, token: Long, attempt: Int, deliveredSoFar: Double, pendingKey: String, noBgMinutes: Int = 0
+    ) {
         val cycle = AutomaticBolusGate.shared.snapshot()
         val minutes = DelayedBolus.checkMinutes(attempt)
         val db = "Db$minutes"
@@ -1281,6 +1313,18 @@ class BolusWizard(
         suspend fun finish(note: String) {
             delayedNote(note, source)
             if (DelayedScheduleGate.isCurrent(token)) preferences.put(LongNonKey.WizardDelayedBolusPendingUntil, 0L)
+        }
+
+        // 2026-12-24, per explicit request: no BG at all, or a reading too old, holds the check without spending one of the
+        // ordinary attempts, so a sensor gap can no longer run the series out and drop what is still held. The wait itself
+        // ends after DelayedBolus.NO_BG_MAX_WAIT_MINUTES.
+        suspend fun waitForSensor(reason: String) {
+            val waited = noBgMinutes + DelayedBolus.POLL_MINUTES
+            aapsLogger.info(LTag.CORE, "Delayed bolus $db: $reason, waited $waited min for a reading")
+            if (waited <= DelayedBolus.NO_BG_MAX_WAIT_MINUTES) {
+                delayedNote("$db wait: $reason", source)
+                launchDelayedCheck(plan, source, token, attempt, deliveredSoFar, dateUtil.now() + DelayedBolus.POLL_MINUTES * 60_000L, waited)
+            } else finish("$db end: $reason for ${DelayedBolus.NO_BG_MAX_WAIT_MINUTES} min; $notGiven")
         }
 
         suspend fun checkAgain(reason: String) {
@@ -1298,12 +1342,12 @@ class BolusWizard(
         val now = dateUtil.now()
         val gs = glucoseStatusProvider.glucoseStatusData
         if (!DelayedBolus.gateOk(gs?.glucose, gs?.delta, gs?.shortAvgDelta, gs?.longAvgDelta, gs?.let { now - it.date })) {
-            val reason = when {
-                gs == null                                -> "no BG"
-                now - gs.date > DelayedBolus.GATE_MAX_AGE_MS -> "BG ${(now - gs.date) / 60_000L} min old"
-                else                                      -> "BG not over 5.0 and rising (${gateGlucoseText(gs.glucose, gs.delta, gs.shortAvgDelta, profileFunction.getUnits())})"
+            when {
+                gs == null                                   -> waitForSensor("no BG")
+                now - gs.date > DelayedBolus.GATE_MAX_AGE_MS  -> waitForSensor("BG ${(now - gs.date) / 60_000L} min old")
+                else                                         ->
+                    checkAgain("BG not over 5.0 and rising (${gateGlucoseText(gs.glucose, gs.delta, gs.shortAvgDelta, profileFunction.getUnits())})")
             }
-            checkAgain(reason)
             return
         }
         // 2026-11-26, per explicit request: wait while HP1 is below 4.0 mmol/L, or missing or stale, as the carb split does

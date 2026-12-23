@@ -79,6 +79,7 @@ internal object RunMark {
     const val POOR_RESPONSE_2 = "PoorResponseRescueStage2"
     const val UNEXPLAINED_HIGH = "UnexplainedHighTierC"
     const val OFF_HIGH = "OffHighProf"
+    const val DAY_TIER_B_FLOOR = "DayTierBFloor"
     const val LOW_BG_TIER_A_SCAN = "LowBgTierAResetScan"
     const val LOW_BG_TIER_A = "LowBgTierAReset"
     const val PROFILE_BATCH_STEP = "ProfileBatchStep"

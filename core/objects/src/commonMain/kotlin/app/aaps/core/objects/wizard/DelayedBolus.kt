@@ -27,6 +27,13 @@ object DelayedBolus {
 
     const val POLL_MINUTES = 5
     const val MAX_ATTEMPTS = 16
+
+    /**
+     * The longest a check may go on waiting for a reading when there is no BG at all, or the newest one is older than
+     * [GATE_MAX_AGE_MS] (2026-12-24, per explicit request). A missing or dead sensor says nothing about whether the held
+     * units should be given, so those waits do not spend one of the [MAX_ATTEMPTS] ordinary checks; this caps them instead.
+     */
+    const val NO_BG_MAX_WAIT_MINUTES = 120
     /** How long ActivityOff treats a bolus as part of a delayed bolus wait (the 3426 app's SMB-block window). */
     const val PENDING_MINUTES = 85L
 

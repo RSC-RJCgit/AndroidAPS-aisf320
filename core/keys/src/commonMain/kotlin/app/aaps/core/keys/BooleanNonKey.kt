@@ -74,6 +74,7 @@ enum class BooleanNonKey(
     ApsAutoIsfMildOffsetZeroActive("autoisf_mild_offset_zero_active", false, exportable = false),
 
     // True while Standard and Low point at tier C after a stuck-high rescue. Local only.
+    ApsAutoIsfDayTierBFloorActive("autoisf_day_tier_b_floor_active", false, exportable = false),
     ApsAutoIsfStuckHighTierCActive("autoisf_stuck_high_tier_c_active", false, exportable = false),
 
     // True when carbs or a UAM boost were seen during the current unexplained-high stretch. Local only.
