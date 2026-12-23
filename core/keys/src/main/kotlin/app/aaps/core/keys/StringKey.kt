@@ -113,7 +113,7 @@ enum class StringKey(
     // silently falls back to its own base role's profile (see resolveTieredProfileName()) until you
     // actually re-pick a distinct profile for it (extended "Re-pick coded profiles" popup).
     //
-    // ApsAutoIsfStandard100ProfileName (added same day, second pass): a STABLE anchor for the true 100%
+    // ApsAutoIsfStandardTierAProfileName (added same day, second pass): a STABLE anchor for the true 100%
     // baseline, deliberately SEPARATE from the mutable ApsAutoIsfStandardProfileName above.
     // ApsAutoIsfStandardProfileName is the live "currently active role" preference -- MorningRoleSwapHigh
     // overwrites it directly when it escalates to Standard110, which means it can no longer answer "what
@@ -122,12 +122,12 @@ enum class StringKey(
     // always still holds the user's actual chosen 100% profile regardless of what the active role has
     // since been escalated to. Standard105/110's own fallback, and the Standard ladder's floor rung, both
     // read this instead of the mutable role.
-    ApsAutoIsfStandard100ProfileName("autoisf_standard100_profile_name", ""),
-    ApsAutoIsfStandard105ProfileName("autoisf_standard105_profile_name", ""),
-    ApsAutoIsfStandard110ProfileName("autoisf_standard110_profile_name", ""),
-    ApsAutoIsfLow70ProfileName("autoisf_low70_profile_name", ""),
-    ApsAutoIsfLow80ProfileName("autoisf_low80_profile_name", ""),
-    ApsAutoIsfLow90ProfileName("autoisf_low90_profile_name", ""),
+    ApsAutoIsfStandardTierAProfileName("autoisf_standard100_profile_name", ""),
+    ApsAutoIsfStandardTierBProfileName("autoisf_standard105_profile_name", ""),
+    ApsAutoIsfStandardTierCProfileName("autoisf_standard110_profile_name", ""),
+    ApsAutoIsfLowTierAProfileName("autoisf_low70_profile_name", ""),
+    ApsAutoIsfLowTierBProfileName("autoisf_low80_profile_name", ""),
+    ApsAutoIsfLowTierCProfileName("autoisf_low90_profile_name", ""),
     // Added 2026-09-13 for StuckHighTierC (OpenAPSAutoISFPlugin.kt): the Standard/Low ROLE ASSIGNMENTS
     // (ApsAutoIsfStandardProfileName / ApsAutoIsfLowProfileName themselves, not just the one profile
     // that happened to be running) as they stood the moment StuckHighRescue/PoorResponseRescueStage2

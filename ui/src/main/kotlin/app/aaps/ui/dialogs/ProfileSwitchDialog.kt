@@ -248,12 +248,12 @@ class ProfileSwitchDialog : DialogFragmentWithDate() {
         RoleOption("(no role change — use dropdown to assign a role)", null),
         RoleOption("StandardCurrent", StringKey.ApsAutoIsfStandardProfileName, 51),
         RoleOption("LowCurrent", StringKey.ApsAutoIsfLowProfileName, 54),
-        RoleOption("StandardTierA (Note)", StringKey.ApsAutoIsfStandard100ProfileName),
-        RoleOption("StandardTierB", StringKey.ApsAutoIsfStandard105ProfileName, 52),
-        RoleOption("StandardTierC", StringKey.ApsAutoIsfStandard110ProfileName, 53),
-        RoleOption("LowTierA", StringKey.ApsAutoIsfLow70ProfileName, 55),
-        RoleOption("LowTierB", StringKey.ApsAutoIsfLow80ProfileName, 56),
-        RoleOption("LowTierC", StringKey.ApsAutoIsfLow90ProfileName, 57),
+        RoleOption("StandardTierA (Note)", StringKey.ApsAutoIsfStandardTierAProfileName),
+        RoleOption("StandardTierB", StringKey.ApsAutoIsfStandardTierBProfileName, 52),
+        RoleOption("StandardTierC", StringKey.ApsAutoIsfStandardTierCProfileName, 53),
+        RoleOption("LowTierA", StringKey.ApsAutoIsfLowTierAProfileName, 55),
+        RoleOption("LowTierB", StringKey.ApsAutoIsfLowTierBProfileName, 56),
+        RoleOption("LowTierC", StringKey.ApsAutoIsfLowTierCProfileName, 57),
         RoleOption("SteroidTierA (Note)", StringKey.ApsAutoIsfSteroid100ProfileName),
         RoleOption("SteroidTierB (Note)", StringKey.ApsAutoIsfSteroid110ProfileName),
         RoleOption("SteroidTierC (Note)", StringKey.ApsAutoIsfSteroid130ProfileName),
@@ -264,14 +264,14 @@ class ProfileSwitchDialog : DialogFragmentWithDate() {
     )
 
     private val standardTierKeys = setOf(
-        StringKey.ApsAutoIsfStandard100ProfileName,
-        StringKey.ApsAutoIsfStandard105ProfileName,
-        StringKey.ApsAutoIsfStandard110ProfileName
+        StringKey.ApsAutoIsfStandardTierAProfileName,
+        StringKey.ApsAutoIsfStandardTierBProfileName,
+        StringKey.ApsAutoIsfStandardTierCProfileName
     )
     private val lowTierKeys = setOf(
-        StringKey.ApsAutoIsfLow70ProfileName,
-        StringKey.ApsAutoIsfLow80ProfileName,
-        StringKey.ApsAutoIsfLow90ProfileName
+        StringKey.ApsAutoIsfLowTierAProfileName,
+        StringKey.ApsAutoIsfLowTierBProfileName,
+        StringKey.ApsAutoIsfLowTierCProfileName
     )
     private val steroidTierKeys = setOf(
         StringKey.ApsAutoIsfSteroid100ProfileName,
@@ -287,14 +287,14 @@ class ProfileSwitchDialog : DialogFragmentWithDate() {
     // indexing into the Sets) so the rung math below reads the same as its OpenAPSAutoISFPlugin.kt
     // counterpart (standardRoleLadder/lowRoleLadder).
     private val standardRoleLadder = listOf(
-        StringKey.ApsAutoIsfStandard100ProfileName,
-        StringKey.ApsAutoIsfStandard105ProfileName,
-        StringKey.ApsAutoIsfStandard110ProfileName
+        StringKey.ApsAutoIsfStandardTierAProfileName,
+        StringKey.ApsAutoIsfStandardTierBProfileName,
+        StringKey.ApsAutoIsfStandardTierCProfileName
     )
     private val lowRoleLadder = listOf(
-        StringKey.ApsAutoIsfLow70ProfileName,
-        StringKey.ApsAutoIsfLow80ProfileName,
-        StringKey.ApsAutoIsfLow90ProfileName
+        StringKey.ApsAutoIsfLowTierAProfileName,
+        StringKey.ApsAutoIsfLowTierBProfileName,
+        StringKey.ApsAutoIsfLowTierCProfileName
     )
 
     // Ported from OpenAPSAutoISFPlugin.kt's resolveTieredProfileName/ladderIndexOf/lockstepPartnerCurrent
@@ -331,7 +331,7 @@ class ProfileSwitchDialog : DialogFragmentWithDate() {
             StringKey.ApsAutoIsfLowProfileName      -> {
                 val idx = ladderIndexOf(profileName, lowRoleLadder)
                 if (idx < 0) return
-                val std = resolveTieredProfileName(standardRoleLadder[idx], StringKey.ApsAutoIsfStandard100ProfileName)
+                val std = resolveTieredProfileName(standardRoleLadder[idx], StringKey.ApsAutoIsfStandardTierAProfileName)
                     .ifBlank { preferences.get(StringKey.ApsAutoIsfStandardProfileName) }
                 if (std.isNotBlank()) preferences.put(StringKey.ApsAutoIsfStandardProfileName, std)
             }
@@ -361,8 +361,8 @@ class ProfileSwitchDialog : DialogFragmentWithDate() {
             appendLine("$src:")
             appendLine("StandardCurrent ${roleDisplay(StringKey.ApsAutoIsfStandardProfileName)}")
             appendLine("LowCurrent ${roleDisplay(StringKey.ApsAutoIsfLowProfileName)}")
-            appendLine("Standard A/B/C ${roleDisplay(StringKey.ApsAutoIsfStandard100ProfileName)} / ${roleDisplay(StringKey.ApsAutoIsfStandard105ProfileName)} / ${roleDisplay(StringKey.ApsAutoIsfStandard110ProfileName)}")
-            appendLine("Low A/B/C ${roleDisplay(StringKey.ApsAutoIsfLow70ProfileName)} / ${roleDisplay(StringKey.ApsAutoIsfLow80ProfileName)} / ${roleDisplay(StringKey.ApsAutoIsfLow90ProfileName)}")
+            appendLine("Standard A/B/C ${roleDisplay(StringKey.ApsAutoIsfStandardTierAProfileName)} / ${roleDisplay(StringKey.ApsAutoIsfStandardTierBProfileName)} / ${roleDisplay(StringKey.ApsAutoIsfStandardTierCProfileName)}")
+            appendLine("Low A/B/C ${roleDisplay(StringKey.ApsAutoIsfLowTierAProfileName)} / ${roleDisplay(StringKey.ApsAutoIsfLowTierBProfileName)} / ${roleDisplay(StringKey.ApsAutoIsfLowTierCProfileName)}")
             append("Steroid A–G ${roleDisplay(StringKey.ApsAutoIsfSteroid100ProfileName)} / ${roleDisplay(StringKey.ApsAutoIsfSteroid110ProfileName)} / ${roleDisplay(StringKey.ApsAutoIsfSteroid130ProfileName)} / ${roleDisplay(StringKey.ApsAutoIsfSteroid150ProfileName)} / ${roleDisplay(StringKey.ApsAutoIsfSteroid190ProfileName)} / ${roleDisplay(StringKey.ApsAutoIsfSteroid250ProfileName)} / ${roleDisplay(StringKey.ApsAutoIsfSteroid300ProfileName)}")
         }
     }
@@ -388,12 +388,12 @@ class ProfileSwitchDialog : DialogFragmentWithDate() {
         if (matched.isEmpty()) {
             fun has(n: Int) = Regex("(?<!\\d)$n(?!\\d)").containsMatchIn(running)
             when {
-                has(105) -> matched += StringKey.ApsAutoIsfStandard105ProfileName
-                has(110) -> matched += StringKey.ApsAutoIsfStandard110ProfileName
-                has(70)  -> matched += StringKey.ApsAutoIsfLow70ProfileName
-                has(80)  -> matched += StringKey.ApsAutoIsfLow80ProfileName
-                has(90)  -> matched += StringKey.ApsAutoIsfLow90ProfileName
-                has(100) -> matched += StringKey.ApsAutoIsfStandard100ProfileName
+                has(105) -> matched += StringKey.ApsAutoIsfStandardTierBProfileName
+                has(110) -> matched += StringKey.ApsAutoIsfStandardTierCProfileName
+                has(70)  -> matched += StringKey.ApsAutoIsfLowTierAProfileName
+                has(80)  -> matched += StringKey.ApsAutoIsfLowTierBProfileName
+                has(90)  -> matched += StringKey.ApsAutoIsfLowTierCProfileName
+                has(100) -> matched += StringKey.ApsAutoIsfStandardTierAProfileName
             }
         }
         return matched
@@ -462,13 +462,13 @@ class ProfileSwitchDialog : DialogFragmentWithDate() {
         val claim = claimStandardTierA(
             profileName = profileName,
             chosenKey = null,
-            tierAName = preferences.get(StringKey.ApsAutoIsfStandard100ProfileName),
+            tierAName = preferences.get(StringKey.ApsAutoIsfStandardTierAProfileName),
             currentStandardName = preferences.get(StringKey.ApsAutoIsfStandardProfileName),
             profileNames = profileNames,
         ) ?: return
-        preferences.put(StringKey.ApsAutoIsfStandard100ProfileName, claim.tierA)
+        preferences.put(StringKey.ApsAutoIsfStandardTierAProfileName, claim.tierA)
         claim.currentStandard?.let { preferences.put(StringKey.ApsAutoIsfStandardProfileName, it) }
-        val roleValues = (tierProfileSpecs().map { it.key } + StringKey.ApsAutoIsfStandard100ProfileName)
+        val roleValues = (tierProfileSpecs().map { it.key } + StringKey.ApsAutoIsfStandardTierAProfileName)
             .associateWith { preferences.get(it) }
         val fill = planTierFill(roleValues, profileNames)
         if (fill.sourceMissing || fill.creates.isEmpty()) return

@@ -1681,8 +1681,8 @@ class BolusWizard @Inject constructor(
         val running = profileFunction.getOriginalProfileName().trim().lowercase()
         if (running.isEmpty()) return false
         val lowRoles = listOf(
-            StringKey.ApsAutoIsfLowProfileName, StringKey.ApsAutoIsfLow70ProfileName,
-            StringKey.ApsAutoIsfLow80ProfileName, StringKey.ApsAutoIsfLow90ProfileName,
+            StringKey.ApsAutoIsfLowProfileName, StringKey.ApsAutoIsfLowTierAProfileName,
+            StringKey.ApsAutoIsfLowTierBProfileName, StringKey.ApsAutoIsfLowTierCProfileName,
         )
         return lowRoles.any { key ->
             // String? on purpose: an unstubbed test mock returns null here
@@ -1701,7 +1701,7 @@ class BolusWizard @Inject constructor(
     private fun delayedNormalIc(fallbackIc: Double): Double {
         // 2026-11-17, per explicit request: then Standard tier A, before the old rule. 17 Nov 14:30 on Live gave IC 6.3
         // (Profile70 at 50%, halved) instead of Profile100's 5.1. Which name gave the IC goes into the calculation note.
-        for (key in listOf(StringKey.ApsAutoIsfStandardProfileName, StringKey.ApsAutoIsfStandard100ProfileName)) {
+        for (key in listOf(StringKey.ApsAutoIsfStandardProfileName, StringKey.ApsAutoIsfStandardTierAProfileName)) {
             // String? on purpose: an unstubbed test mock returns null here
             val name: String? = preferences.get(key)
             val standardIc = name?.trim()?.takeIf { it.isNotBlank() }

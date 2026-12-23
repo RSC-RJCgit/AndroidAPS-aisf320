@@ -82,11 +82,11 @@ data class TierFillPlan(
 )
 
 fun tierProfileSpecs(): List<TierProfileSpec> = listOf(
-    TierProfileSpec(StringKey.ApsAutoIsfStandard105ProfileName, 130, "Standard tier B"),
-    TierProfileSpec(StringKey.ApsAutoIsfStandard110ProfileName, 150, "Standard tier C"),
-    TierProfileSpec(StringKey.ApsAutoIsfLow70ProfileName, 80, "Low tier A"),
-    TierProfileSpec(StringKey.ApsAutoIsfLow80ProfileName, 90, "Low tier B"),
-    TierProfileSpec(StringKey.ApsAutoIsfLow90ProfileName, 95, "Low tier C"),
+    TierProfileSpec(StringKey.ApsAutoIsfStandardTierBProfileName, 130, "Standard tier B"),
+    TierProfileSpec(StringKey.ApsAutoIsfStandardTierCProfileName, 150, "Standard tier C"),
+    TierProfileSpec(StringKey.ApsAutoIsfLowTierAProfileName, 80, "Low tier A"),
+    TierProfileSpec(StringKey.ApsAutoIsfLowTierBProfileName, 90, "Low tier B"),
+    TierProfileSpec(StringKey.ApsAutoIsfLowTierCProfileName, 95, "Low tier C"),
     TierProfileSpec(StringKey.ApsAutoIsfSteroid100ProfileName, 100, "Steroid tier A"),
     TierProfileSpec(StringKey.ApsAutoIsfSteroid110ProfileName, 110, "Steroid Profile110"),
     TierProfileSpec(StringKey.ApsAutoIsfSteroid130ProfileName, 130, "Steroid Profile130"),
@@ -100,7 +100,7 @@ fun tierProfileSpecs(): List<TierProfileSpec> = listOf(
  * at a real, existing profile is left untouched entirely -- no replace path here (see file doc comment).
  */
 fun planTierFill(roleValues: Map<StringKey, String>, profileNames: Set<String>): TierFillPlan {
-    val sourceName = roleValues[StringKey.ApsAutoIsfStandard100ProfileName].orEmpty().trim()
+    val sourceName = roleValues[StringKey.ApsAutoIsfStandardTierAProfileName].orEmpty().trim()
     if (sourceName.isEmpty() || sourceName !in profileNames) {
         return TierFillPlan(sourceMissing = true, sourceName = sourceName, creates = emptyList())
     }

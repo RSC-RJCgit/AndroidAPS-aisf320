@@ -102,12 +102,12 @@ internal fun autoIsfListValues(preferences: Preferences, runningProfile: String)
     listOf(
         StringKey.ApsAutoIsfStandardProfileName,
         StringKey.ApsAutoIsfLowProfileName,
-        StringKey.ApsAutoIsfStandard100ProfileName,
-        StringKey.ApsAutoIsfStandard105ProfileName,
-        StringKey.ApsAutoIsfStandard110ProfileName,
-        StringKey.ApsAutoIsfLow70ProfileName,
-        StringKey.ApsAutoIsfLow80ProfileName,
-        StringKey.ApsAutoIsfLow90ProfileName,
+        StringKey.ApsAutoIsfStandardTierAProfileName,
+        StringKey.ApsAutoIsfStandardTierBProfileName,
+        StringKey.ApsAutoIsfStandardTierCProfileName,
+        StringKey.ApsAutoIsfLowTierAProfileName,
+        StringKey.ApsAutoIsfLowTierBProfileName,
+        StringKey.ApsAutoIsfLowTierCProfileName,
         StringKey.ApsAutoIsfSteroid100ProfileName,
         StringKey.ApsAutoIsfSteroid110ProfileName,
         StringKey.ApsAutoIsfSteroid130ProfileName,
@@ -124,9 +124,9 @@ internal fun autoIsfListValues(preferences: Preferences, runningProfile: String)
         standardName = standard,
         lowName = low,
         runningName = runningProfile,
-        standardRungs = listOf(StringKey.ApsAutoIsfStandard100ProfileName, StringKey.ApsAutoIsfStandard105ProfileName, StringKey.ApsAutoIsfStandard110ProfileName)
+        standardRungs = listOf(StringKey.ApsAutoIsfStandardTierAProfileName, StringKey.ApsAutoIsfStandardTierBProfileName, StringKey.ApsAutoIsfStandardTierCProfileName)
             .map { preferences.get(it) },
-        lowRungs = listOf(StringKey.ApsAutoIsfLow70ProfileName, StringKey.ApsAutoIsfLow80ProfileName, StringKey.ApsAutoIsfLow90ProfileName)
+        lowRungs = listOf(StringKey.ApsAutoIsfLowTierAProfileName, StringKey.ApsAutoIsfLowTierBProfileName, StringKey.ApsAutoIsfLowTierCProfileName)
             .map { preferences.get(it) }
     )
     put("tierNow", tierSummary(reading, standard, low, runningProfile))

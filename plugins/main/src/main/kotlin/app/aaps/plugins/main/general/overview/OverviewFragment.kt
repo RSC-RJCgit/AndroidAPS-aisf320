@@ -1020,7 +1020,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         // tier runs now; without it, the running profile at 100%
         val steroidTierC = preferences.get(BooleanKey.ApsAutoIsfSteroidsUseTierC)
         val steroidAt100 = steroidTierC || (profile as? ProfileSealed.EPS)?.value?.originalPercentage == 100
-        val steroidStep = if (steroidTierC) preferences.get(StringKey.ApsAutoIsfStandard110ProfileName).trim() else profileName
+        val steroidStep = if (steroidTierC) preferences.get(StringKey.ApsAutoIsfStandardTierCProfileName).trim() else profileName
         val actualBG = iobCobCalculator.ads.actualBg()
         var list = ""
 
@@ -2564,12 +2564,12 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
     private var lastTierLabel = ""
 
     private val tierRoles = listOf(
-        "tAS" to StringKey.ApsAutoIsfStandard100ProfileName,
-        "tBS" to StringKey.ApsAutoIsfStandard105ProfileName,
-        "tCS" to StringKey.ApsAutoIsfStandard110ProfileName,
-        "tAL" to StringKey.ApsAutoIsfLow70ProfileName,
-        "tBL" to StringKey.ApsAutoIsfLow80ProfileName,
-        "tCL" to StringKey.ApsAutoIsfLow90ProfileName,
+        "tAS" to StringKey.ApsAutoIsfStandardTierAProfileName,
+        "tBS" to StringKey.ApsAutoIsfStandardTierBProfileName,
+        "tCS" to StringKey.ApsAutoIsfStandardTierCProfileName,
+        "tAL" to StringKey.ApsAutoIsfLowTierAProfileName,
+        "tBL" to StringKey.ApsAutoIsfLowTierBProfileName,
+        "tCL" to StringKey.ApsAutoIsfLowTierCProfileName,
     )
 
     /**
@@ -2842,14 +2842,14 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         val standard = legacy[StringKey.ApsAutoIsfStandardProfileName.key] ?: return null
         val low = legacy[StringKey.ApsAutoIsfLowProfileName.key] ?: return null
         val standardRungs = listOf(
-            legacy[StringKey.ApsAutoIsfStandard100ProfileName.key] ?: return null,
-            legacy[StringKey.ApsAutoIsfStandard105ProfileName.key] ?: return null,
-            legacy[StringKey.ApsAutoIsfStandard110ProfileName.key] ?: return null,
+            legacy[StringKey.ApsAutoIsfStandardTierAProfileName.key] ?: return null,
+            legacy[StringKey.ApsAutoIsfStandardTierBProfileName.key] ?: return null,
+            legacy[StringKey.ApsAutoIsfStandardTierCProfileName.key] ?: return null,
         )
         val lowRungs = listOf(
-            legacy[StringKey.ApsAutoIsfLow70ProfileName.key] ?: return null,
-            legacy[StringKey.ApsAutoIsfLow80ProfileName.key] ?: return null,
-            legacy[StringKey.ApsAutoIsfLow90ProfileName.key] ?: return null,
+            legacy[StringKey.ApsAutoIsfLowTierAProfileName.key] ?: return null,
+            legacy[StringKey.ApsAutoIsfLowTierBProfileName.key] ?: return null,
+            legacy[StringKey.ApsAutoIsfLowTierCProfileName.key] ?: return null,
         )
         return loopValueLine(tierSummary(readTier(standard, low, running, standardRungs, lowRungs), standard, low, running))
     }
@@ -3158,14 +3158,14 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 lowName = lowName,
                 runningName = runningName,
                 standardRungs = listOf(
-                    preferences.get(StringKey.ApsAutoIsfStandard100ProfileName),
-                    preferences.get(StringKey.ApsAutoIsfStandard105ProfileName),
-                    preferences.get(StringKey.ApsAutoIsfStandard110ProfileName),
+                    preferences.get(StringKey.ApsAutoIsfStandardTierAProfileName),
+                    preferences.get(StringKey.ApsAutoIsfStandardTierBProfileName),
+                    preferences.get(StringKey.ApsAutoIsfStandardTierCProfileName),
                 ),
                 lowRungs = listOf(
-                    preferences.get(StringKey.ApsAutoIsfLow70ProfileName),
-                    preferences.get(StringKey.ApsAutoIsfLow80ProfileName),
-                    preferences.get(StringKey.ApsAutoIsfLow90ProfileName),
+                    preferences.get(StringKey.ApsAutoIsfLowTierAProfileName),
+                    preferences.get(StringKey.ApsAutoIsfLowTierBProfileName),
+                    preferences.get(StringKey.ApsAutoIsfLowTierCProfileName),
                 ),
             )
             val currentTier = if (config.AAPSCLIENT)
@@ -3515,13 +3515,13 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
 
     private val setRoleRelayKeys = listOf(
         StringKey.ApsAutoIsfStandardProfileName,
-        StringKey.ApsAutoIsfStandard100ProfileName,
-        StringKey.ApsAutoIsfStandard105ProfileName,
-        StringKey.ApsAutoIsfStandard110ProfileName,
+        StringKey.ApsAutoIsfStandardTierAProfileName,
+        StringKey.ApsAutoIsfStandardTierBProfileName,
+        StringKey.ApsAutoIsfStandardTierCProfileName,
         StringKey.ApsAutoIsfLowProfileName,
-        StringKey.ApsAutoIsfLow70ProfileName,
-        StringKey.ApsAutoIsfLow80ProfileName,
-        StringKey.ApsAutoIsfLow90ProfileName,
+        StringKey.ApsAutoIsfLowTierAProfileName,
+        StringKey.ApsAutoIsfLowTierBProfileName,
+        StringKey.ApsAutoIsfLowTierCProfileName,
         StringKey.ApsAutoIsfSteroid100ProfileName,
         StringKey.ApsAutoIsfSteroid110ProfileName,
         StringKey.ApsAutoIsfSteroid130ProfileName,
@@ -3572,23 +3572,23 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         }
         val steroidsOffRoleKeys = setOf(
             StringKey.ApsAutoIsfStandardProfileName,
-            StringKey.ApsAutoIsfStandard100ProfileName,
-            StringKey.ApsAutoIsfStandard105ProfileName,
-            StringKey.ApsAutoIsfStandard110ProfileName,
+            StringKey.ApsAutoIsfStandardTierAProfileName,
+            StringKey.ApsAutoIsfStandardTierBProfileName,
+            StringKey.ApsAutoIsfStandardTierCProfileName,
             StringKey.ApsAutoIsfLowProfileName,
-            StringKey.ApsAutoIsfLow70ProfileName,
-            StringKey.ApsAutoIsfLow80ProfileName,
-            StringKey.ApsAutoIsfLow90ProfileName
+            StringKey.ApsAutoIsfLowTierAProfileName,
+            StringKey.ApsAutoIsfLowTierBProfileName,
+            StringKey.ApsAutoIsfLowTierCProfileName
         )
         val roleSpecs = listOf(
             ProfileRoleSpec("StandardCurrent (live role — automations reassign this):", StringKey.ApsAutoIsfStandardProfileName),
             ProfileRoleSpec("LowCurrent (live role — automations reassign this):", StringKey.ApsAutoIsfLowProfileName),
-            ProfileRoleSpec("StandardTierA (stable floor, optional):", StringKey.ApsAutoIsfStandard100ProfileName, optional = true),
-            ProfileRoleSpec("StandardTierB (optional):", StringKey.ApsAutoIsfStandard105ProfileName, optional = true),
-            ProfileRoleSpec("StandardTierC (optional):", StringKey.ApsAutoIsfStandard110ProfileName, optional = true),
-            ProfileRoleSpec("LowTierA (optional floor):", StringKey.ApsAutoIsfLow70ProfileName, optional = true),
-            ProfileRoleSpec("LowTierB (optional):", StringKey.ApsAutoIsfLow80ProfileName, optional = true),
-            ProfileRoleSpec("LowTierC (optional):", StringKey.ApsAutoIsfLow90ProfileName, optional = true),
+            ProfileRoleSpec("StandardTierA (stable floor, optional):", StringKey.ApsAutoIsfStandardTierAProfileName, optional = true),
+            ProfileRoleSpec("StandardTierB (optional):", StringKey.ApsAutoIsfStandardTierBProfileName, optional = true),
+            ProfileRoleSpec("StandardTierC (optional):", StringKey.ApsAutoIsfStandardTierCProfileName, optional = true),
+            ProfileRoleSpec("LowTierA (optional floor):", StringKey.ApsAutoIsfLowTierAProfileName, optional = true),
+            ProfileRoleSpec("LowTierB (optional):", StringKey.ApsAutoIsfLowTierBProfileName, optional = true),
+            ProfileRoleSpec("LowTierC (optional):", StringKey.ApsAutoIsfLowTierCProfileName, optional = true),
             ProfileRoleSpec("SteroidTierA (ON, 100 baseline):", StringKey.ApsAutoIsfSteroid100ProfileName),
             ProfileRoleSpec("SteroidTierB (ON, 110):", StringKey.ApsAutoIsfSteroid110ProfileName),
             ProfileRoleSpec("SteroidTierC (ON, 130):", StringKey.ApsAutoIsfSteroid130ProfileName),
