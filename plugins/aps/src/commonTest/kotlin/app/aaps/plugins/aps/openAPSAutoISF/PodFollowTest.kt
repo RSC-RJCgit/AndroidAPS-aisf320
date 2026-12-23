@@ -122,7 +122,17 @@ class PodFollowTest {
         )
     }
 
-    private fun shower12(steps60: Int, rawJumpMgdl: Double? = null): Boolean =
+    @Test
+    fun `shower12 stays out of the 30 minutes after a hypo or compression warning`() {
+        // The quiet-morning case it would otherwise take, with no steps at all
+        assertTrue(shower12(steps60 = 0))
+        assertFalse(shower12(steps60 = 0, warningRecent = true))
+        // The raw-jump path is blocked just the same
+        assertTrue(shower12(steps60 = 50, rawJumpMgdl = 20.0))
+        assertFalse(shower12(steps60 = 50, rawJumpMgdl = 20.0, warningRecent = true))
+    }
+
+    private fun shower12(steps60: Int, rawJumpMgdl: Double? = null, warningRecent: Boolean = false): Boolean =
         shower12ShouldFire(
             ready = true,
             profilePercent = 100,
@@ -137,5 +147,6 @@ class PodFollowTest {
             minutesSinceBolus = 200,
             ttLowMgdl = null,
             rawJumpMgdl = rawJumpMgdl,
+            warningRecent = warningRecent,
         )
 }

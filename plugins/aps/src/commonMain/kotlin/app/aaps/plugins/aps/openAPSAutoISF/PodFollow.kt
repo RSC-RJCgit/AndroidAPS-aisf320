@@ -58,8 +58,13 @@ internal fun shower12ShouldFire(
     minutesSinceBolus: Int,
     ttLowMgdl: Double?,
     rawJumpMgdl: Double? = null,
+    warningRecent: Boolean = false,
 ): Boolean {
     if (!ready || profilePercent <= 50 || iobThPercent <= 12 || !steroidsOff) return false
+    // 2026-12-23, per explicit request: not within 30 minutes of a hypo or compression warning. A fall that was the
+    // sensor being lain on, or a hypo the loop has just warned about, is not a shower, and 12% is the least
+    // protective iobTH there is.
+    if (warningRecent) return false
     if (!minuteInWindow(minuteOfDay, 5 * 60 + 30, 8 * 60 + 30)) return false
     if (bg > 144.1 || delta < 6.3 || shortDelta < 4.5) return false
     // 2026-10-30, per explicit request: 10-99 steps no longer rule it out when raw jumped (shower steam, findRawJump).

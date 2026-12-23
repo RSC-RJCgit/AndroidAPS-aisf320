@@ -151,6 +151,9 @@ private const val LOW_BG_TIER_A_LOOKBACK_MS = 3 * 3_600_000L
 /** How long after Shower12 the slow-rise blocks stay out (2026-12-17, per explicit request), the same 15 minutes the SMB cap uses. */
 private const val SHOWER_BLOCK_MINUTES = 15
 
+/** Shower12 stays out of the 30 minutes after a hypo or compression warning (2026-12-23, per explicit request). */
+private const val SHOWER_WARNING_BLOCK_MINUTES = 30L
+
 /** StuckRisingSlowly's timed percent switch (2026-12-17, per explicit request), the same pairing RecentPod already uses. */
 private const val SLOW_RISE_PERCENT = 130
 
@@ -6731,6 +6734,7 @@ open class OpenAPSAutoISFPlugin(
                 minutesSinceBolus = minutesSinceLastMealEvent(now),
                 ttLowMgdl = tt?.lowTarget,
                 rawJumpMgdl = rawJump,
+                warningRecent = hypoOrCompressionWarningWithin(now, SHOWER_WARNING_BLOCK_MINUTES),
             )
         ) {
             preferences.put(IntKey.ApsAutoIsfIobThPercent, 12)
@@ -7739,6 +7743,22 @@ open class OpenAPSAutoISFPlugin(
     }
 
     /** A CompSusp in the last [minutes] minutes (OffHighProf, 2026-11-27). */
+    /**
+     * Any hypo or compression warning in the last [minutes] minutes.
+     *
+     * 2026-12-23, per explicit request: Shower12 must not drop iobTH to 12 just after one of these. Covers the
+     * suspected compression low (CompSusp), its rebound (CompConf, the recovery), the gentle warning
+     * (GentleHypoRisk) and the two hypo alarms.
+     */
+    private fun hypoOrCompressionWarningWithin(now: Long, minutes: Long): Boolean {
+        val window = T.mins(minutes).msecs()
+        fun recent(at: Long) = at > 0L && now - at in 0..window
+        if (recent(preferences.get(LongNonKey.ApsAutoIsfCompressionSuspectAt))) return true
+        if (recent(preferences.get(LongNonKey.ApsAutoIsfCompressionConfirmedAt))) return true
+        val marks = listOf(RunMark.GENTLE_HYPO_RISK, RunMark.ALARM_HYPO_1, RunMark.ALARM_HYPO_2)
+        return marks.any { (runMarks.minutesAgo(it, now) ?: Int.MAX_VALUE) <= minutes }
+    }
+
     private fun compressionSuspectedWithin(now: Long, minutes: Long): Boolean {
         val raisedAt = preferences.get(LongNonKey.ApsAutoIsfCompressionSuspectAt)
         return raisedAt > 0L && now - raisedAt in 0..T.mins(minutes).msecs()
