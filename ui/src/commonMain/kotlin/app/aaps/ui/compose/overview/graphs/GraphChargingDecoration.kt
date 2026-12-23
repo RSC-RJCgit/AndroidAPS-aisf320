@@ -24,7 +24,11 @@ internal data class GraphTopMark(val timestamp: Long, val label: String)
 internal fun graphTopMarks(changes: List<ChargingChange>, events: List<TherapyEventGraphPoint>): List<GraphTopMark> {
     val marks = changes.map { GraphTopMark(it.timestamp, if (it.charging) "C" else "c") }
     val compression = events.mapNotNull { event ->
-        if (event.eventType != TherapyEventType.GENERAL) return@mapNotNull null
+        // A note written by the loop carries a one minute duration, so it arrives as GENERAL_WITH_DURATION, not
+        // GENERAL (2026-12-23). Accepting only GENERAL meant no compression mark was ever drawn: the 23 December
+        // CompSusp at 07:28 reached the client and the graph still showed nothing.
+        if (event.eventType != TherapyEventType.GENERAL && event.eventType != TherapyEventType.GENERAL_WITH_DURATION)
+            return@mapNotNull null
         when (event.label.trim()) {
             "CompSusp" -> GraphTopMark(event.timestamp, "X")
             "CompConf" -> GraphTopMark(event.timestamp, "x")

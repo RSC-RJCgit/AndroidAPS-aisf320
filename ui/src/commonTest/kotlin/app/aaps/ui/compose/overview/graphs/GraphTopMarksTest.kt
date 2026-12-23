@@ -17,4 +17,19 @@ class GraphTopMarksTest {
             graphTopMarks(charges, events)
         )
     }
+
+    // The shape the app really produces: saveCarePortalNote gives every note a one minute duration, so the cache
+    // maps it to GENERAL_WITH_DURATION. The test above used GENERAL with no duration, which the loop never writes,
+    // so it passed while no mark was drawn on any real graph (2026-12-23).
+    @Test
+    fun compressionNotesAreMarkedWhenTheyCarryADuration() {
+        val minute = 60_000L
+        fun realNote(time: Long, label: String) =
+            TherapyEventGraphPoint(time, TherapyEventType.GENERAL_WITH_DURATION, label, minute)
+        val events = listOf(realNote(2, "CompSusp"), realNote(4, "CompConf"), realNote(3, "Set50"))
+        assertEquals(
+            listOf(GraphTopMark(2, "X"), GraphTopMark(4, "x")),
+            graphTopMarks(emptyList(), events)
+        )
+    }
 }
