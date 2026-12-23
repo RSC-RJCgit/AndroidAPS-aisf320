@@ -2527,8 +2527,11 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         val reductionRuns = (profile as? ProfileSealed.EPS)?.value?.let {
             it.originalPercentage != 100 || it.originalTimeshift != 0L || it.originalDuration != 0L
         } == true
+        // The suffix hangs off a tier, never alone: with no tier the chip stays hidden, as it was before, rather
+        // than appearing as a bare "-B" on a setup whose roles name no tier profile.
+        val baseTier = if (runningName.isBlank()) "" else tierChipLabel(runningName)
         val tierLabel = if (runningName.isBlank()) lastTierLabel
-        else (tierChipLabel(runningName) + storedTierSuffix(reductionRuns)).also { lastTierLabel = it }
+        else (if (baseTier.isEmpty()) "" else baseTier + storedTierSuffix(reductionRuns)).also { lastTierLabel = it }
         runOnUiThread {
             _binding ?: return@runOnUiThread
             val profileBackgroundColor = profile?.let {
