@@ -54,6 +54,21 @@ internal fun dayTierBFloorDue(minuteOfDay: Int, bg: Double, shortDelta: Double, 
 internal fun dayTierBFloorOver(minuteOfDay: Int, bg: Double): Boolean =
     !inDayTierBFloorWindow(minuteOfDay) || bg < DAY_TIER_B_FLOOR_OFF_MGDL
 
+/** The tier the floor sets: B, rung 1 of the shared role ladder. */
+internal const val DAY_TIER_B_FLOOR_TIER_INDEX = 1
+
+/**
+ * Whether a floor that is on has to stand down, given the tier now in force. A tier moved since the floor set it -- by hand,
+ * or by a hypo reset that drops every role to tier A, or raised further to tier C -- wins, and the floor lets its mark go
+ * rather than writing a saved tier over a later decision made on better information.
+ *
+ * The caller asks this before the glucose and day-window gates, and must keep doing so (2026-12-24). With it behind those
+ * gates, a floor whose tier had been taken from it stayed marked on for as long as glucose stayed high, so it could not go
+ * on again: 24 Dec Live, the floor went on at 14:14 and Usual2forTH put the profile back 21 seconds later, after which
+ * glucose sat above 8.0 for two and a half hours with no floor under it.
+ */
+internal fun dayTierBFloorStandsDown(liveTierIndex: Int): Boolean = liveTierIndex != DAY_TIER_B_FLOOR_TIER_INDEX
+
 // Overnight lows are often sensor compression, so hypo events between 01:00 and 07:00 are ignored.
 internal fun inHypoIgnoreWindow(minuteOfDay: Int): Boolean = minuteInWindow(minuteOfDay, 60, 7 * 60)
 

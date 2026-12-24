@@ -3369,14 +3369,10 @@ open class OpenAPSAutoISFPlugin(
         val raisedStandard = preferences.get(StringKey.ApsAutoIsfStandardProfileName).trim()
         // 2026-12-24, per explicit request: the floor only puts a tier back while the tier it set is still the one in
         // force. A tier moved since -- by hand, or by a hypo reset that drops every role to tier A -- wins, and the
-        // floor just stands down. Writing a saved tier over it would undo a later decision made on better information.
-        //
-        // This runs before the glucose and day gates below, and must stay there (2026-12-24). On 24 December the floor
-        // went on at 14:14 and Usual2forTH put the profile back 21 seconds later. With the check behind those gates the
-        // flag stayed set while the tier was tier A, so applyDayTierBFloor returned at its first line and the floor could
-        // not go on again until glucose fell under 7.5 or the day ended. Glucose sat above 8.0 for hours with no floor.
+        // floor just stands down. This runs before the glucose and day gates below, and must stay there -- see
+        // dayTierBFloorStandsDown, which holds the rule and the run that showed why.
         val liveIndex = sharedRoleLadderIndex(raisedStandard, raisedLow, standardLadderNames(), lowLadderNames())
-        if (liveIndex != 1) {
+        if (dayTierBFloorStandsDown(liveIndex)) {
             preferences.put(BooleanNonKey.ApsAutoIsfDayTierBFloorActive, false)
             preferences.put(StringNonKey.ApsAutoIsfDayTierBFloorPrevRung, "")
             preferences.put(StringNonKey.ApsAutoIsfDayTierBFloorPrevLow, "")
@@ -7050,13 +7046,8 @@ open class OpenAPSAutoISFPlugin(
             (saved.isNotBlank() && running == saved && steroidManaged()) ||
             // 2026-11-29, per explicit request: a Steroid Set50 now runs two tiers lower, which also counts as still dropped
             (saved.isNotBlank() && running == steroidTwoTiersDown(saved, steroidLadderNames()))
-        // 2026-12-24, per explicit request: where Set50 saved a Standard-role profile, the live Standard role is what comes back,
-        // not the name saved then. That name is frozen, so it wrote over a tier moved since -- raised by the day tier B floor, or
-        // dropped to tier A by a hypo reset, where putting the saved tier back would undo a decision made on better information.
-        // 24 Dec Live 14:14: the floor raised Standard to Profile130 and Usual2forTH put the saved Profile110 back 21 seconds
-        // later, with the floor left latched on. Reading the live role also makes the floor a floor here, with nothing to add: the
-        // floor raises that very role. A Steroid profile sits in neither ladder, and there the exact saved profile is still the one
-        // to resume -- steroidTwoTiersDown compares against it.
+        // 2026-12-24, per explicit request: a Standard-role save resumes the live Standard role, a Steroid one the exact saved
+        // profile -- see set50ResumeName, which holds the rule and the run that showed why.
         val savedIsStandardRole = configuredProfileRole(saved, standardLadderNames(), lowLadderNames())?.low == false
         val clear = {
             preferences.put(LongNonKey.ApsAutoIsfSet50FromStandardAt, 0L)
@@ -7079,9 +7070,7 @@ open class OpenAPSAutoISFPlugin(
             // saved profile itself; the live Standard role then only when nothing was saved or it is no longer in the store.
             Set50Restore.Standard -> {
                 val liveStandard = preferences.get(StringKey.ApsAutoIsfStandardProfileName).trim().takeIf(inStore)
-                val savedProfile = saved.takeIf(inStore)
-                (if (savedIsStandardRole) (liveStandard ?: savedProfile) else (savedProfile ?: liveStandard))
-                    .also { clear() }
+                set50ResumeName(savedIsStandardRole, liveStandard, saved.takeIf(inStore)).also { clear() }
             }
         }
     }

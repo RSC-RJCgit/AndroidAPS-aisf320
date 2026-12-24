@@ -74,6 +74,22 @@ class DayTierBFloorTest {
         assertTrue(dayTierBFloorDue(14 * 60 + 14, 8.1 * mmol, 0.77 * mmol, -0.2 * mmol))
     }
 
+    /**
+     * A floor that is on lets its mark go as soon as the tier it set is no longer the one in force, whichever way the tier
+     * moved. This is asked before the glucose and day gates, so a floor whose tier was taken from it can go on again while
+     * glucose is still high, rather than waiting for 7.5 or for 23:00.
+     */
+    @Test
+    fun theFloorStandsDownWhenItsTierHasMoved() {
+        // 24 Dec Live 14:14:29: Usual2forTH put the roles back on tier A 21 seconds after the floor raised them.
+        assertTrue(dayTierBFloorStandsDown(0))
+        // Raised further, to tier C, also wins over the floor.
+        assertTrue(dayTierBFloorStandsDown(2))
+        // Still on the tier B it set, so the floor keeps its mark and goes on to the glucose and day gates.
+        assertFalse(dayTierBFloorStandsDown(1))
+        assertEquals(1, DAY_TIER_B_FLOOR_TIER_INDEX)
+    }
+
     @Test
     fun nothingHappensOutsideTheDayWindow() {
         assertFalse(dayTierBFloorDue(8 * 60 + 59, 10.0 * mmol, 1.0 * mmol, 0.0))
