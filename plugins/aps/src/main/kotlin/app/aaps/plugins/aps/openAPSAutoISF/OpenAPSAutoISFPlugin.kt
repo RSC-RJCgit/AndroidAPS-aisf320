@@ -1223,16 +1223,15 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         val targetLow = resolveTieredProfileName(StringKey.ApsAutoIsfLowTierCProfileName, StringKey.ApsAutoIsfLowProfileName)
         val targetStandard = resolveTieredProfileName(StringKey.ApsAutoIsfStandardTierCProfileName, StringKey.ApsAutoIsfStandardProfileName)
         if (targetLow.isBlank() || targetStandard.isBlank()) return
-        val store = activePlugin.activeProfileSource.profile ?: return
+        activePlugin.activeProfileSource.profile ?: return
         val role = configuredProfileRole(roleRunningName(),
             standardRoleLadder.map { preferences.get(it).trim() }, lowRoleLadder.map { preferences.get(it).trim() })
-        val previousLow = role?.let { preferences.get(lowRoleLadder[it.index]).trim() }
-            ?.takeIf { store.getSpecificProfile(it) != null } ?: currentLow
-        val previousStandard = role?.let { preferences.get(standardRoleLadder[it.index]).trim() }
-            ?.takeIf { store.getSpecificProfile(it) != null } ?: currentStandard
+        // The rung, not the names (2026-12-24, per explicit request): Tier C is reached from Tier A or Tier B, so the rung
+        // is the part worth keeping, and the revert looks the names up again from the coded profile settings.
+        val previousRung = (role?.index ?: sharedRoleLadderIndex(currentStandard, currentLow)).coerceAtLeast(0)
         if (!applySharedRoleRung(2, "StuckHighTierC", announce = false)) return
-        preferences.put(StringKey.ApsAutoIsfStuckHighTierCPrevLowRole, previousLow)
-        preferences.put(StringKey.ApsAutoIsfStuckHighTierCPrevStandardRole, previousStandard)
+        preferences.put(StringKey.ApsAutoIsfStuckHighTierCPrevRung, previousRung.toString())
+        preferences.put(StringKey.ApsAutoIsfStuckHighTierCPrevLowRole, "")
         preferences.put(BooleanKey.ApsAutoIsfStuckHighTierCActive, true)
         keepSteroidsOff()
         addCarePortalNote("STCOn") // 5 chars -- no Graph4NoteLabel truncation collision, see that file
@@ -1280,8 +1279,10 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         val currentLow = preferences.get(StringKey.ApsAutoIsfLowProfileName)
         val currentStandard = preferences.get(StringKey.ApsAutoIsfStandardProfileName)
         if (!applySharedRoleRung(1, "DayTierBFloor")) return
-        preferences.put(StringKey.ApsAutoIsfDayTierBFloorPrevLowRole, currentLow)
-        preferences.put(StringKey.ApsAutoIsfDayTierBFloorPrevStandardRole, currentStandard)
+        // The rung, not the names (2026-12-24, per explicit request): the revert looks the names up again, so re-picking
+        // a coded profile cannot strand it on one you replaced. The floor only raises from Tier A, so the rung is always 0.
+        preferences.put(StringKey.ApsAutoIsfDayTierBFloorPrevRung, "0")
+        preferences.put(StringKey.ApsAutoIsfDayTierBFloorPrevLowRole, "")
         preferences.put(BooleanKey.ApsAutoIsfDayTierBFloorActive, true)
         markRun("DayTierBFloor")
         sendSms(
@@ -1306,13 +1307,16 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         val liveIndex = sharedRoleLadderIndex(raisedStandard, raisedLow)
         if (liveIndex != 1) {
             preferences.put(BooleanKey.ApsAutoIsfDayTierBFloorActive, false)
+            preferences.put(StringKey.ApsAutoIsfDayTierBFloorPrevRung, "")
             preferences.put(StringKey.ApsAutoIsfDayTierBFloorPrevLowRole, "")
-            preferences.put(StringKey.ApsAutoIsfDayTierBFloorPrevStandardRole, "")
             aapsLogger.debug(LTag.APS, "DayTierBFloor stood down: role tier is now $liveIndex, not the Tier B it set")
             return
         }
-        val savedLow = preferences.get(StringKey.ApsAutoIsfDayTierBFloorPrevLowRole)
-        val savedStandard = preferences.get(StringKey.ApsAutoIsfDayTierBFloorPrevStandardRole)
+        // The rung the roles sat on before the floor, and the names that rung holds now. A stored value that is not a
+        // number comes from a build that kept names here: Tier A is the safe read, and the floor only raises from Tier A.
+        val savedRung = preferences.get(StringKey.ApsAutoIsfDayTierBFloorPrevRung).trim().toIntOrNull()?.coerceIn(0, 2) ?: 0
+        val savedLow = rungRoleName(savedRung, low = true)
+        val savedStandard = rungRoleName(savedRung, low = false)
         // tierCRoleRestorable is not only about Tier C: it asks whether the live role still holds what the automation gave
         // it, so the third argument is the rung this one wrote, Tier B.
         val restoredLow = if (tierCRoleRestorable(savedLow, raisedLow.trim(), preferences.get(StringKey.ApsAutoIsfLowTierBProfileName).trim())) savedLow else ""
@@ -1338,8 +1342,8 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             )
         }
         preferences.put(BooleanKey.ApsAutoIsfDayTierBFloorActive, false)
+        preferences.put(StringKey.ApsAutoIsfDayTierBFloorPrevRung, "")
         preferences.put(StringKey.ApsAutoIsfDayTierBFloorPrevLowRole, "")
-        preferences.put(StringKey.ApsAutoIsfDayTierBFloorPrevStandardRole, "")
         sendSms(
             "DayTierBFloor off: ${if (dayOver) "day over" else "BGL ${round(bgMgdl / 18.0182, 1)}"} -> " +
                 "Standard=${restoredStandard.ifBlank { raisedStandard }} Low=${restoredLow.ifBlank { raisedLow }}", noteTag = true
@@ -1541,6 +1545,16 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         StringKey.ApsAutoIsfLowTierBProfileName,
         StringKey.ApsAutoIsfLowTierCProfileName
     )
+
+    /**
+     * The profile name the coded profile settings hold for [rung] right now, tier A first; blank when that tier is unset.
+     *
+     * The automations that move a tier remember the rung they came from, not the names, and look the names up again here
+     * when they put it back (2026-12-24, per explicit request). Remembering a name let a re-pick of a coded profile strand
+     * the revert on the profile you had just replaced.
+     */
+    private fun rungRoleName(rung: Int, low: Boolean): String =
+        (if (low) lowRoleLadder else standardRoleLadder).getOrNull(rung.coerceIn(0, 2))?.let { preferences.get(it).trim() }.orEmpty()
 
     // Capture the mutable role family from a uniquely configured base name, even if Current is stale.
     private fun roleKeyForProfileName(name: String): StringKey? {
@@ -8455,13 +8469,16 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             val liveIndex = sharedRoleLadderIndex(escalatedStandard, escalatedLow)
             if (liveIndex != 2) {
                 preferences.put(BooleanKey.ApsAutoIsfStuckHighTierCActive, false)
+                preferences.put(StringKey.ApsAutoIsfStuckHighTierCPrevRung, "")
                 preferences.put(StringKey.ApsAutoIsfStuckHighTierCPrevLowRole, "")
-                preferences.put(StringKey.ApsAutoIsfStuckHighTierCPrevStandardRole, "")
                 aapsLogger.debug(LTag.APS, "StuckHighTierC stood down: role tier is now $liveIndex, not the Tier C it set")
                 return@run
             }
-            val savedLow = preferences.get(StringKey.ApsAutoIsfStuckHighTierCPrevLowRole)
-            val savedStandard = preferences.get(StringKey.ApsAutoIsfStuckHighTierCPrevStandardRole)
+            // The rung Tier C was reached from, and the names it holds now. A value that is not a number comes from a
+            // build that kept names here; Tier A is the safe read, since it asks for less insulin than Tier B.
+            val savedRung = preferences.get(StringKey.ApsAutoIsfStuckHighTierCPrevRung).trim().toIntOrNull()?.coerceIn(0, 2) ?: 0
+            val savedLow = rungRoleName(savedRung, low = true)
+            val savedStandard = rungRoleName(savedRung, low = false)
             // 2026-10-07: a role changed by hand since escalation (e.g. the coded-profiles dialog) keeps its new value, and a
             // saved name that is no longer a stored profile is not written back.
             val restoredLow = if (tierCRoleRestorable(savedLow, escalatedLow.trim(), preferences.get(StringKey.ApsAutoIsfLowTierCProfileName).trim())) savedLow else ""
@@ -8490,8 +8507,8 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 )
             }
             preferences.put(BooleanKey.ApsAutoIsfStuckHighTierCActive, false)
+            preferences.put(StringKey.ApsAutoIsfStuckHighTierCPrevRung, "")
             preferences.put(StringKey.ApsAutoIsfStuckHighTierCPrevLowRole, "")
-            preferences.put(StringKey.ApsAutoIsfStuckHighTierCPrevStandardRole, "")
             sendSms("StuckHighTierC off: BGL ${round(g / 18.0182, 1)} -> Standard=${restoredStandard.ifBlank { escalatedStandard }} Low=${restoredLow.ifBlank { escalatedLow }}", noteTag = true)
             addCarePortalNote("STCOf", smsText = lastSmsText) // 5 chars -- no Graph4NoteLabel truncation collision, see that file
         }
@@ -8823,12 +8840,12 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         // 5-min floor throttle added on top of the precondition (see readyToRun() usage note).
         // 2026-11-25, per explicit request: any TT with the Activity reason (any target, not only 6.8), BG <= 8.5 only (the
         // delta check is gone), and the action is Tier A Low at 100% with no time limit instead of the running profile at
-        // 50% for 180 min. The roles in force before are saved (ApsAutoIsfActivityPrev*Role) and ActivityOff puts them
-        // back. Once per activity session: the saved Standard role doubles as the "drop active" latch. BG <= 8.5 is kept on
+        // 50% for 180 min. The rung in force before is saved (ApsAutoIsfActivityPrevRung) and ActivityOff puts the roles
+        // back from it. Once per activity session: that saved rung doubles as the "drop active" latch. BG <= 8.5 is kept on
         // purpose: ActivityOff ends the drop at >= 9.5, and the gap stops a start/stop flip-flop around one value.
         // 2026-11-28, per explicit request: no Tier A Low drop while a Steroid profile runs (ActivityOff would then end on Standard)
         if (readyToRun("ActivityProf50", 5) && profile_percentage == 100 && !checkAutomationState("Profile", "Bolus") &&
-            preferences.get(StringKey.ApsAutoIsfActivityPrevStandardRole).isBlank() && !steroidManaged()
+            preferences.get(StringKey.ApsAutoIsfActivityPrevRung).isBlank() && !steroidManaged()
         ) {
             val tt = persistenceLayer.getTemporaryTargetActiveAt(dateUtil.now())
             if (tt != null && tt.reason == TT.Reason.ACTIVITY && !isCodedControlTt(tt) && glucoseStatus.glucose <= 153.1 /* 8.5 mmol */ &&
@@ -8839,8 +8856,10 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 val lowA = resolveTieredProfileName(StringKey.ApsAutoIsfLowTierAProfileName, StringKey.ApsAutoIsfLowProfileName).trim()
                 // The effective-profile event moves both roles to Tier A (alignEffectiveProfileRoles), as for any role switch.
                 if (prevStandard.isNotBlank() && lowA.isNotBlank() && switchProfileIfNeeded(lowA, reassertSame = true)) {
-                    preferences.put(StringKey.ApsAutoIsfActivityPrevStandardRole, prevStandard)
-                    preferences.put(StringKey.ApsAutoIsfActivityPrevLowRole, prevLow)
+                    // The rung, not the names (2026-12-24, per explicit request): ActivityOff looks the names up again, so
+                    // re-picking a coded profile cannot strand it on one you replaced.
+                    preferences.put(StringKey.ApsAutoIsfActivityPrevRung, sharedRoleLadderIndex(prevStandard, prevLow).coerceAtLeast(0).toString())
+                    preferences.put(StringKey.ApsAutoIsfActivityPrevLowRole, "")
                     setBgAccelIsfWeight(0.02)
                     sendSms("ActivityLowA: Activity TT ${round(tt.lowTarget / 18.0182, 1)}, BG ${round(glucoseStatus.glucose / 18.0182, 1)} -> $lowA (Tier A Low) Acce", noteTag = true)
                     addCarePortalNote("AcLoA", smsText = lastSmsText)
@@ -8854,12 +8873,13 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         // ended with BGL stabilising/rising and cannula not brand-new; or a bolus was just given).
         // Restores ProfileReal, acce to 0.35, iobTH to 70%. Original action list had no CarePortal
         // note, kept minimal to match exactly.
-        // 2026-11-25, per explicit request: ends ActivityProf50's Tier A Low drop (the saved-role latch), not any 50% profile;
+        // 2026-11-25, per explicit request: ends ActivityProf50's Tier A Low drop (the saved-rung latch), not any 50% profile;
         // waits while a 50% (e.g. Set50 hypo protection) runs so it cannot cut that short; branch 1 is any Activity-reason TT;
         // and it no longer cancels the Activity TT (ActTtHighPause handles BG over 10.0). It puts back the saved roles and
         // switches to the saved Standard profile.
-        val activityPrevStandard = preferences.get(StringKey.ApsAutoIsfActivityPrevStandardRole).trim()
-        if (readyToRun("ActivityOff", 5) && activityPrevStandard.isNotBlank() && profile_percentage == 100) {
+        // Blank still means no drop is running; the rung is read into names below.
+        val activityPrevRung = preferences.get(StringKey.ApsAutoIsfActivityPrevRung).trim()
+        if (readyToRun("ActivityOff", 5) && activityPrevRung.isNotBlank() && profile_percentage == 100) {
             val g = glucoseStatus.glucose
             val d = glucoseStatus.delta
             val ttEntry = persistenceLayer.getTemporaryTargetActiveAt(dateUtil.now())
@@ -8881,7 +8901,11 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             val aoB4 = highFastRiseNow
             if (aoB1 || aoB2 || aoB3 || aoB4) {
                 if (aoB4 && ttEntry != null && ttEntry.reason == TT.Reason.ACTIVITY) acLoaHeldForTtTs = ttEntry.timestamp
-                val prevLow = preferences.get(StringKey.ApsAutoIsfActivityPrevLowRole).trim()
+                // A stored value that is not a number comes from a build that kept names here, and reads as Tier A. A rung
+                // whose profile is missing falls through to switchToStandardAtSharedTier below, as a missing name always did.
+                val savedRung = activityPrevRung.toIntOrNull()?.coerceIn(0, 2) ?: 0
+                val activityPrevStandard = rungRoleName(savedRung, low = false)
+                val prevLow = rungRoleName(savedRung, low = true)
                 val store = activePlugin.activeProfileSource.profile
                 if (prevLow.isNotBlank() && store?.getSpecificProfile(prevLow) != null) preferences.put(StringKey.ApsAutoIsfLowProfileName, prevLow)
                 if (store?.getSpecificProfile(activityPrevStandard) != null) {
@@ -8889,7 +8913,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                     // 2026-11-28, per explicit request: the roles go back, the running Steroid profile stays
                     if (!steroidManaged()) switchProfileIfNeeded(activityPrevStandard, reassertSame = true)
                 } else switchToStandardAtSharedTier()
-                preferences.put(StringKey.ApsAutoIsfActivityPrevStandardRole, "")
+                preferences.put(StringKey.ApsAutoIsfActivityPrevRung, "")
                 preferences.put(StringKey.ApsAutoIsfActivityPrevLowRole, "")
                 setBgAccelIsfWeight(0.35)
                 preferences.put(IntKey.ApsAutoIsfIobThPercent, 70)

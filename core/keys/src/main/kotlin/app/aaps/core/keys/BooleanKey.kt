@@ -235,12 +235,12 @@ enum class BooleanKey(
     ApsAutoIsfOldPodInsReqBoostActive("autoisf_old_pod_insreq_boost_active", false, defaultedBySM = true, exportable = false),
     // Added 2026-09-13: true while StuckHighTierC's Standard+Low role escalation (OpenAPSAutoISFPlugin.kt,
     // triggered by StuckHighRescue or PoorResponseRescueStage2) is in effect -- see
-    // ApsAutoIsfStuckHighTierCPrevStandardRole/PrevLowRole (StringKey.kt) for the role assignments it
+    // ApsAutoIsfStuckHighTierCPrevRung (StringKey.kt) for the rung it
     // will revert to. Not shown in any preference screen.
     ApsAutoIsfStuckHighTierCActive("autoisf_stuckhigh_tierc_active", false, defaultedBySM = true, exportable = false),
 
     // True while the day tier B floor holds the roles up (2026-12-24, per explicit request) -- see
-    // ApsAutoIsfDayTierBFloorPrevStandardRole/PrevLowRole (StringKey.kt) for the roles it goes back to.
+    // ApsAutoIsfDayTierBFloorPrevRung (StringKey.kt) for the rung it goes back to.
     // Not shown in any preference screen.
     ApsAutoIsfDayTierBFloorActive("autoisf_day_tier_b_floor_active", false, defaultedBySM = true, exportable = false),
     // Added 2026-09-13 for UnexplainedHighTierC (OpenAPSAutoISFPlugin.kt): latches true the first time

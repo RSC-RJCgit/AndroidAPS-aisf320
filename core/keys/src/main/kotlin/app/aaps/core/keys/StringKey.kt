@@ -138,20 +138,20 @@ enum class StringKey(
     // WHILE this is active still lands on the escalated rung of whichever role becomes current, instead
     // of this automation having to fight that swap every cycle. Both blank whenever no escalation is in
     // flight. Not shown in any preference screen.
-    ApsAutoIsfStuckHighTierCPrevStandardRole("autoisf_stuckhigh_tierc_prev_standard_role", "", defaultedBySM = true, exportable = false),
+    ApsAutoIsfStuckHighTierCPrevRung("autoisf_stuckhigh_tierc_prev_standard_role", "", defaultedBySM = true, exportable = false),
     ApsAutoIsfStuckHighTierCPrevLowRole("autoisf_stuckhigh_tierc_prev_low_role", "", defaultedBySM = true, exportable = false),
 
     // The Standard and Low roles the day tier B floor replaced, written back when it comes off at 23:00 or under
     // 7.5 mmol (2026-12-24, per explicit request). Both blank whenever the floor is off. Not shown in any
     // preference screen.
-    ApsAutoIsfDayTierBFloorPrevStandardRole("autoisf_day_tier_b_floor_prev_standard_role", "", defaultedBySM = true, exportable = false),
+    ApsAutoIsfDayTierBFloorPrevRung("autoisf_day_tier_b_floor_prev_standard_role", "", defaultedBySM = true, exportable = false),
     ApsAutoIsfDayTierBFloorPrevLowRole("autoisf_day_tier_b_floor_prev_low_role", "", defaultedBySM = true, exportable = false),
     // 2026-12-14, per explicit request: the Low profile the night floor switch replaced. The tier rules use it while that
     // switch runs. Internal bookkeeping.
     ApsAutoIsfNightFloorFrom("autoisf_night_floor_from", "", defaultedBySM = true, exportable = false),
     // 2026-11-25: the Standard/Low roles in force when ActivityProf50 moved to Tier A Low, put back by ActivityOff.
     // Non-blank Standard = the Activity drop is active. Saved, so an app restart does not leave the roles on Tier A.
-    ApsAutoIsfActivityPrevStandardRole("autoisf_activity_prev_standard_role", "", defaultedBySM = true, exportable = false),
+    ApsAutoIsfActivityPrevRung("autoisf_activity_prev_standard_role", "", defaultedBySM = true, exportable = false),
     ApsAutoIsfActivityPrevLowRole("autoisf_activity_prev_low_role", "", defaultedBySM = true, exportable = false),
     // Added 2026-09-11: holds the StringKey.key of whichever Standard/Low role (base or tier) matched
     // the profile a temporary percentage reduction (startProfilePercentFor) was just started against --
