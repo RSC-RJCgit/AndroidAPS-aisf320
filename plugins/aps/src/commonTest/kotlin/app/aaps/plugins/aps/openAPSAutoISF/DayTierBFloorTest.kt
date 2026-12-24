@@ -6,9 +6,9 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * The day tier B floor (2026-12-24, per explicit request): between 09:00 and 23:00, glucose over 8.0 mmol/L with a short
- * delta of 0.2 mmol/L or more raises the lowest profile tier to B. It comes off at 23:00, or sooner once glucose is back
- * under 7.5 mmol/L.
+ * The day tier B floor (2026-12-24, per explicit request): between 09:00 and 23:00, glucose over 8.0 mmol/L raises the
+ * lowest profile tier to B. There are two ways in: a short delta of 0.2 mmol/L or more, or a long delta of 0.1 mmol/L
+ * while the short delta is not negative. It comes off at 23:00, or sooner once glucose is back under 7.5 mmol/L.
  */
 class DayTierBFloorTest {
 
@@ -37,6 +37,41 @@ class DayTierBFloorTest {
         assertFalse(dayTierBFloorDue(12 * 60, 8.1 * mmol, -0.5 * mmol, 0.0))
         // A flat high BG is not enough either: this one waits for a rise.
         assertFalse(dayTierBFloorDue(12 * 60, 12.0 * mmol, 0.0, 0.0))
+    }
+
+    /**
+     * The second way in: a slow rise that never reaches 0.2 on the short delta still holds glucose up, so a long delta of
+     * 0.1 puts the floor on by itself.
+     */
+    @Test
+    fun aSlowRiseFiresOnTheLongDelta() {
+        assertTrue(dayTierBFloorDue(12 * 60, 8.5 * mmol, 0.05 * mmol, 0.1 * mmol))
+        // On the threshold itself, with the short delta flat rather than rising.
+        assertTrue(dayTierBFloorDue(12 * 60, 8.5 * mmol, 0.0, 0.1 * mmol))
+        // Just under the long delta, and the short delta is no help either.
+        assertFalse(dayTierBFloorDue(12 * 60, 8.5 * mmol, 0.05 * mmol, 0.09 * mmol))
+        // Glucose over 8.0 is still needed, however long the rise has been.
+        assertFalse(dayTierBFloorDue(12 * 60, 7.9 * mmol, 0.1 * mmol, 0.5 * mmol))
+        // And the day window still applies to this route.
+        assertFalse(dayTierBFloorDue(3 * 60, 8.5 * mmol, 0.05 * mmol, 0.5 * mmol))
+    }
+
+    /**
+     * The long delta averages over a longer run, so on its own it would still read as rising after a peak has turned over.
+     * A negative short delta keeps the floor off while glucose falls, whatever the long delta says.
+     */
+    @Test
+    fun aFallingGlucoseIsNotASlowRise() {
+        assertFalse(dayTierBFloorDue(12 * 60, 9.0 * mmol, -0.01 * mmol, 0.5 * mmol))
+        assertFalse(dayTierBFloorDue(12 * 60, 9.0 * mmol, -0.6 * mmol, 1.0 * mmol))
+        // 24 Dec Live 15:02-15:20: glucose came down from 10.1 to 8.2, still over 8.0 the whole way.
+        assertFalse(dayTierBFloorDue(15 * 60 + 10, 9.1 * mmol, -0.35 * mmol, 0.2 * mmol))
+    }
+
+    /** 24 Dec Live 14:14:08: BGL 8.1 with a short delta of 0.77 went in by the short-delta route. */
+    @Test
+    fun theLiveRunOfTwentyFourDecemberFires() {
+        assertTrue(dayTierBFloorDue(14 * 60 + 14, 8.1 * mmol, 0.77 * mmol, -0.2 * mmol))
     }
 
     @Test
