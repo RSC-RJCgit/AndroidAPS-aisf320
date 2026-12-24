@@ -1297,13 +1297,16 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     // value, and a saved name that is no longer a stored profile is not written back, as for the StuckHighTierC revert.
     private fun dayTierBFloorOff(bgMgdl: Double) {
         if (!preferences.get(BooleanKey.ApsAutoIsfDayTierBFloorActive)) return
-        val dayOver = !isTimeBetween(9, 0, 23, 0)
-        if (!dayOver && !dayTierBFloorBgRelease(bgMgdl)) return
         val raisedLow = preferences.get(StringKey.ApsAutoIsfLowProfileName)
         val raisedStandard = preferences.get(StringKey.ApsAutoIsfStandardProfileName)
         // 2026-12-24, per explicit request: the floor only puts roles back while the tier it set is still the one in
         // force. A tier moved since -- by hand, or by a hypo reset that drops every role to Tier A -- wins, and the floor
         // just stands down. Writing a saved tier over it would undo a later decision made on better information.
+        //
+        // This runs before the glucose and day gates below, and must stay there (2026-12-24). On 24 December the floor
+        // went on at 14:14 and Usual2forTH put the profile back 21 seconds later. With the check behind those gates the
+        // flag stayed set while the tier was Tier A, so applyDayTierBFloor returned at its first line and the floor could
+        // not go on again until glucose fell under 7.5 or the day ended. Glucose sat above 8.0 for hours with no floor.
         val liveIndex = sharedRoleLadderIndex(raisedStandard, raisedLow)
         if (liveIndex != 1) {
             preferences.put(BooleanKey.ApsAutoIsfDayTierBFloorActive, false)
@@ -1312,6 +1315,8 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             aapsLogger.debug(LTag.APS, "DayTierBFloor stood down: role tier is now $liveIndex, not the Tier B it set")
             return
         }
+        val dayOver = !isTimeBetween(9, 0, 23, 0)
+        if (!dayOver && !dayTierBFloorBgRelease(bgMgdl)) return
         // The rung the roles sat on before the floor, and the names that rung holds now. A stored value that is not a
         // number comes from a build that kept names here: Tier A is the safe read, and the floor only raises from Tier A.
         val savedRung = preferences.get(StringKey.ApsAutoIsfDayTierBFloorPrevRung).trim().toIntOrNull()?.coerceIn(0, 2) ?: 0
