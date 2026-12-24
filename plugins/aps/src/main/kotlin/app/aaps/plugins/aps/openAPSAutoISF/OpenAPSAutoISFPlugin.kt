@@ -2343,13 +2343,26 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         val set50Dropped = role?.low == true || (set50Saved.isNotBlank() && originalName.trim() == set50Saved && steroidManaged()) ||
             // 2026-11-29, per explicit request: a Steroid Set50 now runs two tiers lower, which also counts as still dropped
             (set50Saved.isNotBlank() && originalName.trim() == steroidTwoTiersDown(set50Saved, steroidLadderNames()))
+        // 2026-12-24, per explicit request: where Set50 saved a Standard-role profile, the live Standard role is what comes back,
+        // not the name saved then. That name is frozen, so it wrote over a tier moved since -- raised by the day tier B floor, or
+        // dropped to Tier A by a hypo reset, where putting the saved tier back would undo a decision made on better information.
+        // 24 Dec Live 14:14: the floor raised Standard to Profile130 and Usual2forTH put the saved Profile110 back 21 seconds
+        // later, with the floor left latched on. Reading the live role also makes the floor a floor here, with nothing to add: the
+        // floor raises that very role. A Steroid profile sits in neither ladder, and there the exact saved profile is still the one
+        // to resume -- steroidTwoTiersDown compares against it.
+        val savedIsStandardRole = configuredProfileRole(
+            set50Saved, standardRoleLadder.map { preferences.get(it).trim() }, lowRoleLadder.map { preferences.get(it).trim() }
+        )?.low == false
         var keepSet50Mark = !set50Standard
         if (set50Standard && set50Live && set50Dropped) {
             if (isTimeBetween(22, 0, 6, 0)) keepSet50Mark = true
-            else (set50Saved.takeIf { it.isNotBlank() && profileStore.getSpecificProfile(it) != null }
-                ?: preferences.get(StringKey.ApsAutoIsfStandardProfileName).trim()
-                    .takeIf { it.isNotBlank() && profileStore.getSpecificProfile(it) != null })
-                ?.let { profileName = it }
+            else {
+                val savedProfile = set50Saved.takeIf { it.isNotBlank() && profileStore.getSpecificProfile(it) != null }
+                val liveStandard = preferences.get(StringKey.ApsAutoIsfStandardProfileName).trim()
+                    .takeIf { it.isNotBlank() && profileStore.getSpecificProfile(it) != null }
+                (if (savedIsStandardRole) (liveStandard ?: savedProfile) else (savedProfile ?: liveStandard))
+                    ?.let { profileName = it }
+            }
         }
         // 2026-11-29, per explicit request: Usual2forTH also puts a pending Steroid two-tier drop back to the saved Steroid tier
         if (set50At != 0L) {
@@ -2359,6 +2372,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 !set50Dropped -> "blocked, current profile does not match reduced role"
                 keepSet50Mark -> "deferred, overnight Low window"
                 profileName == set50Saved -> "selected saved profile"
+                savedIsStandardRole -> "selected live Standard role $profileName, saved name not used"
                 else -> "saved profile unavailable, selected $profileName"
             }
             aapsLogger.debug(LTag.APS, "$automation | Set50 restore | saved=$set50Saved | $decision")
