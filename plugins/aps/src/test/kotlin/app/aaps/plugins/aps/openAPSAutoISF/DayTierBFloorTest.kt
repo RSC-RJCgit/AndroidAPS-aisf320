@@ -83,4 +83,20 @@ class DayTierBFloorTest {
     fun theLiveRunOfTwentyFourDecemberFires() {
         assertThat(dayTierBFloorBgTrigger(8.1 * mmol, 0.77 * mmol, -0.2 * mmol)).isTrue()
     }
+
+    /**
+     * A floor that is on lets its mark go as soon as the tier it set is no longer the one in force, whichever way the tier
+     * moved. This is asked before the glucose and day gates, so a floor whose tier was taken from it can go on again while
+     * glucose is still high, rather than waiting for 7.5 or for 23:00.
+     */
+    @Test
+    fun theFloorStandsDownWhenItsTierHasMoved() {
+        // 24 Dec Live 14:14:29: Usual2forTH put the roles back on Tier A 21 seconds after the floor raised them.
+        assertThat(dayTierBFloorStandsDown(0)).isTrue()
+        // Raised further, to Tier C, also wins over the floor.
+        assertThat(dayTierBFloorStandsDown(2)).isTrue()
+        // Still on the Tier B it set, so the floor keeps its mark and goes on to the glucose and day gates.
+        assertThat(dayTierBFloorStandsDown(1)).isFalse()
+        assertThat(DAY_TIER_B_FLOOR_TIER_INDEX).isEqualTo(1)
+    }
 }
