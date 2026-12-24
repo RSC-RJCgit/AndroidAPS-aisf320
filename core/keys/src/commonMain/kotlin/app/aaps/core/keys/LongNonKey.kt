@@ -178,6 +178,8 @@ enum class LongNonKey(
 
     // When a delayed carb or fat-protein dose was delivered. 0 means none yet. Local only.
     ApsAutoIsfLastDelayedBolusAt("autoisf_last_delayed_bolus_at", 0L, exportable = false),
+    // Start of the over-10.5 mmol stretch SustainedHighTierC counts (SustainedHigh.kt); 0 when glucose is back under it.
+    ApsAutoIsfSustainedHighSince("autoisf_sustained_high_since", 0L, exportable = false),
 
     // A delayed bolus (DelayedBolus) is waiting until this time; 0 when none. ActivityOff reads it. Local only.
     WizardDelayedBolusPendingUntil("wizard_delayed_bolus_pending_until", 0L, exportable = false),

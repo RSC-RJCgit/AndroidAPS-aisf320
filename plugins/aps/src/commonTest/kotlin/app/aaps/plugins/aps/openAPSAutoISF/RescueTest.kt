@@ -56,6 +56,25 @@ class RescueTest {
     }
 
     @Test
+    fun theMealMarkGoesAgainOnceNothingExplainsTheHigh() {
+        // 24 Dec Live: a meal at 14:31 marked a stretch that ran to the end of the day, and glucose sat between 10.5 and
+        // 12.6 from 16:23 to 20:35 with no carbs on board, which is the case the backstop exists for.
+        val marked = nextUnexplainedHigh(now = 1_000L, highNow = true, mealNow = true, since = 500L, mealSeen = false)
+        assertTrue(marked.mealSeen)
+        assertEquals(500L, marked.since)
+        val freed = nextUnexplainedHigh(now = 9_000L, highNow = true, mealNow = false, since = marked.since, mealSeen = true)
+        assertFalse(freed.mealSeen)
+        assertEquals(9_000L, freed.since, "the clock restarts, so two more hours of high are needed")
+    }
+
+    @Test
+    fun aMealStillMarksTheStretchWhileItLasts() {
+        val held = nextUnexplainedHigh(now = 9_000L, highNow = true, mealNow = true, since = 500L, mealSeen = true)
+        assertTrue(held.mealSeen)
+        assertEquals(500L, held.since)
+    }
+
+    @Test
     fun offHighBlock1NeedsAFall() {
         assertEquals("1", offHighBlock(
             ready = true,

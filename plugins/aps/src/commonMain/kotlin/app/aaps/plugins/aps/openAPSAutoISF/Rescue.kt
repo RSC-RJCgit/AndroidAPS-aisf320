@@ -98,6 +98,12 @@ internal data class UnexplainedHighState(val since: Long, val mealSeen: Boolean)
 
 // Over 8.0 mmol starts the clock. Carbs or a recent UAM boost mark the stretch as explained.
 // A reading at or under 8.0 mmol clears it.
+//
+// The mark goes again once nothing explains the high any more, and the clock restarts from that moment (2026-12-24), so
+// the rule reads "2 hours of high with nothing explaining it". It used to hold for the whole stretch, which left the
+// backstop shut for as long as glucose stayed over 8.0, however long ago the meal was. 24 Dec Live: a meal at 14:31 marked
+// a stretch that ran to the end of the day, and glucose sat between 10.5 and 12.6 from 16:23 to 20:35 with no carbs on
+// board at all, which is the case this rule exists for.
 internal fun nextUnexplainedHigh(
     now: Long,
     highNow: Boolean,
@@ -108,6 +114,7 @@ internal fun nextUnexplainedHigh(
     if (highNow) {
         if (since == 0L) return UnexplainedHighState(now, mealSeen = false)
         if (mealNow && !mealSeen) return UnexplainedHighState(since, mealSeen = true)
+        if (!mealNow && mealSeen) return UnexplainedHighState(now, mealSeen = false)
         return UnexplainedHighState(since, mealSeen)
     }
     if (since != 0L) return UnexplainedHighState(0L, mealSeen = false)

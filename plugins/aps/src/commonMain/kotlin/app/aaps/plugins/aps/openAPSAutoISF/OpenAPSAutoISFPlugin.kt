@@ -3257,6 +3257,19 @@ open class OpenAPSAutoISFPlugin(
             carePortalNote("UnHTC", smsText = lastSmsText)
             aapsLogger.debug(LTag.APS, "Unexplained high tier C")
         }
+        // SustainedHighTierC (2026-12-24, per explicit request) -- see SustainedHigh.kt, which holds the rule.
+        val sustainedSince = nextSustainedHigh(now, bg, preferences.get(LongNonKey.ApsAutoIsfSustainedHighSince))
+        preferences.put(LongNonKey.ApsAutoIsfSustainedHighSince, sustainedSince)
+        if (sustainedHighTierCDue(now, sustainedSince, hp) && runMarks.ready(RunMark.SUSTAINED_HIGH, 30, now)) {
+            escalateToStuckHighTierC(now)
+            runMarks.mark(RunMark.SUSTAINED_HIGH, now)
+            sendAutoSms(
+                "SustainedHighTierC: g=${decimals(bg / 18.0182, 1)} over 10.5 for 2h, HP2=${decimals(hp ?: 0.0, 2)} -> TierC",
+                noteTag = true
+            )
+            carePortalNote("HiTC", smsText = lastSmsText)
+            aapsLogger.debug(LTag.APS, "Sustained high tier C")
+        }
         revertStuckHighTierC(now, bg)
         applyDayTierBFloor(now, bg, shortDelta, longDelta, minuteOfDay)
         revertDayTierBFloor(now, bg, minuteOfDay)
@@ -5682,7 +5695,10 @@ open class OpenAPSAutoISFPlugin(
 
     /** True in the home time zone now (see [homeUtcOffsetMs]). An unknown home offset counts as home. */
     private suspend fun inHomeZoneNow(now: Long): Boolean =
-        inHomeZone(utcOffsetMsAt(now), homeUtcOffsetMs(now))
+        inHomeZone(
+            listOf(now, now + HOME_ZONE_SAMPLE_AHEAD_DAYS * 24 * 3_600_000L).map { utcOffsetMsAt(it) },
+            homeUtcOffsetMs(now)
+        )
 
     /**
      * The time zone's UTC offset in milliseconds at [now], the same number a glucose reading stores. Read as the gap between
