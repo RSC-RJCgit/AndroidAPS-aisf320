@@ -28,6 +28,11 @@ internal const val DAY_TIER_B_FLOOR_END_MINUTE = 23 * 60
 internal const val DAY_TIER_B_FLOOR_ON_MGDL = 144.1
 /** The short delta the floor needs as well: 0.2 mmol/L. */
 internal const val DAY_TIER_B_FLOOR_ON_SHORT_DELTA_MGDL = 3.6
+/**
+ * The long delta that puts the floor on by itself, with glucose over 8.0: 0.1 mmol/L (2026-12-24, per explicit request).
+ * A slow rise that never reaches 0.2 on the short delta still holds glucose up, so it should hold the tier up too.
+ */
+internal const val DAY_TIER_B_FLOOR_ON_LONG_DELTA_MGDL = 1.8
 /** Glucose under which the floor comes off again, before the day window ends: 7.5 mmol/L. */
 internal const val DAY_TIER_B_FLOOR_OFF_MGDL = 135.1
 
@@ -36,8 +41,14 @@ internal fun inDayTierBFloorWindow(minuteOfDay: Int): Boolean =
 
 // Whether glucose and its trend, inside the day window, call for the tier B floor. The other guards
 // (a recent low, a hypo alarm still unwinding, an MJ tier limit, the tier already being B or C) are checked by the caller.
-internal fun dayTierBFloorDue(minuteOfDay: Int, bg: Double, shortDelta: Double): Boolean =
-    inDayTierBFloorWindow(minuteOfDay) && bg > DAY_TIER_B_FLOOR_ON_MGDL && shortDelta >= DAY_TIER_B_FLOOR_ON_SHORT_DELTA_MGDL
+//
+// Two ways in, over 8.0 mmol/L either way (2026-12-24, per explicit request): a short delta of 0.2, or a long delta of 0.1
+// while the short delta is not negative. The long delta averages over a longer run, so on its own it would also fire on a
+// rise that has just turned over and is coming down again; the short delta test keeps the floor off while glucose falls.
+internal fun dayTierBFloorDue(minuteOfDay: Int, bg: Double, shortDelta: Double, longDelta: Double): Boolean =
+    inDayTierBFloorWindow(minuteOfDay) && bg > DAY_TIER_B_FLOOR_ON_MGDL &&
+        (shortDelta >= DAY_TIER_B_FLOOR_ON_SHORT_DELTA_MGDL ||
+            (longDelta >= DAY_TIER_B_FLOOR_ON_LONG_DELTA_MGDL && shortDelta >= 0.0))
 
 // Whether a floor that is on has run its course: the day window has ended, or glucose has come back under 7.5 mmol/L.
 internal fun dayTierBFloorOver(minuteOfDay: Int, bg: Double): Boolean =

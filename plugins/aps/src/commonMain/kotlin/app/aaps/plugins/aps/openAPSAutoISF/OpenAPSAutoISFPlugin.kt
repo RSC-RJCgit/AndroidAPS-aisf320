@@ -3258,7 +3258,7 @@ open class OpenAPSAutoISFPlugin(
             aapsLogger.debug(LTag.APS, "Unexplained high tier C")
         }
         revertStuckHighTierC(now, bg)
-        applyDayTierBFloor(now, bg, shortDelta, minuteOfDay)
+        applyDayTierBFloor(now, bg, shortDelta, longDelta, minuteOfDay)
         revertDayTierBFloor(now, bg, minuteOfDay)
         val offHigh = offHighBlock(
             ready = runMarks.ready(RunMark.OFF_HIGH, 30, now),
@@ -3301,9 +3301,9 @@ open class OpenAPSAutoISFPlugin(
      * Stuck high tier C needs no change for this: when it fires afterwards it reads the role in force, which is now tier B,
      * so tier B is what it saves and what it goes back to. The floor survives a tier C round trip.
      */
-    private suspend fun applyDayTierBFloor(now: Long, bg: Double, shortDelta: Double, minuteOfDay: Int) {
+    private suspend fun applyDayTierBFloor(now: Long, bg: Double, shortDelta: Double, longDelta: Double, minuteOfDay: Int) {
         if (preferences.get(BooleanNonKey.ApsAutoIsfDayTierBFloorActive)) return
-        if (!dayTierBFloorDue(minuteOfDay, bg, shortDelta)) return
+        if (!dayTierBFloorDue(minuteOfDay, bg, shortDelta, longDelta)) return
         if (!runMarks.ready(RunMark.DAY_TIER_B_FLOOR, 30, now)) return
         // The same guards its neighbours use: no low in the last hour, no hypo alarm still unwinding, and no MJ tier limit.
         if (recentLowBgMgdl(now) < 72.1 /* 4.0 mmol */) {
