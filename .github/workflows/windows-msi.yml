@@ -142,7 +142,10 @@ jobs:
       fail-fast: false
       matrix:
         client: ${{ fromJSON(github.event_name == 'push' && '["2","1"]' || inputs.client == 'both' && '["2","1"]' || format('["{0}"]', inputs.client || '2')) }}
-        arch: [arm64, x64]
+        # 2026-12-24: arm64 is off for now. GitHub gave those two jobs no runner at all -- they sat in the queue for
+        # 15 minutes and were cancelled before a single step ran, which turned every run red while the x64 DMG was
+        # fine. Put arm64 back by writing [arm64, x64] here once Apple silicon runners are given out again.
+        arch: [x64]
     runs-on: ${{ matrix.arch == 'arm64' && 'macos-latest' || 'macos-15-intel' }}
     timeout-minutes: 120
     env:
