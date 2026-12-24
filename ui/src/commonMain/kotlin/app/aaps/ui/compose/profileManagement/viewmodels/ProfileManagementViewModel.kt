@@ -799,12 +799,15 @@ class ProfileManagementViewModel(
     fun declareRoleForSwitch(profileName: String, chosenKey: String?) {
         // 2026-10-07: a switch that names no role, to a profile on the Standard or Low ladder, records that profile as the
         // current Standard or Low role. Before, only the running profile changed and the roles stayed on the old tier.
+        val standardRungs = listOf("autoisf_standard100_profile_name", "autoisf_standard105_profile_name", "autoisf_standard110_profile_name").map { codedRoleValue(it) }
+        val lowRungs = listOf("autoisf_low70_profile_name", "autoisf_low80_profile_name", "autoisf_low90_profile_name").map { codedRoleValue(it) }
         val effectiveKey = chosenKey ?: ladderCurrentRoleKey(
             profileName = profileName,
-            standardRungs = listOf("autoisf_standard100_profile_name", "autoisf_standard105_profile_name", "autoisf_standard110_profile_name").map { codedRoleValue(it) },
-            lowRungs = listOf("autoisf_low70_profile_name", "autoisf_low80_profile_name", "autoisf_low90_profile_name").map { codedRoleValue(it) },
+            standardRungs = standardRungs,
+            lowRungs = lowRungs,
         )
-        val plan = planSwitchRole(profileName, effectiveKey)
+        // The rungs go in so the partner current role follows to the same tier (2026-12-24, per explicit request).
+        val plan = planSwitchRole(profileName, effectiveKey, standardRungs, lowRungs)
         plan.writes.forEach { (key, value) -> writeRole(key, value) }
         if (plan.steroidsOff && !config.AAPSCLIENT) codedProfileRoles.markSteroidsOff()
         if (plan.writes.isNotEmpty()) return

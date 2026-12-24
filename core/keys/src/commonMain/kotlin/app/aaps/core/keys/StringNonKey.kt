@@ -215,10 +215,21 @@ enum class StringNonKey(
     SettingsMasterPasswordSecret(key = "settings_master_password_secret", defaultValue = "", exportable = false),
 
     // Role names saved before a stuck-high tier C escalation. Local only.
+    /**
+     * The rung the roles sat on before the day tier B floor raised them, as text ("0" for tier A). The revert reads the
+     * rung and puts back the names the coded profile settings hold for it now, so re-picking a coded profile cannot
+     * leave the revert pointing at a profile you replaced (2026-12-24, per explicit request). It held a profile name
+     * before that; a value that is not a number is read as no rung recorded.
+     *
+     * The stored key still says "prev_standard" so the preference schema does not change. ApsAutoIsfDayTierBFloorPrevLow
+     * and ApsAutoIsfStuckHighPrevLow are no longer written; retiring them means removing their schema lines too.
+     */
+    ApsAutoIsfDayTierBFloorPrevRung(key = "autoisf_day_tier_b_floor_prev_standard", defaultValue = "", exportable = false),
+
+    /** The rung the roles sat on before the stuck high escalation, as text. See [ApsAutoIsfDayTierBFloorPrevRung]. */
+    ApsAutoIsfStuckHighPrevRung(key = "autoisf_stuck_high_prev_standard", defaultValue = "", exportable = false),
     ApsAutoIsfDayTierBFloorPrevLow(key = "autoisf_day_tier_b_floor_prev_low", defaultValue = "", exportable = false),
-    ApsAutoIsfDayTierBFloorPrevStandard(key = "autoisf_day_tier_b_floor_prev_standard", defaultValue = "", exportable = false),
     ApsAutoIsfStuckHighPrevLow(key = "autoisf_stuck_high_prev_low", defaultValue = "", exportable = false),
-    ApsAutoIsfStuckHighPrevStandard(key = "autoisf_stuck_high_prev_standard", defaultValue = "", exportable = false),
     // 2026-12-14, per explicit request: the Low profile the night floor switch replaced. The tier rules use it while that
     // switch runs. Local only.
     ApsAutoIsfNightFloorFrom(key = "autoisf_night_floor_from", defaultValue = "", exportable = false),
@@ -248,7 +259,12 @@ enum class StringNonKey(
      * The Standard/Low roles in force when ActivityProf50 moved to Tier A Low (2026-11-25, per explicit request, same as 3426),
      * put back by ActivityOff. A non-blank Standard means the Activity drop is active. Saved, so a restart does not leave Tier A.
      */
-    ApsAutoIsfActivityPrevStandardRole("autoisf_activity_prev_standard_role", "", exportable = false),
+    /**
+     * The rung the roles sat on before the activity drop to tier A Low, as text; blank means no drop is running, which is
+     * still how the drop is detected. See [ApsAutoIsfDayTierBFloorPrevRung] for why a rung and not a name.
+     * ApsAutoIsfActivityPrevLowRole is no longer written.
+     */
+    ApsAutoIsfActivityPrevRung("autoisf_activity_prev_standard_role", "", exportable = false),
     ApsAutoIsfActivityPrevLowRole("autoisf_activity_prev_low_role", "", exportable = false),
     /**
      * The exact profile that ran when Set50 fired (2026-11-28, per explicit request): a Steroid tier profile, or the Standard-role

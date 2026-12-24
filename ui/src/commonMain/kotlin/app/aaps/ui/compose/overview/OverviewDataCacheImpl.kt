@@ -194,6 +194,23 @@ private const val STEP_CUT_MATCH_MS = 3 * 60_000L
 private val STEP_CUT_REGEX = Regex("""\bStepCut=([0-9]+(?:\.[0-9]+)?)""")
 private val STEP_CUT_ONLY_REGEX = Regex("""\bStepCutOnly=([0-9]+(?:\.[0-9]+)?)""")
 
+/** How far from an SMB its fast-rise factor may be read: wider than [STEP_CUT_MATCH_MS], as in v3. */
+private const val FAST_RISE_MATCH_MS = 15 * 60_000L
+private val FAST_RISE_FACTOR_REGEX = Regex("""=\s*microBolus\s*\*\s*([0-9.]+)\s*;""")
+
+/**
+ * The fast-rise SMB factor times ten, as the digit v3 draws under the SMB arrow ("7" for 0.7), or "".
+ *
+ * The reason still carries "microBolus * 0.75" when the caps were skipped or tapered afterwards, so those two cases give
+ * "" instead: nothing capped the SMB. Same rule as v3's PrepareTreatmentsDataWorker.
+ */
+internal fun fastRiseDigitFrom(reason: String): String {
+    if (reason.contains("fast-rise caps skipped", ignoreCase = true)) return ""
+    if (reason.contains("fast-rise caps tapered", ignoreCase = true)) return ""
+    val factor = FAST_RISE_FACTOR_REGEX.find(reason)?.groupValues?.get(1)?.toDoubleOrNull() ?: return ""
+    return (factor * 10).roundToInt().toString()
+}
+
 /**
  * Loops whose SMB step counts cut to 0 (2026-11-24, per explicit request): one per 5 minutes, the largest cut, so a run of
  * 1-minute loops does not draw a solid red block. A client has the master's results, so it shows the same.
@@ -1120,14 +1137,16 @@ class OverviewDataCacheImpl(
      * results in full (about 1,350 rows, 9 MB of JSON, on a client), while the iOS AAPSClient2 held 0.4 to 1 GB and
      * about 10 % CPU (jetsam reports 11-17 Nov 2026).
      */
-    private suspend fun stepCutsFor(from: Long, to: Long, oldReasons: Boolean): List<Pair<Long, Double>> {
+    private suspend fun stepCutsFor(from: Long, to: Long, oldReasons: Boolean): List<Triple<Long, Double, String>> {
         val reasons = persistenceLayer.getLoopReasons(from, to)
         return stepCutMutex.withLock {
             if (oldReasons != stepCutCacheOldReasons) {
                 stepCutCache.clear()
                 stepCutCacheOldReasons = oldReasons
             }
-            val cuts = reasons.map { row -> row.timestamp to stepCutCache.getOrPut(row.timestamp) { stepCutFrom(row.reason, oldReasons) } }
+            val cuts = reasons.map { row ->
+                Triple(row.timestamp, stepCutCache.getOrPut(row.timestamp) { stepCutFrom(row.reason, oldReasons) }, row.reason)
+            }
             // Only the range just read is kept, so the cache stays the size of one graph range
             if (stepCutCache.size > reasons.size + 64) {
                 val inRange = reasons.mapTo(HashSet()) { it.timestamp }
@@ -1138,8 +1157,15 @@ class OverviewDataCacheImpl(
     }
 
     /** The newest loop result from [STEP_CUT_MATCH_MS] before the SMB to 30 s after it: its StepCut, or 0. */
-    private fun stepCutForSmb(results: List<Pair<Long, Double>>, smbTime: Long): Double =
+    private fun stepCutForSmb(results: List<Triple<Long, Double, String>>, smbTime: Long): Double =
         results.lastOrNull { it.first in (smbTime - STEP_CUT_MATCH_MS)..(smbTime + 30_000L) }?.second ?: 0.0
+
+    /** The digit under the SMB arrow: from the nearest result within [FAST_RISE_MATCH_MS], as v3 reads it. */
+    private fun fastRiseForSmb(results: List<Triple<Long, Double, String>>, smbTime: Long): String =
+        results.minByOrNull { abs(it.first - smbTime) }
+            ?.takeIf { abs(it.first - smbTime) < FAST_RISE_MATCH_MS }
+            ?.let { fastRiseDigitFrom(it.third) }
+            .orEmpty()
 
     private suspend fun rebuildTreatmentGraph() {
         val (fromTime, toTime) = graphTimeRange() ?: return
@@ -1165,6 +1191,7 @@ class OverviewDataCacheImpl(
                     // A zero bolus is just "0" on the graphs (2026-10-27, per explicit request), not "0.00"
                     number = if (bs.amount == 0.0) "0" else decimalFormatter.toPumpSupportedBolus(bs.amount, bolusStep),
                     stepCut = if (bs.type == BS.Type.SMB) stepCutForSmb(loopResults, bs.timestamp) else 0.0,
+                    fastRise = if (bs.type == BS.Type.SMB) fastRiseForSmb(loopResults, bs.timestamp) else "",
                     isFpu = bs.type == BS.Type.NORMAL && isFpuNote(bs.notes)
                 )
             }

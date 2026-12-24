@@ -1982,13 +1982,33 @@ private fun rememberBgGraphDecorations(
     val clockChanges = rememberClockChangeDecoration(minTimestamp, maxTimestamp, bgReadings, showIcon = true, masterZone = masterZone)
     // Pod and sensor changes: a dashed line and POD or SEN at the top (2026-11-01, per explicit request)
     val deviceChanges = rememberDeviceChangeDecoration(minTimestamp, treatments.therapyEvents)
-    val decorations = remember(renderReporter, inRangeBox, nowLine, clockChanges, topMarks, deviceChanges, smbNumbers, smbArrowMarks, smbBaseArrowMarks, zeroBolusArrowMarks, bolusNumbers, carbNumbers, uamBoostMarks, epsNumbers, tapReporter, basalPeakLabel, insulinColumnLabel, lastBgMark, inspectLine, geometryReporter, topBandLines, doseCheckDots, superClean, tier3ArrowMarks) {
+    // The fast-rise factor as one digit just under the SMB's arrow at the BG dot ("7" for 0.7), 2026-12-24, per explicit
+    // request. v3 has drawn this as BolusDataPoint.fastRiseLabel all along; the Compose graph never carried it. Left out
+    // of the simple graphs, which show no values.
+    val fastRiseLabels = remember(treatments, bgReadings, minTimestamp, carbDrop, graphDisplay.showSmbArrows) {
+        if (!graphDisplay.showSmbArrows) return@remember emptyList()
+        treatments.boluses.filter { it.bolusType == BolusType.SMB && it.fastRise.isNotEmpty() }.mapNotNull { smb ->
+            val dot = bgReadings.minByOrNull { abs(it.timestamp - smb.timestamp) } ?: return@mapNotNull null
+            SmbStackItem(
+                x = timestampToX(smb.timestamp, minTimestamp),
+                label = smb.fastRise,
+                stackIndex = 0,
+                anchorY = dot.value - carbDrop,
+                color = isfColor(dot.dominantIsf),
+                belowAnchor = true,
+            )
+        }
+    }
+    val fastRiseNumbers = remember(fastRiseLabels, smbText, smbLabelSize) {
+        SmbStackLabels(fastRiseLabels, smbText, pinToBottom = false, labelSize = smbLabelSize)
+    }
+    val decorations = remember(renderReporter, inRangeBox, nowLine, clockChanges, topMarks, deviceChanges, smbNumbers, smbArrowMarks, smbBaseArrowMarks, zeroBolusArrowMarks, bolusNumbers, carbNumbers, uamBoostMarks, epsNumbers, tapReporter, basalPeakLabel, insulinColumnLabel, lastBgMark, inspectLine, geometryReporter, topBandLines, doseCheckDots, superClean, tier3ArrowMarks, fastRiseNumbers) {
         // Simple graphs (2026-11-21, per explicit request): the range band, the now line, the clock change, the "B" marks and the
         // last reading's value, with the Tier 3 boost arrows and the bottom SMB arrows. The red steps arrows are among those
         // (2026-12-24, per explicit request): they were filtered out here until then, while v3 always drew them.
         if (superClean) listOf(inRangeBox, nowLine, clockChanges, smbBaseArrowMarks, tier3ArrowMarks, uamBoostMarks, tapReporter) +
             listOfNotNull(topMarks, renderReporter, lastBgMark, inspectLine, geometryReporter)
-        else listOf(inRangeBox, nowLine, clockChanges, deviceChanges, smbNumbers, smbArrowMarks, smbBaseArrowMarks, zeroBolusArrowMarks, bolusNumbers, carbNumbers, uamBoostMarks, epsNumbers, doseCheckDots, tapReporter) +
+        else listOf(inRangeBox, nowLine, clockChanges, deviceChanges, smbNumbers, smbArrowMarks, smbBaseArrowMarks, zeroBolusArrowMarks, bolusNumbers, carbNumbers, fastRiseNumbers, uamBoostMarks, epsNumbers, doseCheckDots, tapReporter) +
             listOfNotNull(topMarks, renderReporter, basalPeakLabel, insulinColumnLabel, lastBgMark, inspectLine, geometryReporter, topBandTap.takeIf { topBandLines })
     }
     return decorations

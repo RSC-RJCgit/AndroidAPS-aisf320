@@ -105,16 +105,61 @@ fun planCodedProfileSave(
 }
 
 /**
- * Plan the one role written from the profile switch screen.
+ * Plan the role written from the profile switch screen, and its partner.
  * A steroid-marked name is stored on its steroid tier even if another role was picked.
  * [chosenKey] null means no role change, unless the name itself picks a steroid tier.
+ *
+ * Standard current and Low current belong on the same rung: every automation moves the two together, and the tier in
+ * force is read from the pair. A pick that moved only one left the app reading the higher of the two as the tier (see
+ * sharedRoleLadderIndex), so a half moved pair looked like a finished tier change. The partner now follows the picked
+ * role to its own rung (2026-12-24, per explicit request). v3 has done this in ProfileSwitchDialog all along.
+ *
+ * [standardRungs] and [lowRungs] are the resolved rung names, tier A first. Empty lists leave the partner alone.
  */
-fun planSwitchRole(profileName: String, chosenKey: String?): CodedProfileSave {
+fun planSwitchRole(
+    profileName: String,
+    chosenKey: String?,
+    standardRungs: List<String> = emptyList(),
+    lowRungs: List<String> = emptyList()
+): CodedProfileSave {
     val routed = steroidSlotKeyForName(profileName)
     val key = routed ?: chosenKey ?: return CodedProfileSave(emptyMap(), 0, false)
     val slot = codedProfileSlots().firstOrNull { it.key == key } ?: return CodedProfileSave(emptyMap(), 0, false)
     val steroidsOff = routed == null && slot.steroidsOff
-    return CodedProfileSave(mapOf(key to profileName), blocked = 0, steroidsOff = steroidsOff)
+    val writes = linkedMapOf(key to profileName)
+    partnerCurrentRole(key, profileName, standardRungs, lowRungs)?.let { (partnerKey, partnerName) -> writes[partnerKey] = partnerName }
+    return CodedProfileSave(writes, blocked = 0, steroidsOff = steroidsOff)
+}
+
+/**
+ * The other current role and the name it takes, when [key] is a current role and [profileName] sits on its own ladder.
+ * Null for any other slot, for a name on no rung, and when the partner's rung is empty: then the pick stands alone,
+ * as it did before.
+ */
+internal fun partnerCurrentRole(
+    key: String,
+    profileName: String,
+    standardRungs: List<String>,
+    lowRungs: List<String>
+): Pair<String, String>? {
+    val ownRungs: List<String>
+    val partnerKey: String
+    val partnerRungs: List<String>
+    when (key) {
+        "autoisf_standard_profile_name" -> {
+            ownRungs = standardRungs; partnerKey = "autoisf_low_profile_name"; partnerRungs = lowRungs
+        }
+
+        "autoisf_low_profile_name"      -> {
+            ownRungs = lowRungs; partnerKey = "autoisf_standard_profile_name"; partnerRungs = standardRungs
+        }
+
+        else                            -> return null
+    }
+    val index = ownRungs.indexOfFirst { it.isNotBlank() && it == profileName }
+    if (index < 0) return null
+    val partner = partnerRungs.getOrNull(index).orEmpty()
+    return if (partner.isBlank()) null else partnerKey to partner
 }
 
 /**
