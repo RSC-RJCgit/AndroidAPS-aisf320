@@ -6,7 +6,9 @@ import java.util.Calendar
 
 class HomeTimeZoneTest {
 
-    private val adelaide = 37_800_000L  // +10:30
+    private val adelaide = 37_800_000L  // +10:30, summer time
+    private val adelaideWinter = 34_200_000L  // +9:30
+    private val perth = 28_800_000L  // +8:00, no summer time
     private val london = 0L
 
     @Test
@@ -23,14 +25,29 @@ class HomeTimeZoneTest {
 
     @Test
     fun `away from home is not home`() {
-        assertThat(inHomeZone(adelaide, adelaide)).isTrue()
-        assertThat(inHomeZone(london, adelaide)).isFalse()
+        assertThat(inHomeZone(listOf(adelaide, adelaideWinter), adelaide)).isTrue()
+        assertThat(inHomeZone(listOf(london), adelaide)).isFalse()
+    }
+
+    @Test
+    fun `summer time is not a travel day`() {
+        // 24 Dec Live: the stored home offset was the winter one, the phone reported the summer one, and StuckHighRescue
+        // was blocked as "away" at home. Both offsets of the zone count, so either one is home.
+        assertThat(inHomeZone(listOf(adelaide, adelaideWinter), adelaideWinter)).isTrue()
+        assertThat(inHomeZone(listOf(adelaideWinter, adelaide), adelaide)).isTrue()
+    }
+
+    @Test
+    fun `a trip to another zone is still away`() {
+        // Perth keeps one offset all year, so a home offset from Adelaide is not among them
+        assertThat(inHomeZone(listOf(perth, perth), adelaide)).isFalse()
+        assertThat(inHomeZone(listOf(perth, perth), adelaideWinter)).isFalse()
     }
 
     @Test
     fun `an unknown home offset counts as home`() {
         // Too few records yet: a missing answer must not switch the rescue off
-        assertThat(inHomeZone(london, null)).isTrue()
+        assertThat(inHomeZone(listOf(london), null)).isTrue()
     }
 
     @Test

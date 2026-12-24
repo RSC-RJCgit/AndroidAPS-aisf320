@@ -47,5 +47,7 @@ enum class LongNonKey(
     // PendingFollowUps).
     ApsAutoIsfDoseScheduleToken("autoisf_dose_schedule_token", 0L, exportable = false),
     ApsAutoIsfSuperHeavyCancelledToken("autoisf_super_heavy_cancelled_token", 0L, exportable = false),
+    // Start of the over-10.5 mmol stretch SustainedHighTierC counts (SustainedHigh.kt); 0 when glucose is back under it.
+    ApsAutoIsfSustainedHighSince("autoisf_sustained_high_since", 0L, exportable = false),
 }
 

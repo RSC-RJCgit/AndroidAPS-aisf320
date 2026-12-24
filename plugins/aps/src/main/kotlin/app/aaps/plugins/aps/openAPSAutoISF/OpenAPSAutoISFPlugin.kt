@@ -4743,8 +4743,12 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     }
 
     /** True in the home time zone now (see [homeUtcOffsetMs]). An unknown home offset counts as home. */
-    private fun inHomeZoneNow(): Boolean =
-        inHomeZone(AppTimeZone.timeZone().getOffset(dateUtil.now()).toLong(), homeUtcOffsetMs())
+    private fun inHomeZoneNow(): Boolean {
+        val zone = AppTimeZone.timeZone()
+        val now = dateUtil.now()
+        val ahead = now + T.days(HOME_ZONE_SAMPLE_AHEAD_DAYS).msecs()
+        return inHomeZone(listOf(now, ahead).map { zone.getOffset(it).toLong() }, homeUtcOffsetMs())
+    }
 
     private fun afterShower(minutes: Long): Boolean {
         val showerAt = lastRunTimestamps["Shower12"] ?: 0L
@@ -8432,6 +8436,18 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                     mealSeen = true
                     preferences.put(BooleanKey.ApsAutoIsfUnexplainedHighMealSeen, true)
                 }
+                // 2026-12-24, per explicit request: the mark goes again once nothing explains the high any more, and the
+                // clock restarts from that moment, so the rule reads "2 hours of high with nothing explaining it". It used
+                // to hold for the whole stretch, which left this backstop shut for as long as glucose stayed over 8.0,
+                // however long ago the meal was. 24 Dec Live: a meal at 14:31 marked a stretch that ran to the end of the
+                // day, and glucose sat between 10.5 and 12.6 from 16:23 to 20:35 with no carbs on board at all, which is
+                // the case this rule exists for.
+                if (!mealNow && mealSeen) {
+                    mealSeen = false
+                    preferences.put(BooleanKey.ApsAutoIsfUnexplainedHighMealSeen, false)
+                    highSinceTs = dateUtil.now()
+                    preferences.put(LongKey.ApsAutoIsfUnexplainedHighSinceTs, highSinceTs)
+                }
             } else if (highSinceTs != 0L) {
                 highSinceTs = 0L
                 preferences.put(LongKey.ApsAutoIsfUnexplainedHighSinceTs, 0L)
@@ -8443,6 +8459,28 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 sendSms("UnexplainedHighTierC: g=${round(g / 18.0182, 1)} high 2h+, no meal/UAM seen -> TierC", noteTag = true)
                 addCarePortalNote("UnHTC", smsText = lastSmsText) // 5 chars -- no Graph4NoteLabel truncation collision, see that file
                 markRun("UnexplainedHighTierC")
+            }
+        }
+
+        // --- SustainedHighTierC (2026-12-24, per explicit request): the rule itself is in SustainedHigh.kt. A fourth way
+        // into the same escalateToStuckHighTierC()/revert mechanism as the three above, and the only one that does not ask
+        // why the high is there. Over 10.5 mmol for two hours is long enough on its own, unless HP2 says the fall has
+        // already started.
+        run {
+            val now = dateUtil.now()
+            val since = nextSustainedHigh(now, glucoseStatus.glucose, preferences.get(LongNonKey.ApsAutoIsfSustainedHighSince))
+            preferences.put(LongNonKey.ApsAutoIsfSustainedHighSince, since)
+            val hp = hypoPrediction2Mmol(
+                glucoseStatus.glucose, glucoseStatus.shortAvgDelta, glucoseStatus.longAvgDelta, iobData.iob, mealData.mealCOB, bgAcce
+            )
+            if (sustainedHighTierCDue(now, since, hp) && readyToRun("SustainedHighTierC", 30)) {
+                escalateToStuckHighTierC()
+                sendSms(
+                    "SustainedHighTierC: g=${round(glucoseStatus.glucose / 18.0182, 1)} over 10.5 for 2h, HP2=${round(hp ?: 0.0, 2)} -> TierC",
+                    noteTag = true
+                )
+                addCarePortalNote("HiTC", smsText = lastSmsText) // 4 chars -- no Graph4NoteLabel truncation collision, see that file
+                markRun("SustainedHighTierC")
             }
         }
 
