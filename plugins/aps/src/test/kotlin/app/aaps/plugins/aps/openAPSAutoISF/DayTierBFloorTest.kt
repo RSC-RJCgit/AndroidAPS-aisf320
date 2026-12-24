@@ -14,20 +14,20 @@ class DayTierBFloorTest {
 
     @Test
     fun glucoseOverEightAndRisingRaisesTheFloor() {
-        assertThat(dayTierBFloorBgTrigger(8.1 * mmol, 0.2 * mmol)).isTrue()
-        assertThat(dayTierBFloorBgTrigger(12.0 * mmol, 1.0 * mmol)).isTrue()
-        assertThat(dayTierBFloorBgTrigger(8.0 * mmol, 0.2 * mmol)).isTrue()
+        assertThat(dayTierBFloorBgTrigger(8.1 * mmol, 0.2 * mmol, 0.0)).isTrue()
+        assertThat(dayTierBFloorBgTrigger(12.0 * mmol, 1.0 * mmol, 0.0)).isTrue()
+        assertThat(dayTierBFloorBgTrigger(8.0 * mmol, 0.2 * mmol, 0.0)).isTrue()
     }
 
     @Test
     fun bothHalvesAreNeeded() {
         // The threshold is 144.1 mg/dL, a shade under 8.0 mmol/L, so 8.0 itself fires and 7.99 does not.
-        assertThat(dayTierBFloorBgTrigger(7.99 * mmol, 0.2 * mmol)).isFalse()
+        assertThat(dayTierBFloorBgTrigger(7.99 * mmol, 0.2 * mmol, 0.0)).isFalse()
         // A 0.19 mmol short delta is short of the 0.2 the request named.
-        assertThat(dayTierBFloorBgTrigger(8.1 * mmol, 0.19 * mmol)).isFalse()
-        assertThat(dayTierBFloorBgTrigger(8.1 * mmol, -0.5 * mmol)).isFalse()
+        assertThat(dayTierBFloorBgTrigger(8.1 * mmol, 0.19 * mmol, 0.0)).isFalse()
+        assertThat(dayTierBFloorBgTrigger(8.1 * mmol, -0.5 * mmol, 0.0)).isFalse()
         // A flat high BG is not enough: this one waits for a rise.
-        assertThat(dayTierBFloorBgTrigger(12.0 * mmol, 0.0)).isFalse()
+        assertThat(dayTierBFloorBgTrigger(12.0 * mmol, 0.0, 0.0)).isFalse()
     }
 
     @Test
@@ -46,7 +46,7 @@ class DayTierBFloorTest {
     fun raisingAndRevertingNeverBothApply() {
         for (tenths in 30..200) {
             val bg = tenths / 10.0 * mmol
-            assertThat(dayTierBFloorBgTrigger(bg, 1.0 * mmol) && dayTierBFloorBgRelease(bg)).isFalse()
+            assertThat(dayTierBFloorBgTrigger(bg, 1.0 * mmol, 0.0) && dayTierBFloorBgRelease(bg)).isFalse()
         }
     }
 }

@@ -1261,11 +1261,11 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     //
     // StuckHighTierC needs no change for this: when it escalates afterwards it reads the roles in force, which are now
     // Tier B, so Tier B is what it saves and what it reverts to. The floor survives a Tier C round trip.
-    private fun applyDayTierBFloor(bgMgdl: Double, shortDeltaMgdl: Double) {
+    private fun applyDayTierBFloor(bgMgdl: Double, shortDeltaMgdl: Double, longDeltaMgdl: Double) {
         if (preferences.get(BooleanKey.ApsAutoIsfDayTierBFloorActive)) return
         if (sharedRoleLadderIndex() != 0) return
         if (!isTimeBetween(9, 0, 23, 0) || !readyToRun("DayTierBFloor", 30)) return
-        if (!dayTierBFloorBgTrigger(bgMgdl, shortDeltaMgdl)) return
+        if (!dayTierBFloorBgTrigger(bgMgdl, shortDeltaMgdl, longDeltaMgdl)) return
         if (preferences.get(BooleanKey.ApsAutoIsfStuckHighTierCActive)) return
         if (preferences.get(BooleanKey.ApsAutoIsfProfileBatchRevertEnabled) || preferences.get(BooleanKey.ApsAutoIsfProfileBatchRevertCEnabled)) return
         if (hypoRoleRevertConditionActive()) {
@@ -8513,7 +8513,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             addCarePortalNote("STCOf", smsText = lastSmsText) // 5 chars -- no Graph4NoteLabel truncation collision, see that file
         }
 
-        applyDayTierBFloor(glucoseStatus.glucose, glucoseStatus.shortAvgDelta)
+        applyDayTierBFloor(glucoseStatus.glucose, glucoseStatus.shortAvgDelta, glucoseStatus.longAvgDelta)
         dayTierBFloorOff(glucoseStatus.glucose)
 
         // --- NightFrSkip: one-shot 1–2 cycle FastRise skip inside the 00:30-04:00 0.6U/10min cap ---
