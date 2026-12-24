@@ -7033,9 +7033,10 @@ open class OpenAPSAutoISFPlugin(
     }
 
     /**
-     * The profile to resume after a Set50 from a Steroid tier profile or from Standard (see [set50Restore]): the one saved at Set50
-     * (2026-11-28, per explicit request; before, the current Standard role), or null to restore as before. The mark is cleared
-     * when Standard is picked or no longer applies; overnight it is kept for the first daytime restore.
+     * The profile to resume after a Set50 from a Steroid tier profile or from Standard (see [set50Restore]), or null to restore as
+     * before. For a Steroid tier it is the profile saved at Set50 (2026-11-28, per explicit request). For a Standard role it is the
+     * live Standard role, not the name saved then (2026-12-24, per explicit request), so a tier moved since stands. The mark is
+     * cleared when Standard is picked or no longer applies; overnight it is kept for the first daytime restore.
      */
     private suspend fun set50StandardName(now: Long, minuteOfDay: Int): String? {
         val markAt = preferences.get(LongNonKey.ApsAutoIsfSet50FromStandardAt)
@@ -7049,6 +7050,14 @@ open class OpenAPSAutoISFPlugin(
             (saved.isNotBlank() && running == saved && steroidManaged()) ||
             // 2026-11-29, per explicit request: a Steroid Set50 now runs two tiers lower, which also counts as still dropped
             (saved.isNotBlank() && running == steroidTwoTiersDown(saved, steroidLadderNames()))
+        // 2026-12-24, per explicit request: where Set50 saved a Standard-role profile, the live Standard role is what comes back,
+        // not the name saved then. That name is frozen, so it wrote over a tier moved since -- raised by the day tier B floor, or
+        // dropped to tier A by a hypo reset, where putting the saved tier back would undo a decision made on better information.
+        // 24 Dec Live 14:14: the floor raised Standard to Profile130 and Usual2forTH put the saved Profile110 back 21 seconds
+        // later, with the floor left latched on. Reading the live role also makes the floor a floor here, with nothing to add: the
+        // floor raises that very role. A Steroid profile sits in neither ladder, and there the exact saved profile is still the one
+        // to resume -- steroidTwoTiersDown compares against it.
+        val savedIsStandardRole = configuredProfileRole(saved, standardLadderNames(), lowLadderNames())?.low == false
         val clear = {
             preferences.put(LongNonKey.ApsAutoIsfSet50FromStandardAt, 0L)
             preferences.put(StringNonKey.ApsAutoIsfSet50ResumeProfile, "")
@@ -7058,6 +7067,7 @@ open class OpenAPSAutoISFPlugin(
             markAt < 0L || markAt > now || now - markAt > SET50_RESTORE_MAX_MS -> "saved timestamp outside restore window"
             !stillDropped -> "running profile does not match reduced role"
             decision == Set50Restore.KeepLow -> "overnight Low window"
+            savedIsStandardRole -> "saved name is a Standard role, using the live Standard role"
             inStore(saved) -> "saved profile available"
             else -> "saved profile unavailable, checking current Standard"
         }
@@ -7065,10 +7075,14 @@ open class OpenAPSAutoISFPlugin(
         return when (decision) {
             Set50Restore.KeepLow  -> null
             Set50Restore.None     -> null.also { clear() }
-            // The saved profile (Steroid tier, or the Standard of the tier that ran, B included); the current Standard role only
-            // when nothing was saved or the saved profile is no longer in the store.
-            Set50Restore.Standard -> (saved.takeIf(inStore) ?: preferences.get(StringKey.ApsAutoIsfStandardProfileName).trim().takeIf(inStore))
-                .also { clear() }
+            // The live Standard role where Set50 saved a Standard-role name, so a tier moved since stands. For a Steroid tier the
+            // saved profile itself; the live Standard role then only when nothing was saved or it is no longer in the store.
+            Set50Restore.Standard -> {
+                val liveStandard = preferences.get(StringKey.ApsAutoIsfStandardProfileName).trim().takeIf(inStore)
+                val savedProfile = saved.takeIf(inStore)
+                (if (savedIsStandardRole) (liveStandard ?: savedProfile) else (savedProfile ?: liveStandard))
+                    .also { clear() }
+            }
         }
     }
 
