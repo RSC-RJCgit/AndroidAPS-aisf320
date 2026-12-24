@@ -47,7 +47,14 @@ import app.aaps.core.interfaces.aps.GlucoseStatus
 import app.aaps.core.interfaces.aps.GlucoseStatusAutoIsf
 import app.aaps.core.interfaces.aps.Loop
 import app.aaps.core.interfaces.aps.OapsProfileAutoIsf
+import app.aaps.core.interfaces.aps.ROLE_HOLD_ACTIVITY
+import app.aaps.core.interfaces.aps.ROLE_HOLD_DAY_FLOOR
+import app.aaps.core.interfaces.aps.ROLE_HOLD_NIGHT_FLOOR
+import app.aaps.core.interfaces.aps.ROLE_HOLD_REDUCTION
+import app.aaps.core.interfaces.aps.ROLE_HOLD_STUCK_HIGH
 import app.aaps.core.interfaces.aps.RT
+import app.aaps.core.interfaces.aps.RoleHold
+import app.aaps.core.interfaces.aps.roleHoldText
 import app.aaps.core.utils.LiveStepsMirror
 import app.aaps.core.interfaces.automation.AutomationStateInterface
 import app.aaps.core.interfaces.bgQualityCheck.BgQualityCheck
@@ -1092,13 +1099,36 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         return "$automation | profile=$oldName ($oldPercent) -> $target ($percentage%) | shared tier=${'A' + before} -> ${'A' + expected} (requested)"
     }
 
+    /**
+     * True while a profile switch at a percentage other than 100 runs, so no rule may change the profile and no rule may
+     * move the role tier (2026-12-25, per explicit request). A reduction holds everything still until it ends.
+     *
+     * Upstream does not let a profile be set while a percentage is on, and neither should the rules here. Without this a
+     * tier rule wrote its own switch at 100% straight over the reduction: on 24 December a Set50 at 23:17 was ended at
+     * 23:19, two minutes in, by the batch step down. It also makes the reduction's restore safe, because nothing can have
+     * moved the tier while it ran.
+     *
+     * [endsReduction] is for the switch that lifts the reduction itself (applyCurrentProfileAt100 and the steroid
+     * restores). Everything else defaults to being held, so a rule left unmarked waits rather than cutting a reduction
+     * short.
+     */
+    private fun reductionHolds(endsReduction: Boolean, automation: String): Boolean {
+        if (endsReduction) return false
+        val running = (profileFunction.getProfile() as? ProfileSealed.EPS)?.value ?: return false
+        if (running.originalPercentage == 100) return false
+        aapsLogger.info(LTag.APS, "${running.originalPercentage}% runs: no profile or tier change ($automation)")
+        return true
+    }
+
     private fun switchProfileIfNeeded(
         targetProfileName: String,
         durationInMinutes: Int = 0,
         reassertSame: Boolean = false,
-        automation: String = "AutoISF profile switch"
+        automation: String = "AutoISF profile switch",
+        endsReduction: Boolean = false
     ): Boolean {
         val profileStore = activePlugin.activeProfileSource.profile ?: return false
+        if (reductionHolds(endsReduction, automation)) return false
         if (profileStore.getSpecificProfile(targetProfileName) == null) return false
         if (mjBlocksTierUp(targetProfileName)) {
             aapsLogger.info(LTag.APS, "MJ: no switch up to tier B or C profile '$targetProfileName' ($automation)")
@@ -1208,6 +1238,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
 
     private fun escalateToStuckHighTierC() {
         if (preferences.get(BooleanKey.ApsAutoIsfStuckHighTierCActive)) return
+        if (reductionHolds(false, "stuck high tier C")) return
         // 2026-09-25, per explicit request: no role escalation while the hypo-alarm revert condition holds. 25 Sep 16:02 (Live)
         // StuckHighRescue escalated to Tier C (Profile150) and AlarmHypoRoleRevert reset the roles to Tier A in the SAME
         // cycle; the revert only switches the running profile when it matches the role it replaces, and the escalation's
@@ -1244,6 +1275,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     // revert condition is in force.
     private fun escalateHiBrkToTierB() {
         if (sharedRoleLadderIndex() != 0) return
+        if (reductionHolds(false, "HiBrk tier B")) return
         if (!isTimeBetween(7, 0, 22, 0) || !readyToRun("HiBrkTierB", 20 * 60)) return
         if (preferences.get(BooleanKey.ApsAutoIsfStuckHighTierCActive)) return
         if (preferences.get(BooleanKey.ApsAutoIsfProfileBatchRevertEnabled) || preferences.get(BooleanKey.ApsAutoIsfProfileBatchRevertCEnabled)) return
@@ -1263,6 +1295,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     // Tier B, so Tier B is what it saves and what it reverts to. The floor survives a Tier C round trip.
     private fun applyDayTierBFloor(bgMgdl: Double, shortDeltaMgdl: Double, longDeltaMgdl: Double) {
         if (preferences.get(BooleanKey.ApsAutoIsfDayTierBFloorActive)) return
+        if (reductionHolds(false, "day tier B floor")) return
         if (sharedRoleLadderIndex() != 0) return
         if (!isTimeBetween(9, 0, 23, 0) || !readyToRun("DayTierBFloor", 30)) return
         if (!dayTierBFloorBgTrigger(bgMgdl, shortDeltaMgdl, longDeltaMgdl)) return
@@ -1297,6 +1330,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     // value, and a saved name that is no longer a stored profile is not written back, as for the StuckHighTierC revert.
     private fun dayTierBFloorOff(bgMgdl: Double) {
         if (!preferences.get(BooleanKey.ApsAutoIsfDayTierBFloorActive)) return
+        if (reductionHolds(false, "day tier B floor off")) return
         val raisedLow = preferences.get(StringKey.ApsAutoIsfLowProfileName)
         val raisedStandard = preferences.get(StringKey.ApsAutoIsfStandardProfileName)
         // 2026-12-24, per explicit request: the floor only puts roles back while the tier it set is still the one in
@@ -1513,8 +1547,14 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         aapsLogger.debug(LTag.APS, "Steroid profile $profileName active - Steroids set ON")
     }
 
-    override fun alignEffectiveProfileRoles(profileName: String): Unit = synchronized(profileRoleLock) {
+    override fun alignEffectiveProfileRoles(profileName: String, permanent: Boolean): Unit = synchronized(profileRoleLock) {
         markSteroidsOnForCourseProfile(profileName)
+        // 2026-12-25, per explicit request: only a permanent switch at 100% moves the roles. A timed switch or a reduction
+        // is an overlay, and an overlay must not rewrite the tier the loop goes back to.
+        if (!permanent) {
+            aapsLogger.debug(LTag.APS, "Effective profile $profileName is an overlay - roles left where they are")
+            return
+        }
         // 2026-12-14, per explicit request: the night floor switch does not move the roles (see nightFloorRoleName)
         if (roleRunningName(profileName) != profileName.trim()) return
         val standard = standardRoleLadder.map { preferences.get(it).trim() }
@@ -1724,6 +1764,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     // 2026-11-27, per explicit request: the automatic Low/Standard switches leave an active Steroid profile alone.
     // [evenOnSteroid] is for the deliberate ones: StepsSteroidsOff (it ends steroids), the MJ buttons and List 1's Standard/Low codes.
     private fun switchToLowAtSharedTier(durationInMinutes: Int = 0, evenOnSteroid: Boolean = false) {
+        if (reductionHolds(false, "switchToLowAtSharedTier")) return
         if (!evenOnSteroid && steroidManaged()) {
             aapsLogger.debug(LTag.APS, "switchToLowAtSharedTier: Steroid profile ${profileFunction.getOriginalProfileName()} runs - left as it is")
             return
@@ -1759,6 +1800,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     }
 
     private fun switchToStandardAtSharedTier(durationInMinutes: Int = 0, evenOnSteroid: Boolean = false, automation: String = "AutoISF Standard switch") {
+        if (reductionHolds(false, automation)) return
         if (!evenOnSteroid && steroidManaged()) {
             aapsLogger.debug(LTag.APS, "switchToStandardAtSharedTier: Steroid profile ${profileFunction.getOriginalProfileName()} runs - left as it is")
             return
@@ -1982,7 +2024,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             return false
         }
         val lower = steroidTwoTiersDown(running, ladder) ?: return false
-        if (!switchProfileIfNeeded(lower, reassertSame = true, automation = "StDrop2 ($reason)")) return false
+        if (!switchProfileIfNeeded(lower, reassertSame = true, automation = "StDrop2 ($reason)", endsReduction = true)) return false
         preferences.put(StringKey.ApsAutoIsfSteroidDropResumeProfile, running)
         preferences.put(StringKey.ApsAutoIsfSteroidDropProfile, lower)
         preferences.put(LongKey.ApsAutoIsfSteroidDropAt, now)
@@ -2034,7 +2076,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     // Usual2forTH is applied. Kept out of invoke() (JVM method size).
     private fun restoreSteroidDropAtUsual2(u2block: String, g: Double): Boolean {
         val back = steroidDropResumeName(profileFunction.getOriginalProfileName()) ?: return false
-        if (!switchProfileIfNeeded(back, reassertSame = true, automation = "SteroidBack (Usual2forTH $u2block)")) return false
+        if (!switchProfileIfNeeded(back, reassertSame = true, automation = "SteroidBack (Usual2forTH $u2block)", endsReduction = true)) return false
         clearSteroidDropResume()
         sendSms("SteroidBack [b$u2block]: g=${String.format("%.1f", g / 18.016)} -> $back", noteTag = true)
         addCarePortalNote("StBack-$u2block", smsText = lastSmsText)
@@ -2060,7 +2102,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     // switch was requested.
     private fun restoreSet50SteroidAtUsual2(u2block: String, g: Double): Boolean {
         val back = pendingSet50Steroid() ?: return false
-        if (!switchProfileIfNeeded(back, reassertSame = true, automation = "Set50 SteroidBack (Usual2forTH $u2block)")) return false
+        if (!switchProfileIfNeeded(back, reassertSame = true, automation = "Set50 SteroidBack (Usual2forTH $u2block)", endsReduction = true)) return false
         preferences.put(LongKey.ApsAutoIsfSet50FromStandardAt, 0L)
         preferences.put(StringKey.ApsAutoIsfSet50ResumeProfile, "")
         sendSms("Set50 SteroidBack [b$u2block]: g=${String.format("%.1f", g / 18.016)} -> $back", noteTag = true)
@@ -2341,11 +2383,6 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         val set50Dropped = role?.low == true || (set50Saved.isNotBlank() && originalName.trim() == set50Saved && steroidManaged()) ||
             // 2026-11-29, per explicit request: a Steroid Set50 now runs two tiers lower, which also counts as still dropped
             (set50Saved.isNotBlank() && originalName.trim() == steroidTwoTiersDown(set50Saved, steroidLadderNames()))
-        // 2026-12-24, per explicit request: a Standard-role save resumes the live Standard role, a Steroid one the exact saved
-        // profile -- see set50ResumeName, which holds the rule and the run that showed why.
-        val savedIsStandardRole = configuredProfileRole(
-            set50Saved, standardRoleLadder.map { preferences.get(it).trim() }, lowRoleLadder.map { preferences.get(it).trim() }
-        )?.low == false
         var keepSet50Mark = !set50Standard
         if (set50Standard && set50Live && set50Dropped) {
             if (isTimeBetween(22, 0, 6, 0)) keepSet50Mark = true
@@ -2353,7 +2390,9 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 val savedProfile = set50Saved.takeIf { it.isNotBlank() && profileStore.getSpecificProfile(it) != null }
                 val liveStandard = preferences.get(StringKey.ApsAutoIsfStandardProfileName).trim()
                     .takeIf { it.isNotBlank() && profileStore.getSpecificProfile(it) != null }
-                set50ResumeName(savedIsStandardRole, liveStandard, savedProfile)?.let { profileName = it }
+                // The exact profile saved when Set50 fired; the live Standard role only when nothing was saved or it is
+                // no longer in the store (2026-12-25, per explicit request - see set50ResumeName).
+                set50ResumeName(liveStandard, savedProfile)?.let { profileName = it }
             }
         }
         // 2026-11-29, per explicit request: Usual2forTH also puts a pending Steroid two-tier drop back to the saved Steroid tier
@@ -2364,7 +2403,6 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 !set50Dropped -> "blocked, current profile does not match reduced role"
                 keepSet50Mark -> "deferred, overnight Low window"
                 profileName == set50Saved -> "selected saved profile"
-                savedIsStandardRole -> "selected live Standard role $profileName, saved name not used"
                 else -> "saved profile unavailable, selected $profileName"
             }
             aapsLogger.debug(LTag.APS, "$automation | Set50 restore | saved=$set50Saved | $decision")
@@ -2415,7 +2453,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     private fun switchCoff1ToStandard(block: String) {
         if (isTimeBetween(22, 0, 6, 0) || steroidManaged()) return
         val saved = coff1StandardOrigin()
-        if (saved != null) switchProfileIfNeeded(saved, 30, automation = "COff1-$block Set50 restore")
+        if (saved != null) switchProfileIfNeeded(saved, 30, automation = "COff1-$block Set50 restore", endsReduction = true)
         else switchToStandardAtSharedTier(30)
     }
 
@@ -8138,7 +8176,13 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                         startStuckHighPercent()
                         markRun("StuckHighRescue")
                     }
-                } else if (hp <= targetMmol + 1.0) {
+                } else {
+                    // 2026-12-25, per explicit request: this was "else if (hp <= targetMmol + 1.0)", and anything
+                    // between that and 6.5 picked no branch at all. With a 5.5 mmol target the two tests met at 6.5
+                    // and there was no gap, but targetBg is whatever an active temp target says, and the brake
+                    // targets are 4.2 to 5.0. At 4.2 the gap ran from 5.2 to 6.5, wider than this branch, so on a low
+                    // brake target the rescue was mostly switched off - and a low brake target means another rule is
+                    // already correcting a high. The target test only ever subtracted cases, so it is gone.
                     // Target-gap-too-small branch: fixed -2.0mmol TT, floored at 4.0mmol (the same
                     // aggressive-correction TT floor HighDaytimeBrake/HighEveNightBrake already use
                     // elsewhere in this file), for 30 min.
@@ -8509,6 +8553,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         // TierB (rather than all the way to TierA) correctly stays a no-op nudge.
         run {
             if (!preferences.get(BooleanKey.ApsAutoIsfStuckHighTierCActive)) return@run
+            if (reductionHolds(false, "stuck high tier C off")) return@run
             val g = glucoseStatus.glucose
             if (g >= 135.1 /* 7.5 mmol */) return@run
             val escalatedLow = preferences.get(StringKey.ApsAutoIsfLowProfileName)
@@ -12297,7 +12342,59 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         }
         // The reason line ends at " ;", so the text itself must not hold one
         val text = if (tier.isEmpty()) shown else "$shown · $tier"
-        return text.replace(";", ",").take(60)
+        val capped = text.take(60)
+        val hold = roleHoldText(standingRoleHolds()) { dateUtil.timeString(it) }
+        return (if (hold.isEmpty()) capped else "$capped $hold").replace(";", ",")
+    }
+
+    /**
+     * The rules holding the role tier away from the rung it was on, for the "ProfTier:" line and so the v4 client's
+     * press-and-hold pill can show it (2026-12-25, per explicit request). Before this there was nowhere at all to see
+     * what the loop would give back, or which rule was holding it.
+     *
+     * The steroid slot is left out, because it saves a steroid profile and not a tier rung, so a tier letter for it
+     * would be a guess. A standing reduction is left out too: the overview's tier chip already answers that one, and it
+     * is a different question (what 100% of the running profile would be, not where a rule will put the roles back).
+     *
+     * An active escalation whose saved rung does not read as a number counts as tier A, the same safe read the revert
+     * takes: tier A asks for less insulin than tier B.
+     */
+    override fun roleReversionText(): String =
+        if (config.AAPSCLIENT) "" else roleHoldText(standingRoleHolds()) { dateUtil.timeString(it) }
+
+    private fun standingRoleHolds(): List<RoleHold> {
+        val now = dateUtil.now()
+        fun rung(key: StringKey, fallback: Int) = preferences.get(key).trim().toIntOrNull()?.takeIf { it in 0..2 } ?: fallback
+        val nightUntil = preferences.get(LongKey.ApsAutoIsfNightFloorUntil)
+        val nightFrom = preferences.get(StringKey.ApsAutoIsfNightFloorFrom).trim()
+        // A running reduction parks the whole ladder (see reductionHolds), so the rung it holds is the live one and the
+        // clock is the reduction's own end. The pill's tier letter describes the profile on top, this the ladder under it.
+        val reduction = persistenceLayer.getProfileSwitchActiveAt(now)?.takeIf { it.isValid && it.percentage != 100 }
+        return listOf(
+            RoleHold(
+                ROLE_HOLD_REDUCTION,
+                if (reduction == null) -1 else sharedRoleLadderIndex(),
+                untilMs = reduction?.let { if (it.duration > 0L) it.timestamp + it.duration else 0L } ?: 0L
+            ),
+            RoleHold(
+                ROLE_HOLD_STUCK_HIGH,
+                if (preferences.get(BooleanKey.ApsAutoIsfStuckHighTierCActive)) rung(StringKey.ApsAutoIsfStuckHighTierCPrevRung, 0) else -1
+            ),
+            RoleHold(
+                ROLE_HOLD_DAY_FLOOR,
+                if (preferences.get(BooleanKey.ApsAutoIsfDayTierBFloorActive)) rung(StringKey.ApsAutoIsfDayTierBFloorPrevRung, 0) else -1
+            ),
+            // The night low floor saves the name it left, not a rung, and its switch is a timed one: once that has run
+            // out it is holding nothing, whatever the saved name still says.
+            RoleHold(
+                ROLE_HOLD_NIGHT_FLOOR,
+                if (nightUntil > now) configuredProfileRole(
+                    nightFrom, standardRoleLadder.map { preferences.get(it).trim() }, lowRoleLadder.map { preferences.get(it).trim() }
+                )?.index ?: -1 else -1,
+                untilMs = nightUntil
+            ),
+            RoleHold(ROLE_HOLD_ACTIVITY, rung(StringKey.ApsAutoIsfActivityPrevRung, -1))
+        )
     }
 
     /** Stable, sorted snapshot mirrored to AAPSClient with each AutoISF device-status result. */

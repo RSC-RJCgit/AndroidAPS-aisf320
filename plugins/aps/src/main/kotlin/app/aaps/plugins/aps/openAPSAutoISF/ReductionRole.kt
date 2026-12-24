@@ -8,16 +8,16 @@ internal fun plainPermanent100(percentage: Int, timeshiftMs: Long, durationMs: L
     percentage == 100 && timeshiftMs == 0L && durationMs == 0L
 
 /**
- * The profile a Set50 resumes when its daytime restore runs (2026-12-24, per explicit request).
+ * The profile a Set50 resumes when its daytime restore runs: the exact profile saved when Set50 fired.
  *
- * Where Set50 saved a Standard-role name, the live Standard role is what comes back, so a tier moved since stands: raised by
- * the day tier B floor, or dropped to Tier A by a hypo reset. The saved name is frozen at the moment Set50 fired, and
- * putting it back wrote over the later decision -- 24 Dec Live 14:14, where the floor raised Standard to Profile130 and the
- * restore put the saved Profile110 back 21 seconds later. Reading the live role also makes the floor a floor here with
- * nothing added, because the floor raises that very role.
+ * 2026-12-25, per explicit request, putting back the rule of 2026-11-28. In between (2026-12-24) a Standard-role save
+ * resumed the live Standard role instead, because a tier moved during the reduction was written over -- 24 Dec Live
+ * 14:14, where the day tier B floor raised Standard to Profile130 and this restore put the saved Profile110 back 21
+ * seconds later. That clash cannot happen any more: a reduction now holds the tier rules still while it runs (see
+ * `OpenAPSAutoISFPlugin.reductionHolds`), so nothing can have moved the tier in between and the saved name is the
+ * truthful answer again.
  *
- * A Steroid tier profile sits in neither role ladder, and there the exact saved profile is still the one to resume. Either
- * side falls back to the other, so a blank choice or one that is no longer a stored profile still resumes something.
+ * [liveStandard] is the fallback for a blank save or one that is no longer a stored profile, so the restore always
+ * resumes something.
  */
-internal fun set50ResumeName(savedIsStandardRole: Boolean, liveStandard: String?, savedProfile: String?): String? =
-    if (savedIsStandardRole) liveStandard ?: savedProfile else savedProfile ?: liveStandard
+internal fun set50ResumeName(liveStandard: String?, savedProfile: String?): String? = savedProfile ?: liveStandard

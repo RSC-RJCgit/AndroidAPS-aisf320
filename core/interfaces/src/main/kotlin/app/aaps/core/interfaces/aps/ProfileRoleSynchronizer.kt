@@ -2,7 +2,29 @@ package app.aaps.core.interfaces.aps
 
 /** Aligns current roles after a profile becomes effective or a current role is explicitly assigned. */
 interface ProfileRoleSynchronizer {
-    fun alignEffectiveProfileRoles(profileName: String)
+
+    /**
+     * Moves the Standard and Low role pointers to the rung of [profileName].
+     *
+     * [permanent] is false when the switch that made this profile effective is timed or runs at a percentage other than
+     * 100, which makes it an overlay and not a new tier (2026-12-25, per explicit request). An overlay must leave the role
+     * pointers alone, or a six hour Set50 or a thirty minute "off high" would silently rewrite the tier the loop goes back
+     * to. Before this only the night floor was treated that way, and every other overlay moved the tier: on the night of
+     * 24 December the running profile moved thirteen times and not one of those was a tier decision.
+     *
+     * A manual re-pick from the user interface is permanent, so it keeps the default.
+     */
+    fun alignEffectiveProfileRoles(profileName: String, permanent: Boolean = true)
+
+    /**
+     * The reversion tier: where the roles go back to when the rules holding them let go, as [roleHoldText] writes it,
+     * e.g. "\u2192B (day floor)". Empty when nothing is holding, which means the tier in force is also the one that
+     * stands (2026-12-25, per explicit request).
+     *
+     * This is not the current tier. The current tier is the rung the role pointers sit on now and is already shown on
+     * the profile line; this is the rung a rule has promised to give back, which can be a different one.
+     */
+    fun roleReversionText(): String
 }
 
 /** A role comes from a unique configured name, never from a profile's percentage. */

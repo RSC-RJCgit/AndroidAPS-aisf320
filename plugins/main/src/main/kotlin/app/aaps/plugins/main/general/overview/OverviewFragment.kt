@@ -53,6 +53,7 @@ import app.aaps.core.graph.data.PointsWithLabelGraphSeries
 import app.aaps.core.graph.data.SIMPLE_BG_GRAPH_HEIGHT_DP
 import app.aaps.core.graph.data.SIMPLE_IOB_GRAPH_HEIGHT_DP
 import app.aaps.core.graph.data.SIMPLE_SECONDARY_GRAPH_HEIGHT_DP
+import app.aaps.core.interfaces.aps.ProfileRoleSynchronizer
 import app.aaps.core.interfaces.aps.IobTotal
 import app.aaps.core.interfaces.aps.GlucoseStatusAutoIsf
 import app.aaps.core.interfaces.aps.Loop
@@ -2331,6 +2332,17 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
     // List 3 (a display list). Loop phone and virtual phone: items 1 and 2 are applied right here (applyTtControl, which also writes the
     // note). Client: items 1 and 2 change THIS phone's own display only (2026-10-10, per explicit request: it is only a display matter),
     // items 3 and 4 are the same two actions relayed to the loop phone as a TT plus a note.
+    /**
+     * The reversion tier, to read only, e.g. "-> B (day floor)" (2026-12-25, per explicit request): where the roles go
+     * back to when the rules holding them let go. Empty when nothing is holding, which means the tier in force is also
+     * the one that stands.
+     *
+     * Not the current tier, which the profile line already shows and which can be a different rung. Read from the loop
+     * plugin so the rules are not repeated here; a client has none of the saved state and gets an empty answer.
+     */
+    private fun reversionTierText(): String =
+        (activePlugin.activeAPS as? ProfileRoleSynchronizer)?.roleReversionText().orEmpty()
+
     private fun showList3Dialog() {
         val act = activity ?: return
         val client = config.AAPSCLIENT
@@ -2338,8 +2350,11 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             "1. Clean graph, no text (this phone)", "2. Graph back to normal (this phone)",
             "3. Clean graph, no text (loop phone)", "4. Graph back to normal (loop phone)"
         ) else arrayOf("1. Clean graph, no text", "2. Graph back to normal")
+        // The reversion tier under the title, to read only (2026-12-25, per explicit request): List 3 is a display list,
+        // and setItems leaves no room for a message, so the title carries it. Empty, and so left out, when nothing holds.
+        val tierLine = reversionTierText()
         androidx.appcompat.app.AlertDialog.Builder(act)
-            .setTitle("List 3")
+            .setTitle(if (tierLine.isEmpty()) "List 3" else "List 3\nReversion tier $tierLine")
             .setItems(items) { _, which ->
                 val reset = which % 2 == 1
                 val remote = client && which >= 2
@@ -3636,6 +3651,14 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     sharedHelp
                 setPadding(0, 0, 0, 24)
             })
+            // The reversion tier, to read only (2026-12-25, per explicit request): where the roles go back to, which can
+            // be a different rung from the one in force
+            reversionTierText().takeIf { it.isNotEmpty() }?.let { tier ->
+                addView(TextView(act).apply {
+                    text = "Reversion tier $tier"
+                    setPadding(0, 0, 0, 24)
+                })
+            }
             roleSpecs.forEachIndexed { i, spec ->
                 val label = if (relayOnly) {
                     val reported = reports[i]
