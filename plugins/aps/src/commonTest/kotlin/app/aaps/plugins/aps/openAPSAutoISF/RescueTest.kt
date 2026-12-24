@@ -12,7 +12,7 @@ class RescueTest {
     fun stuckHighRaisesTheRatioWhenThePredictionIsHigh() {
         assertEquals(
             StuckHighBranch.RATIO,
-            stuckHighBranch(ready = true, bg = 160.0, iob = 2.0, maxIob = 9.5, hp = 7.0, targetMmol = 5.0),
+            stuckHighBranch(ready = true, bg = 160.0, iob = 2.0, maxIob = 9.5, hp = 7.0),
         )
     }
 
@@ -20,24 +20,39 @@ class RescueTest {
     fun stuckHighLowersTheTargetWhenThePredictionIsNearTarget() {
         assertEquals(
             StuckHighBranch.TARGET,
-            stuckHighBranch(ready = true, bg = 160.0, iob = 2.0, maxIob = 9.5, hp = 5.5, targetMmol = 5.0),
+            stuckHighBranch(ready = true, bg = 160.0, iob = 2.0, maxIob = 9.5, hp = 5.5),
         )
         assertEquals(72.1, rescueTargetMgdl(90.0))
     }
 
+    /**
+     * 2026-12-25, per explicit request: between "within 1.0 mmol of target" and 6.5 the rescue used to pick no branch at
+     * all. The gap only opened under a temp target below 5.5, and the brake targets are 4.2 to 5.0: at 4.2 it ran from
+     * 5.2 to 6.5. Anything at or under 6.5 now lowers the target, so the tier C escalation runs either way.
+     */
+    @Test
+    fun aPredictionBetweenTargetAndSixAndAHalfNoLongerFallsThrough() {
+        // Was null with a 4.2 target, where 5.2 to 6.5 was the dead band
+        assertEquals(StuckHighBranch.TARGET, stuckHighBranch(ready = true, bg = 160.0, iob = 2.0, maxIob = 9.5, hp = 6.2))
+        assertEquals(StuckHighBranch.TARGET, stuckHighBranch(ready = true, bg = 160.0, iob = 2.0, maxIob = 9.5, hp = 5.3))
+        // The split itself has not moved: 6.5 still lowers the target, just over it still raises the ratio
+        assertEquals(StuckHighBranch.TARGET, stuckHighBranch(ready = true, bg = 160.0, iob = 2.0, maxIob = 9.5, hp = 6.5))
+        assertEquals(StuckHighBranch.RATIO, stuckHighBranch(ready = true, bg = 160.0, iob = 2.0, maxIob = 9.5, hp = 6.6))
+    }
+
     @Test
     fun stuckHighStaysClosedWhenIobIsAtTheCeiling() {
-        assertNull(stuckHighBranch(ready = true, bg = 160.0, iob = 4.0, maxIob = 9.5, hp = 7.0, targetMmol = 5.0))
+        assertNull(stuckHighBranch(ready = true, bg = 160.0, iob = 4.0, maxIob = 9.5, hp = 7.0))
     }
 
     @Test
     fun stuckHighBarStaysAtEightAndAHalfEvenWhileRisingAtNight() {
         // 140 mg/dL is about 7.8 mmol: under the 8.5 bar, so the night rising flag no longer opens it.
-        assertNull(stuckHighBranch(ready = true, bg = 140.0, iob = 2.0, maxIob = 9.5, hp = 7.0, targetMmol = 5.0))
-        assertNull(stuckHighBranch(ready = true, bg = 140.0, iob = 2.0, maxIob = 9.5, hp = 7.0, targetMmol = 5.0, nightRising = true))
+        assertNull(stuckHighBranch(ready = true, bg = 140.0, iob = 2.0, maxIob = 9.5, hp = 7.0))
+        assertNull(stuckHighBranch(ready = true, bg = 140.0, iob = 2.0, maxIob = 9.5, hp = 7.0, nightRising = true))
         assertEquals(
             StuckHighBranch.RATIO,
-            stuckHighBranch(ready = true, bg = 155.0, iob = 2.0, maxIob = 9.5, hp = 7.0, targetMmol = 5.0, nightRising = true),
+            stuckHighBranch(ready = true, bg = 155.0, iob = 2.0, maxIob = 9.5, hp = 7.0, nightRising = true),
         )
     }
 
@@ -131,7 +146,7 @@ class RescueTest {
         assertEquals("iob", stuckHighBlockReason(iob = 2.5, maxIob = 6.0, delta = 5.0, shortDelta = 4.0, steps5 = 0, steps30 = 0, steps60 = 0))
         assertNull(
             stuckHighBranch(
-                ready = true, bg = 160.0, iob = 2.0, maxIob = 9.5, hp = 5.5, targetMmol = 4.0,
+                ready = true, bg = 160.0, iob = 2.0, maxIob = 9.5, hp = 5.5,
                 delta = -10.4, shortDelta = -9.0
             )
         )

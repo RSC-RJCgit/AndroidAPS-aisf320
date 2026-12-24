@@ -405,7 +405,24 @@ class ChipsViewModel(
         }
     }
 
+    /**
+     * The reversion tier, for List 3 and the coded profile list to show (2026-12-25, per explicit request): where the
+     * roles go back to when the rules holding them let go. Not the current tier, which the profile line already shows.
+     *
+     * Read from the loop, not from preferences, so the UI does not repeat the rules. A client has none of the saved
+     * state, so it stays empty there and the row is left out; a client reads the loop phone's answer off the pill.
+     */
+    var reversionTierText by mutableStateOf("")
+        private set
+
+    fun refreshReversionTier() {
+        viewModelScope.launch {
+            reversionTierText = (activePlugin.activeAPS as? ProfileRoleSynchronizer)?.roleReversionText().orEmpty()
+        }
+    }
+
     fun openCodedRoles() {
+        refreshReversionTier()
         codedRolesOpen = true
     }
 
@@ -439,6 +456,7 @@ class ChipsViewModel(
         private set
 
     fun openList3() {
+        refreshReversionTier()
         // On a loop phone that runs AMA or SMB nothing is left in List 3
         if (list3Rows().isEmpty()) return
         list3Open = true
@@ -456,13 +474,23 @@ class ChipsViewModel(
         // The loop phone rows are AutoISF codes: only when the loop runs AutoISF (or is not known). The "this phone" rows
         // change only this phone's own display and stay.
         val autoIsf = autoIsfLists()
+        // The reversion tier, to read only (2026-12-25, per explicit request): where the roles go back to, which can be a
+        // different rung from the one in force. Added to the rows that are already there, never on its own, so an AMA or
+        // SMB loop phone still has an empty List 3 and the dialog stays shut. Left out on a client, which has no saved state.
+        val tier = if (config.AAPSCLIENT) null else List1Row(
+            "Reversion tier (view only)",
+            reversionTierText.ifEmpty { "none - the tier in force is the one that stands" },
+            0.0, null, readOnly = true
+        )
         return numberedListRows(
             if (config.AAPSCLIENT) listOfNotNull(
+                tier,
                 List1Row("Clean graph, no text (this phone)", clean, LOCAL_CLEAN_GRAPH, null),
                 List1Row("Graph back to normal (this phone)", normal, LOCAL_GRAPH_RESET, null),
                 List1Row("Clean graph, no text (loop phone)", clean, 5.244, null).takeIf { autoIsf },
                 List1Row("Graph back to normal (loop phone)", normal, 5.246, null).takeIf { autoIsf },
-            ) else if (autoIsf) listOf(
+            ) else if (autoIsf) listOfNotNull(
+                tier,
                 List1Row("Clean graph, no text", clean, 5.244, null),
                 List1Row("Graph back to normal", normal, 5.246, null),
             ) else emptyList()

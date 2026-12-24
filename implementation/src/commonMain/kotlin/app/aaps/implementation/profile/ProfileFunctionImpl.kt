@@ -105,7 +105,13 @@ class ProfileFunctionImpl(
                 _runningICfg.value = readRunningICfg()
                 persistenceLayer.getEffectiveProfileSwitchActiveAt(dateUtil.now())?.let { effective ->
                     runCatching {
-                        (activePlugin.activeAPS as? ProfileRoleSynchronizer)?.alignEffectiveProfileRoles(effective.originalProfileName)
+                        // A timed switch or one at a percentage other than 100 is an overlay, not a new tier, so the role
+                        // pointers stay where they are (2026-12-25, per explicit request). The length is the profile
+                        // switch's: the running EPS has no duration since the 2026-12-11 merge.
+                        val timed = (persistenceLayer.getProfileSwitchActiveAt(dateUtil.now())?.duration ?: 0L) > 0L
+                        val permanent = effective.originalPercentage == 100 && !timed
+                        (activePlugin.activeAPS as? ProfileRoleSynchronizer)
+                            ?.alignEffectiveProfileRoles(effective.originalProfileName, permanent)
                     }.onFailure { failure -> aapsLogger.error("Profile role alignment failed", failure) }
                 }
             }

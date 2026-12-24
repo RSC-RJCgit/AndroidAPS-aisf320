@@ -31,7 +31,8 @@ class SustainedHighTest {
 
     @Test
     fun twoHoursOverTheBarRaisesTheTier() {
-        assertTrue(sustainedHighTierCDue(now = twoHours, since = 0L + 1, hp = 6.0))
+        // A stretch that opened 1 ms in needs the full two hours from there, so "now" is two hours past that 1 ms
+        assertTrue(sustainedHighTierCDue(now = twoHours + 1, since = 1L, hp = 6.0))
         assertTrue(sustainedHighTierCDue(now = twoHours + 1_000L, since = 1_000L, hp = 5.5))
     }
 

@@ -648,7 +648,7 @@ data class InspectData(
     val runningMode: RM.Mode? = null,
     /** The treatment belt's events at that time: notes, exercise, announcements. */
     val events: List<TherapyEventGraphPoint> = emptyList(),
-    /** The running profile and tier of the loop row within 3 minutes, e.g. "Standard 2 · tAS" (2026-12-06). Null without one. */
+    /** The running profile and tier in force at that time, e.g. "Standard 2 · tAS" (2026-12-06). See [profileTierAt]. */
     val profileTier: String? = null
 )
 
@@ -668,7 +668,7 @@ fun inspectDataAt(
     runningModes: List<RunningModeSegment> = emptyList(),
     /** The loop's own IOB per loop row (AutoISF rows). Shown in place of [iob] when a row is within 3 minutes (2026-11-20). */
     loopIob: List<GraphDataPoint> = emptyList(),
-    /** The running profile and tier per loop row (2026-12-06, per explicit request); the row within 3 minutes is shown. */
+    /** The running profile and tier per loop row (2026-12-06, per explicit request); see [profileTierAt] for which one shows. */
     profileTiers: List<Pair<Long, String>> = emptyList()
 ): InspectData {
     // The time snaps to a reading or, after the last reading, to a prediction point. So a hold on
@@ -708,7 +708,7 @@ fun inspectDataAt(
                 (abs(event.timestamp - timestamp) <= INSPECT_TREATMENT_MS || event.duration > 0 && time in event.timestamp..endOf(event.timestamp, event.duration))
         },
         ukfShortDelta = bg?.let { ukfShortDelta(bgReadings, it) },
-        profileTier = profileTiers.nearest(time) { it.first }?.takeIf { abs(it.first - time) <= LOOP_IOB_REACH_MS }?.second
+        profileTier = profileTierAt(profileTiers, time)
     )
 }
 
@@ -752,6 +752,21 @@ internal fun shownCob(cob: Double?): Int? = cob?.roundToInt()?.takeIf { it > 0 }
 
 /** A loop row further than this from the shown time leaves the IOB to the IOB curve. */
 private const val LOOP_IOB_REACH_MS = 3 * 60_000L
+
+/**
+ * The running profile and tier at [time]: the last loop row at or before it, or null before the first row on the graph.
+ *
+ * A state, not a sample (2026-12-25, per explicit request). It used to ask for a loop row within [LOOP_IOB_REACH_MS],
+ * the rule the loop's own IOB uses, and showed nothing at all when none was that close. IOB changes every minute, so
+ * that rule is right for IOB; the running profile only changes when a role change or a profile switch happens, and both
+ * of those are drawn on the treatment belt in this same pill. So the last row at or before the time is the true answer,
+ * however long ago it was. On 24 Dec the loop had no rows from 12:31 to 13:36 while readings came every minute, and a
+ * hold anywhere in that hour showed the time, glucose, IOB, COB and basal but no profile and no tier.
+ *
+ * Takes the greatest timestamp rather than the last entry, because the rows are not sorted where they are built.
+ */
+internal fun profileTierAt(profileTiers: List<Pair<Long, String>>, time: Long): String? =
+    profileTiers.filter { it.first <= time }.maxByOrNull { it.first }?.second
 
 /** The pill's profile and tier text (2026-12-06, per explicit request: yellow). */
 private val PILL_PROFILE_TIER_YELLOW = Color(0xFFFFD600)

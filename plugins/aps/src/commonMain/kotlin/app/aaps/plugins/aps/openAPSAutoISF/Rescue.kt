@@ -1,9 +1,16 @@
 package app.aaps.plugins.aps.openAPSAutoISF
 
-// Glucose is at least 8.5 mmol and IOB is under 40% of max (and under 3.0 U). HP2 over 6.5 raises the SMB ratio.
-// HP2 within 1.0 mmol of target lowers the target instead. A missing prediction stays closed.
+// Glucose is at least 8.5 mmol and IOB is under 40% of max (and under 3.0 U). HP2 over 6.5 raises the SMB ratio,
+// anything at or under 6.5 lowers the target instead. A missing prediction stays closed.
 // [nightRising] is still passed but no longer lowers the bar (night 7.5 mmol bar withdrawn 2026-10-08).
 // Never while BG is falling or while walking (2026-10-18), see [stuckHighBlockReason].
+//
+// 2026-12-25, per explicit request: the second test was "HP2 within 1.0 mmol of target", and anything between that
+// and 6.5 fell through to no branch at all. With a 5.5 mmol target the two met at 6.5 and there was no gap, but the
+// target is whatever an active temp target says, and the brake targets are 4.2 to 5.0. At 4.2 the gap ran from 5.2
+// to 6.5, wider than the branch under it, so on a low brake target the rescue was mostly switched off - and a low
+// brake target means another rule is already correcting a high. The target test only ever subtracted cases, never
+// added one, so it is gone and the split is the single number it always was in practice.
 internal enum class StuckHighBranch { RATIO, TARGET }
 
 internal fun stuckHighBranch(
@@ -12,7 +19,6 @@ internal fun stuckHighBranch(
     iob: Double,
     maxIob: Double,
     hp: Double?,
-    targetMmol: Double,
     nightRising: Boolean = false,
     delta: Double = 1.0,
     shortDelta: Double = 0.0,
@@ -25,11 +31,7 @@ internal fun stuckHighBranch(
     val bar = 153.1
     if (!ready || hp == null || bg < bar) return null
     if (stuckHighBlockReason(iob, maxIob, delta, shortDelta, steps5, steps30, steps60, homeRoutine) != null) return null
-    return when {
-        hp > 6.5 -> StuckHighBranch.RATIO
-        hp <= targetMmol + 1.0 -> StuckHighBranch.TARGET
-        else -> null
-    }
+    return if (hp > 6.5) StuckHighBranch.RATIO else StuckHighBranch.TARGET
 }
 
 /**

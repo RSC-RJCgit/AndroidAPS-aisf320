@@ -378,7 +378,7 @@ class ProfileFunctionImplTest : TestBaseWithProfile() {
         advanceUntilIdle()
         changes.emit(listOf(effectiveProfileSwitch))
         advanceUntilIdle()
-        verify(roles, never()).alignEffectiveProfileRoles(any())
+        verify(roles, never()).alignEffectiveProfileRoles(any(), any())
 
         whenever(persistenceLayer.getEffectiveProfileSwitchActiveAt(anyLong()))
             .thenReturn(effectiveProfileSwitch.copy(originalProfileName = "LowC"))

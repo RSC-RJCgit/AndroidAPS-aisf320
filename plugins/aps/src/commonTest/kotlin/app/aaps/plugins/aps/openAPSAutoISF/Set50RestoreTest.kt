@@ -22,32 +22,24 @@ class Set50RestoreTest {
     }
 
     /**
-     * 24 Dec Live 14:14: the day tier B floor raised Standard to Profile130, and the restore put the saved Profile110 back
-     * 21 seconds later, because the saved name was frozen at the moment Set50 fired. A Standard-role save now resumes the
-     * live Standard role, so a tier moved since stands.
+     * The exact profile saved when Set50 fired comes back, whichever ladder it sits in (2026-12-25, putting back the
+     * 2026-11-28 rule). Between 24 and 25 December a Standard-role save resumed the live Standard role instead, to stop
+     * the restore writing over a tier moved during the reduction. A reduction now holds the tier rules still, so no tier
+     * can move while it runs and the saved name is right again.
      */
     @Test
-    fun aStandardSaveResumesTheLiveStandardRole() {
-        assertEquals("Profile130", set50ResumeName(savedIsStandardRole = true, liveStandard = "Profile130", savedProfile = "Profile110"))
-        // A tier dropped since, by a hypo reset, stands in the same way: the floor is not the only thing that moves a tier.
-        assertEquals("Profile110", set50ResumeName(savedIsStandardRole = true, liveStandard = "Profile110", savedProfile = "Profile130"))
-        // Nothing moved, so both agree and the answer is the same either way.
-        assertEquals("Profile110", set50ResumeName(savedIsStandardRole = true, liveStandard = "Profile110", savedProfile = "Profile110"))
+    fun theSavedProfileComesBack() {
+        assertEquals("Profile110", set50ResumeName(liveStandard = "Profile130", savedProfile = "Profile110"))
+        assertEquals("Profile130", set50ResumeName(liveStandard = "Profile110", savedProfile = "Profile130"))
+        assertEquals("Steroid190", set50ResumeName(liveStandard = "Profile110", savedProfile = "Steroid190"))
     }
 
-    /** A Steroid tier profile sits in neither ladder, and there the exact saved profile is still the one to resume. */
+    /** The live Standard role is the fallback, so a blank or missing save still resumes something. */
     @Test
-    fun aSteroidSaveResumesTheSavedProfile() {
-        assertEquals("Steroid190", set50ResumeName(savedIsStandardRole = false, liveStandard = "Profile110", savedProfile = "Steroid190"))
-    }
-
-    /** Either side falls back to the other, so a blank or missing choice still resumes something. */
-    @Test
-    fun eachSideFallsBackToTheOther() {
-        assertEquals("Profile110", set50ResumeName(savedIsStandardRole = true, liveStandard = null, savedProfile = "Profile110"))
-        assertEquals("Profile110", set50ResumeName(savedIsStandardRole = false, liveStandard = "Profile110", savedProfile = null))
-        assertNull(set50ResumeName(savedIsStandardRole = true, liveStandard = null, savedProfile = null))
-        assertNull(set50ResumeName(savedIsStandardRole = false, liveStandard = null, savedProfile = null))
+    fun theLiveStandardRoleIsTheFallback() {
+        assertEquals("Profile110", set50ResumeName(liveStandard = "Profile110", savedProfile = null))
+        assertEquals("Profile110", set50ResumeName(liveStandard = null, savedProfile = "Profile110"))
+        assertNull(set50ResumeName(liveStandard = null, savedProfile = null))
     }
 
     @Test

@@ -56,7 +56,7 @@ fun List1Dialog(viewModel: ChipsViewModel) {
         onDismiss = viewModel::closeList1,
         onApply = viewModel::applyList1,
         queuedText = viewModel.queuedRelayText(),
-        onPickProfiles = { pickProfiles = true },
+        onPickProfiles = { viewModel.refreshReversionTier(); pickProfiles = true },
         canApplyHere = viewModel::canApplyOnThisPhone,
         onApplyHere = viewModel::applyList1OnThisPhone,
     )
@@ -376,20 +376,28 @@ private fun CodedProfileDialog(viewModel: ChipsViewModel, onDismiss: () -> Unit)
             onDismissRequest = onDismiss,
             title = { Text("Re-pick coded profiles") },
             text = {
-                LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
-                    items(viewModel.codedProfileRoles(), key = { it.title }) { item ->
-                        val value = viewModel.codedRoleValue(item)
-                        TextButton(onClick = {
-                            role = item
-                            refuse = ""
-                        }) {
-                            Column {
-                                Text(item.title)
-                                if (viewModel.isClient) {
-                                    Text(stringResource(UiStrings.direct_list_loop_phone_value, loopSettingValue(snapshot, "role:${item.key.key}")))
-                                    Text(stringResource(UiStrings.direct_list_this_phone_value, value.ifBlank { stringResource(UiStrings.direct_list_value_not_set) }))
-                                } else {
-                                    Text(value.ifBlank { stringResource(UiStrings.direct_list_value_not_set) })
+                // The reversion tier above the roles, to read only (2026-12-25, per explicit request): where the roles go
+                // back to, which can be a different rung from the one in force. Empty, and so left out, when nothing holds.
+                Column {
+                    val tierLine = viewModel.reversionTierText
+                    if (tierLine.isNotEmpty()) {
+                        Text("Reversion tier $tierLine", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 8.dp))
+                    }
+                    LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
+                        items(viewModel.codedProfileRoles(), key = { it.title }) { item ->
+                            val value = viewModel.codedRoleValue(item)
+                            TextButton(onClick = {
+                                role = item
+                                refuse = ""
+                            }) {
+                                Column {
+                                    Text(item.title)
+                                    if (viewModel.isClient) {
+                                        Text(stringResource(UiStrings.direct_list_loop_phone_value, loopSettingValue(snapshot, "role:${item.key.key}")))
+                                        Text(stringResource(UiStrings.direct_list_this_phone_value, value.ifBlank { stringResource(UiStrings.direct_list_value_not_set) }))
+                                    } else {
+                                        Text(value.ifBlank { stringResource(UiStrings.direct_list_value_not_set) })
+                                    }
                                 }
                             }
                         }

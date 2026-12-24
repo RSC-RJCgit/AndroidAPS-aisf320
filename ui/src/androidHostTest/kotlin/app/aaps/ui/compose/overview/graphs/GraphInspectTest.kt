@@ -559,4 +559,31 @@ class GraphInspectTest {
         assertThat(tbrState(basal = 0.0, profileBasal = 0.8)).isEqualTo(TbrState.LOW)
         assertThat(tbrState(basal = 0.8, profileBasal = null)).isEqualTo(TbrState.NONE)
     }
+
+    // The profile and tier are a state, not a sample: the last loop row at or before the time (2026-12-25).
+    private val tiers = listOf(
+        1_000L to "Profile130 · tBS",
+        4_000L to "Profile150 · tCS",
+        2_000L to "Profile90 · tBL",
+    )
+
+    @Test
+    fun `the profile and tier come from the last loop row at or before the time`() {
+        assertThat(profileTierAt(tiers, 2_000L)).isEqualTo("Profile90 · tBL")
+        assertThat(profileTierAt(tiers, 3_999L)).isEqualTo("Profile90 · tBL")
+        assertThat(profileTierAt(tiers, 4_000L)).isEqualTo("Profile150 · tCS")
+    }
+
+    @Test
+    fun `a long gap in the loop rows no longer blanks the profile and tier`() {
+        // 24 Dec: no loop row from 12:31 to 13:36 while readings came every minute. Half an hour past the last row
+        // still has an answer, where the old three-minute rule showed nothing.
+        assertThat(profileTierAt(tiers, 4_000L + 30 * 60_000L)).isEqualTo("Profile150 · tCS")
+    }
+
+    @Test
+    fun `before the first loop row there is no answer`() {
+        assertThat(profileTierAt(tiers, 999L)).isNull()
+        assertThat(profileTierAt(emptyList(), 1_000L)).isNull()
+    }
 }
