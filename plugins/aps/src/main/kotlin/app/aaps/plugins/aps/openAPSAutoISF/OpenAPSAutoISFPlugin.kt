@@ -235,6 +235,12 @@ private const val MILD_BOOST_DEFAULT = 0.20
  * step in this file writes, UsuIP-3 included. The preference's own default is 100, which no rule here ever sets.
  */
 private const val REDUCTION_IOB_TH_RESTORE = 70
+
+/**
+ * The glucose at which a suspected compression stops holding the insulin rules back (2026-12-26, per explicit request).
+ * Below 4.3 mmol it is better to act on a reading that may be wrong than to ignore a low that may be real.
+ */
+private const val COMPRESSION_RELEASE_MGDL = 77.5 /* 4.3 mmol */
 private const val RAW_SPIKE_FALL_MGDL = 27.0 /* 1.5 mmol */
 
 /** A raw spike: when it peaked, how much it jumped in 5 min and how far it fell after (negative), in mg/dL */
@@ -7238,7 +7244,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             // must still be protected even when the sensor may be lain on. This one fires at 7.0 mmol, which is no hypo at all.
             val p50b4 = g <= 126.1 /* 7.0 */ && isTimeBetween(21, 0, 0, 0) &&
                 sd <= -1.80 /* -0.10 */ && d <= -3.60 /* -0.20 */ &&
-                !compressionSuspectedWithin(dateUtil.now(), 30)
+                !compressionHoldsAt(dateUtil.now())
 
             val p50block = when { p50b1->"1"; p50b2->"2"; p50b3->"3"; p50b4->"4"; else->null }
             if (p50block != null) {
@@ -8779,7 +8785,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             // 2026-11-27, per explicit request: not within 30 min of a suspected compression low (CompSusp). 27 Nov 02:29 Live: a
             // compression drop 8.3 -> 6.0 set OffP-1 at 02:33, and Live then stayed on Profile70 (Low Tier A) for the rest of the night.
             // (No log line here: invoke() is near the JVM method size limit that broke the v4 build on 26 Nov.)
-            if (ohBlock != null && !compressionSuspectedWithin(dateUtil.now(), 30) && (isTimeBetween(22, 0, 6, 0) || hypoPredicted)) {
+            if (ohBlock != null && !compressionHoldsAt(dateUtil.now()) && (isTimeBetween(22, 0, 6, 0) || hypoPredicted)) {
                 // !rescueActive gates ONLY the profile switch, same as MJrecentCurrProfAcce/NightAcce
                 // below -- acce/iobTH still apply regardless of an active rescue (previously the whole
                 // block, including these two, was wrongly gated on !rescueActive as well).
@@ -12762,10 +12768,9 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         // 2026-11-19, per explicit request: every master (was the virtual-pump phone only); clients record nothing.
         if (config.AAPSCLIENT) return
         val suspectAt = preferences.get(LongKey.ApsAutoIsfCompressionSuspectAt)
-        val confirmedAt = preferences.get(LongKey.ApsAutoIsfCompressionConfirmedAt)
         // A trigger left waiting by the old rules is not used any more
         if (preferences.get(LongKey.ApsAutoIsfCompressionTriggerAt) > 0L) preferences.put(LongKey.ApsAutoIsfCompressionTriggerAt, 0L)
-        val reboundPending = suspectAt > 0L && confirmedAt < suspectAt && now - suspectAt <= T.mins(CompressionDetector.PENDING_MINUTES).msecs()
+        val reboundPending = compressionReboundPending(now)
         val from = listOfNotNull(
             now - T.mins(CompressionDetector.LOOKBACK_MINUTES).msecs(),
             if (reboundPending) suspectAt - T.mins(25).msecs() else null
@@ -12881,11 +12886,47 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
 
     private fun deferAlarmHypoState(): Boolean = !config.AAPSCLIENT && activePlugin.activePump is VirtualPump
 
-    /** A CompSusp in the last [minutes] minutes (OffHighProf, 2026-11-27). */
-    private fun compressionSuspectedWithin(now: Long, minutes: Long): Boolean {
-        val raisedAt = preferences.get(LongKey.ApsAutoIsfCompressionSuspectAt)
-        return raisedAt > 0L && now - raisedAt in 0..T.mins(minutes).msecs()
+    /**
+     * Whether a suspected compression low is still waiting for its rebound: CompSusp is set, CompConf has not come, and the
+     * rebound could still arrive (CompressionDetector.PENDING_MINUTES, 2 hours).
+     */
+    private fun compressionReboundPending(now: Long): Boolean {
+        val suspectAt = preferences.get(LongKey.ApsAutoIsfCompressionSuspectAt)
+        val confirmedAt = preferences.get(LongKey.ApsAutoIsfCompressionConfirmedAt)
+        return suspectAt > 0L && confirmedAt < suspectAt &&
+            now - suspectAt <= T.mins(CompressionDetector.PENDING_MINUTES).msecs()
     }
+
+    /**
+     * Whether glucose really went under [thresholdMgdl] since the suspected fall. Read from the same raw series the detector
+     * itself uses, so the two cannot disagree about what the sensor said.
+     */
+    private fun glucoseWentBelowSinceCompression(now: Long, thresholdMgdl: Double): Boolean {
+        val suspectAt = preferences.get(LongKey.ApsAutoIsfCompressionSuspectAt)
+        if (suspectAt <= 0L) return false
+        return persistenceLayer.getBgReadingsDataFromTimeToTime(suspectAt, now, ascending = true)
+            .mapNotNull { gv -> (gv.noise?.takeIf { it > 10.0 } ?: gv.value).takeIf { it > 10.0 } }
+            .any { it < thresholdMgdl }
+    }
+
+    /**
+     * Whether a suspected compression low should hold back a rule that would cut insulin (Set50 block 4, OffHighProf).
+     *
+     * 2026-12-26, per explicit request, this replaces a flat 30 minute window from CompSusp. Two things were wrong with that
+     * window. It expired while the episode was still open: on 25 December CompSusp was 23:05, the window shut at 23:35 and
+     * CompConf only came at 23:42, so the artefact was confirmed with nothing guarded. And it held the rules back even once
+     * the sensor was trustworthy again, because it never looked at CompConf at all.
+     *
+     * So the hold now lasts exactly as long as the question is open, and lifts either way once it is answered: confirmed, where
+     * `endReductionStartedByCompression` undoes what was already done, or lapsed, where the fall was real.
+     *
+     * The glucose test is the release valve. A reading taken while the sensor may be lain on is no proof the low is real, so
+     * this is a tolerance and not evidence: under 4.3 mmol it is better to act on a reading that may be wrong than to sit on a
+     * low that may be real. Set50 blocks 1 to 3 answer anything at or under 5.5 mmol and are not held back at all, so for that
+     * rule the valve changes nothing; OffHighProf fires under 6.5 and 7.5 mmol, where it matters.
+     */
+    private fun compressionHoldsAt(now: Long): Boolean =
+        compressionReboundPending(now) && !glucoseWentBelowSinceCompression(now, COMPRESSION_RELEASE_MGDL)
 
     /**
      * Any hypo or compression warning in the last [minutes] minutes.
@@ -12939,7 +12980,11 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         preferences.put(LongKey.ApsAutoIsfAlarmStatePendingAt, 0L)
         when {
             now - pendingAt > T.hours(2).msecs() -> aapsLogger.info(LTag.APS, "Hypo alarm wait dropped: older than 2 hours")
-            compressionWarningWithinHour(now)    -> aapsLogger.info(LTag.APS, "Hypo alarm states not set: a compression warning was raised within the last 60 minutes")
+            // 2026-12-26, per explicit request: a low deep enough to be worth waking for still sets the states, even while a
+            // compression is suspected. A false alarm costs seconds; a missed real hypo costs a great deal more. CompConf keeps
+            // suppressing, unlike the insulin rules above: this state is a record of the past low, and a confirmed rebound says
+            // that low was the sensor.
+            compressionWarningWithinHour(now) && !glucoseWentBelowSinceCompression(now, COMPRESSION_RELEASE_MGDL) -> aapsLogger.info(LTag.APS, "Hypo alarm states not set: a compression warning was raised within the last 60 minutes")
             else                                 -> {
                 setAutomationState("LowBG", "50recent")
                 if (preferences.get(LongKey.ApsAutoIsfAlarmStateStepsBlocked) == 0L) {
