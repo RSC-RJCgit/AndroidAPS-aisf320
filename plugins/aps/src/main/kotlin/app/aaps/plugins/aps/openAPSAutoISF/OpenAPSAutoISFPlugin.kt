@@ -229,6 +229,12 @@ private const val RAW_SPIKE_JUMP_MGDL = 16.2 /* 0.9 mmol */
 /** Defaults of ApsAutoIsfSmbDeliveryBaseline and ApsAutoIsfMildBoostRatio. The automatic tier step does not go below them. */
 private const val SMB_BASELINE_DEFAULT = 0.14
 private const val MILD_BOOST_DEFAULT = 0.20
+
+/**
+ * The IOB threshold a reduction's end puts back (2026-12-26, per explicit request). 70% is what every other "back to normal"
+ * step in this file writes, UsuIP-3 included. The preference's own default is 100, which no rule here ever sets.
+ */
+private const val REDUCTION_IOB_TH_RESTORE = 70
 private const val RAW_SPIKE_FALL_MGDL = 27.0 /* 1.5 mmol */
 
 /** A raw spike: when it peaked, how much it jumped in 5 min and how far it fell after (negative), in mg/dL */
@@ -2454,10 +2460,32 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             listValues = listOf(ValueWithUnit.SimpleString(profileName), ValueWithUnit.Percent(100))
         )
         if (requested) preferences.put(StringKey.ApsAutoIsfLastReductionRoleKey, "")
+        if (requested) restoreReductionKnobs(automation)
         if (requested && steroidBack != null) clearSteroidDropResume()
         if (requested && !keepSet50Mark) {
             preferences.put(LongKey.ApsAutoIsfSet50FromStandardAt, 0L)
             preferences.put(StringKey.ApsAutoIsfSet50ResumeProfile, "")
+        }
+    }
+
+    /**
+     * 2026-12-26, per explicit request: the knobs a reduction lowered come back with it. Set50 lowers three things in one go -
+     * the profile to 50%, the acceleration weight to 0.07 and iobTH to 50% - and only the profile was ever put back. On 26
+     * December the acceleration weight still read 0.07 at 03:27, four hours after the Set50 at 23:11.
+     *
+     * Both are only ever raised here, so a guard that owns a tighter value keeps it. Overnight NightIobCeiling lowers iobTH
+     * again on the next cycle, which is its job and the reason the night of 6-7 August 2026 is not repeated; this restore is
+     * what makes the value right once that ceiling is out of the way.
+     */
+    private fun restoreReductionKnobs(automation: String) {
+        val baselineAcce = preferences.get(DoubleKey.ApsAutoIsfBgAccelWeightNormal)
+        if (preferences.get(DoubleKey.ApsAutoIsfBgAccelWeight) < baselineAcce) {
+            setBgAccelIsfWeight(baselineAcce)
+            aapsLogger.info(LTag.APS, "$automation: acceleration weight back to its baseline ${round(baselineAcce, 2)}")
+        }
+        if (preferences.get(IntKey.ApsAutoIsfIobThPercent) < REDUCTION_IOB_TH_RESTORE) {
+            preferences.put(IntKey.ApsAutoIsfIobThPercent, REDUCTION_IOB_TH_RESTORE)
+            aapsLogger.info(LTag.APS, "$automation: iobTH back to $REDUCTION_IOB_TH_RESTORE%")
         }
     }
 
