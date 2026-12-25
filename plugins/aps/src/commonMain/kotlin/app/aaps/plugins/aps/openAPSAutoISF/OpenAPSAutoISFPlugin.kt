@@ -109,6 +109,7 @@ import app.aaps.core.objects.profile.ProfileSealed
 import app.aaps.core.objects.wizard.BolusWizard
 import app.aaps.core.objects.wizard.delayedDoseWalkingFactor
 import app.aaps.core.objects.wizard.followUpRequirementMilliU
+import app.aaps.core.objects.wizard.WarsawFpuPlan
 import app.aaps.core.objects.wizard.warsawFpuPlan
 import app.aaps.core.ui.CoreUiStrings
 import app.aaps.core.ui.compose.icons.IcPluginOpenAPS
@@ -1295,6 +1296,12 @@ open class OpenAPSAutoISFPlugin(
         // number of units. On 20 Dec both boosts (1.4 U at 09:38 and 1.75 U at 14:36, max IOB about 9.3) were over that line.
         val boostFpuFloor = UAM_BOOST_FPU_MAX_IOB_SHARE * constraintsChecker.getMaxIOBAllowed().value()
         if (determineBasalAutoISF.uamBoostFiredThisCycle && boostFpuFloor > 0.0 && smbDelivered >= boostFpuFloor && !config.AAPSCLIENT) {
+            // 2026-12-25, per explicit request: the series is sized here, before the calc row, so the row can say how much
+            // insulin it adds. The grams are scaled by the activity factor (0.5 while walking), and the row used to print the
+            // unscaled 10 and 15 whatever the series really was.
+            val fatGrams = (UAM_TIER3_PLACEHOLDER_FAT_G * tier3Activity).roundToInt()
+            val proteinGrams = (UAM_TIER3_PLACEHOLDER_PROTEIN_G * tier3Activity).roundToInt()
+            val fpuPlan = warsawFpuPlan(proteinGrams, fatGrams, profile.getIc())
             val calc = uamTier3PseudoWizardEntry(
                 timestamp = now,
                 smbDelivered = smbDelivered,
@@ -1305,6 +1312,9 @@ open class OpenAPSAutoISFPlugin(
                 ic = profile.getIc(),
                 profileName = profileFunction.getProfileName(),
                 minUnits = boostFpuFloor,
+                fatGrams = fatGrams,
+                proteinGrams = proteinGrams,
+                plan = fpuPlan,
             )
             if (calc != null) {
                 try {
@@ -1319,7 +1329,7 @@ open class OpenAPSAutoISFPlugin(
                 // 2026-12-20, per explicit request: the series starts an hour after the boost, not the usual half. A boost
                 // fires on a fast rise, so after 30 minutes the first part would be judged on the rise that caused the boost;
                 // after an hour the boost's own effect is in the readings the checks read.
-                scheduleTier3Fpu(tier3Activity, profile.getIc(), iob)
+                scheduleTier3Fpu(fpuPlan, iob)
             }
         }
     }
@@ -5676,12 +5686,10 @@ open class OpenAPSAutoISFPlugin(
     }
 
     // The Tier 3 pseudo-wizard FPU, scaled by the activity factor. Out of invoke() for the same size reason.
-    private suspend fun scheduleTier3Fpu(activity: Double, ic: Double, iob: Double) {
-        val protein = (UAM_TIER3_PLACEHOLDER_PROTEIN_G * activity).roundToInt()
-        val fat = (UAM_TIER3_PLACEHOLDER_FAT_G * activity).roundToInt()
-        warsawFpuPlan(protein, fat, ic)?.let { plan ->
+    private suspend fun scheduleTier3Fpu(plan: WarsawFpuPlan?, iob: Double) {
+        plan?.let {
             bolusWizard().scheduleWarsawDoses(
-                plan, iobBaseline = iob, source = Sources.Automation, firstDelayMinutes = UAM_BOOST_FPU_FIRST_DELAY_MIN
+                it, iobBaseline = iob, source = Sources.Automation, firstDelayMinutes = UAM_BOOST_FPU_FIRST_DELAY_MIN
             )
         }
     }

@@ -1,6 +1,7 @@
 package app.aaps.plugins.aps.openAPSAutoISF
 
 import app.aaps.core.data.model.BCR
+import app.aaps.core.objects.wizard.WarsawFpuPlan
 import kotlin.math.round
 
 /** Fixed carb label on the Tier 3 calc row. It is not a meal and it does not change the dose. */
@@ -29,8 +30,12 @@ internal const val UAM_BOOST_FPU_FIRST_DELAY_MIN = 60
 /**
  * A calc row for a Tier 3 SMB that is already requested.
  *
- * Returns null below [minUnits]. The row does not insert a bolus or carbs. The 10 g carbs are a fixed label. The 10 g fat
- * and 15 g protein are scheduled separately by the plugin as a Warsaw FPU series.
+ * Returns null below [minUnits]. The row does not insert a bolus or carbs. The 10 g carbs are a fixed label. The fat and
+ * protein are scheduled separately by the plugin as a Warsaw FPU series.
+ *
+ * 2026-12-25, per explicit request: [fatGrams], [proteinGrams] and [plan] say what the series really is, so the row can be
+ * read back later against the insulin it added. The grams are the caller's, after the activity factor has scaled them: the
+ * note used to print the unscaled 10 and 15 while the series the plugin scheduled was half that size during a walk.
  */
 internal fun uamTier3PseudoWizardEntry(
     timestamp: Long,
@@ -42,11 +47,14 @@ internal fun uamTier3PseudoWizardEntry(
     ic: Double,
     profileName: String,
     minUnits: Double,
+    fatGrams: Int = UAM_TIER3_PLACEHOLDER_FAT_G,
+    proteinGrams: Int = UAM_TIER3_PLACEHOLDER_PROTEIN_G,
+    plan: WarsawFpuPlan? = null,
 ): BCR? {
     if (smbDelivered < minUnits) return null
     val carbs = UAM_TIER3_PLACEHOLDER_CARBS_G
-    val fat = UAM_TIER3_PLACEHOLDER_FAT_G
-    val protein = UAM_TIER3_PLACEHOLDER_PROTEIN_G
+    val fat = fatGrams
+    val protein = proteinGrams
     return BCR(
         timestamp = timestamp,
         targetBGLow = targetLowMgdl,
@@ -78,8 +86,20 @@ internal fun uamTier3PseudoWizardEntry(
         percentageCorrection = 100,
         profileName = profileName,
         note = "UAM Tier 3 pseudo-wizard: placeholder ${carbs.toInt()}g carbs, " +
-            "FPU fat=${fat}g protein=${protein}g scheduled as a Warsaw series. Carbs not entered. Loop SMB ${twoDecimals(smbDelivered)}U."
+            "FPU fat=${fat}g protein=${protein}g${warsawPlanText(plan)} scheduled as a Warsaw series. " +
+            "Carbs not entered. Loop SMB ${twoDecimals(smbDelivered)}U."
     )
+}
+
+/**
+ * The size of the series the grams make, in the same words the wizard's own note uses, or "" when the caller gave no plan.
+ * The duration cap can only take a share on the 8 hour tier, so for these grams it never does, but it is said when it does.
+ */
+private fun warsawPlanText(plan: WarsawFpuPlan?): String {
+    if (plan == null) return ""
+    val capped = if (plan.capped) " [CAPPED, full tier=${twoDecimals(plan.fullTierInsulin)}U]" else ""
+    return " -> ${plan.numDoses} x ${twoDecimals(plan.perDoseInsulin)}U = ${twoDecimals(plan.totalInsulin)}U " +
+        "over ${plan.durationMinutes}min (Warsaw FPU=${twoDecimals(plan.fpu)})$capped"
 }
 
 private fun twoDecimals(value: Double): String {
