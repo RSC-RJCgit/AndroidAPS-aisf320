@@ -8155,15 +8155,17 @@ open class OpenAPSAutoISFPlugin(
     }
 
     /**
-     * Whether glucose really went under [thresholdMgdl] since the suspected fall. Read from the same raw series the detector
-     * itself uses, so the two cannot disagree about what the sensor said.
+     * Whether glucose really went under COMPRESSION_RELEASE_MGDL since the suspected fall.
+     *
+     * Answered from a flag that `compressionNotes` sets, not from a reading of its own. A suspend call here would add another
+     * state to `invoke`'s coroutine state machine, and that method is already at the JVM's 64 KB limit - adding one broke this
+     * build on 26 November and again on 26 December. `compressionNotes` runs in the same cycle, just before every reader of
+     * this, and it already holds the raw series, so the flag costs nothing and the two cannot disagree about what the sensor
+     * said. After a restart the flag is rebuilt on the next cycle, within five minutes.
      */
-    private suspend fun glucoseWentBelowSinceCompression(now: Long, thresholdMgdl: Double): Boolean {
+    private fun compressionDeepLowSeen(): Boolean {
         val suspectAt = preferences.get(LongNonKey.ApsAutoIsfCompressionSuspectAt)
-        if (suspectAt <= 0L) return false
-        return persistenceLayer.getBgReadingsDataFromTimeToTime(suspectAt, now, ascending = true)
-            .mapNotNull { gv -> (gv.noise?.takeIf { it > 10.0 } ?: gv.value).takeIf { it > 10.0 } }
-            .any { it < thresholdMgdl }
+        return suspectAt > 0L && compressionDeepLowAt >= suspectAt
     }
 
     /**
@@ -8182,15 +8184,15 @@ open class OpenAPSAutoISFPlugin(
      * low that may be real. Set50 blocks 1 to 3 answer anything at or under 5.5 mmol and are not held back at all, so for that
      * rule the valve changes nothing; OffHighProf fires under 6.5 and 7.5 mmol, where it matters.
      */
-    private suspend fun compressionHoldsAt(now: Long): Boolean =
-        compressionReboundPending(now) && !glucoseWentBelowSinceCompression(now, COMPRESSION_RELEASE_MGDL)
+    private fun compressionHoldsAt(now: Long): Boolean =
+        compressionReboundPending(now) && !compressionDeepLowSeen()
 
     private fun compressionWarningWithinHour(now: Long): Boolean {
         val raisedAt = preferences.get(LongNonKey.ApsAutoIsfCompressionSuspectAt)
         return raisedAt > 0L && now - raisedAt in 0..60 * 60_000L
     }
 
-    private suspend fun applyDeferredAlarmHypoState(now: Long) {
+    private fun applyDeferredAlarmHypoState(now: Long) {
         val pendingAt = preferences.get(LongNonKey.ApsAutoIsfAlarmStatePendingAt)
         if (pendingAt <= 0L || now - pendingAt < 15 * 60_000L) return
         preferences.put(LongNonKey.ApsAutoIsfAlarmStatePendingAt, 0L)
@@ -8200,7 +8202,7 @@ open class OpenAPSAutoISFPlugin(
             // compression is suspected. A false alarm costs seconds; a missed real hypo costs a great deal more. CompConf keeps
             // suppressing, unlike the insulin rules above: this state is a record of the past low, and a confirmed rebound says
             // that low was the sensor.
-            compressionWarningWithinHour(now) && !glucoseWentBelowSinceCompression(now, COMPRESSION_RELEASE_MGDL) ->
+            compressionWarningWithinHour(now) && !compressionDeepLowSeen() ->
                 aapsLogger.info(LTag.APS, "Hypo alarm states not set: a compression warning was raised within the last 60 minutes")
             else                               -> {
                 val stepsBlocked = preferences.get(LongNonKey.ApsAutoIsfAlarmStateStepsBlocked) != 0L
@@ -8500,6 +8502,9 @@ open class OpenAPSAutoISFPlugin(
     /** When the compression check first flagged the current drop (0 = not flagged last cycle); in memory only (2026-11-20). */
     private var compressionFirstFlagAt = 0L
 
+    /** When a reading since the suspected fall last came in under COMPRESSION_RELEASE_MGDL. See [compressionDeepLowSeen]. */
+    private var compressionDeepLowAt = 0L
+
     /**
      * 2026-12-26, per explicit request: a reduction that began after the suspected fall ends when the rebound confirms the fall
      * was the sensor, not the glucose. 25 December on v3: CompSusp at 23:05, a Set50 at 23:11 putting the running profile on at
@@ -8534,6 +8539,8 @@ open class OpenAPSAutoISFPlugin(
         val readings = persistenceLayer.getBgReadingsDataFromTimeToTime(from, now, ascending = true)
             .mapNotNull { gv -> (gv.noise?.takeIf { it > 10.0 } ?: gv.value).takeIf { it > 10.0 }?.let { gv.timestamp to it } }
             .sortedBy { it.first }
+        if (suspectAt > 0L && readings.any { it.first >= suspectAt && it.second < COMPRESSION_RELEASE_MGDL })
+            compressionDeepLowAt = now
         if (readings.size < 3) return
         val mealMinutes = minutesSinceLastMealEvent(now)
         if (reboundPending && mealMinutes >= 15 && CompressionDetector.rebounded(readings, suspectAt)) {
