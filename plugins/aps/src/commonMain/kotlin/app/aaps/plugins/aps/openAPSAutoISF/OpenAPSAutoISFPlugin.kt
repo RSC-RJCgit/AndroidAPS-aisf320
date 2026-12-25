@@ -3289,24 +3289,33 @@ open class OpenAPSAutoISFPlugin(
         if (unexplainedHighIsSustained(now, tracked.since) && !tracked.mealSeen &&
             runMarks.ready(RunMark.UNEXPLAINED_HIGH, 30, now)
         ) {
-            escalateToStuckHighTierC(now)
-            runMarks.mark(RunMark.UNEXPLAINED_HIGH, now)
-            sendAutoSms("UnexplainedHighTierC: g=${decimals(bg / 18.0182, 1)} high 2h+, no meal/UAM seen -> TierC", noteTag = true)
-            carePortalNote("UnHTC", smsText = lastSmsText)
-            aapsLogger.debug(LTag.APS, "Unexplained high tier C")
+            // 2026-12-26, per explicit request: the SMS, the note and the mark only when the escalation really happened. 26 Dec
+            // on v3, 01:52 and 02:23 wrote UnHTC while reductionHolds refused it, so the trail claimed a tier change that never came.
+            if (escalateToStuckHighTierC(now)) {
+                runMarks.mark(RunMark.UNEXPLAINED_HIGH, now)
+                sendAutoSms("UnexplainedHighTierC: g=${decimals(bg / 18.0182, 1)} high 2h+, no meal/UAM seen -> TierC", noteTag = true)
+                carePortalNote("UnHTC", smsText = lastSmsText)
+                aapsLogger.debug(LTag.APS, "Unexplained high tier C")
+            } else {
+                aapsLogger.debug(LTag.APS, "Unexplained high tier C refused - not marked, will try again")
+            }
         }
         // SustainedHighTierC (2026-12-24, per explicit request) -- see SustainedHigh.kt, which holds the rule.
         val sustainedSince = nextSustainedHigh(now, bg, preferences.get(LongNonKey.ApsAutoIsfSustainedHighSince))
         preferences.put(LongNonKey.ApsAutoIsfSustainedHighSince, sustainedSince)
         if (sustainedHighTierCDue(now, sustainedSince, hp) && runMarks.ready(RunMark.SUSTAINED_HIGH, 30, now)) {
-            escalateToStuckHighTierC(now)
-            runMarks.mark(RunMark.SUSTAINED_HIGH, now)
-            sendAutoSms(
-                "SustainedHighTierC: g=${decimals(bg / 18.0182, 1)} over 10.5 for 2h, HP2=${decimals(hp ?: 0.0, 2)} -> TierC",
-                noteTag = true
-            )
-            carePortalNote("HiTC", smsText = lastSmsText)
-            aapsLogger.debug(LTag.APS, "Sustained high tier C")
+            // 2026-12-26, per explicit request: the note and the mark only when the escalation really happened, as for UnHTC.
+            if (escalateToStuckHighTierC(now)) {
+                runMarks.mark(RunMark.SUSTAINED_HIGH, now)
+                sendAutoSms(
+                    "SustainedHighTierC: g=${decimals(bg / 18.0182, 1)} over 10.5 for 2h, HP2=${decimals(hp ?: 0.0, 2)} -> TierC",
+                    noteTag = true
+                )
+                carePortalNote("HiTC", smsText = lastSmsText)
+                aapsLogger.debug(LTag.APS, "Sustained high tier C")
+            } else {
+                aapsLogger.debug(LTag.APS, "Sustained high tier C refused - not marked, will try again")
+            }
         }
         revertStuckHighTierC(now, bg)
         applyDayTierBFloor(now, bg, shortDelta, longDelta, minuteOfDay)
@@ -3472,13 +3481,24 @@ open class OpenAPSAutoISFPlugin(
 
     // Points Standard and Low at tier C and remembers the names they had. A second fire does not overwrite those names.
     // Skipped while a hypo alarm is recent and an MJ cycle is still on. The ratio and temp target still happen.
-    private suspend fun escalateToStuckHighTierC(now: Long) {
-        if (preferences.get(BooleanNonKey.ApsAutoIsfStuckHighTierCActive)) return
-        if (reductionHolds(false, "stuck high tier C")) return
+    private suspend fun escalateToStuckHighTierC(now: Long): Boolean {
+        if (preferences.get(BooleanNonKey.ApsAutoIsfStuckHighTierCActive)) return false
+        // 2026-12-26, per explicit request: a reduction no longer holds the rescue back, it ends it. 25 Dec on v3 a Set50 at
+        // 23:11 put the running profile on at 50% for 360 min, and this check then refused the rescue at 01:52 and 02:23 while
+        // glucose sat over 10 mmol. The 100% switch lands on the next cycle and the escalation follows on the one after, so
+        // nothing is marked here.
+        if (reductionHolds(false, "stuck high tier C")) {
+            if (!profileFunction.isProfileChangePending()) {
+                val back = profileFunction.getOriginalProfileName()
+                if (writeNamedPercent(now, back, 100, 0, "AutoISF: stuck high tier C reduction end", reassertSame = true, endsReduction = true))
+                    carePortalNote("STCRed") // 6 chars -- no Graph4NoteLabel truncation collision, see that file
+            }
+            return false
+        }
         // While MJ is on, no move up to tier C (2026-12-04, per explicit request)
         if (mjTierLimitOn()) {
             aapsLogger.debug(LTag.APS, "Stuck high tier C skipped: MJ ${states().getState("MJ")}")
-            return
+            return false
         }
         val store = states()
         val statesOn = preferences.get(BooleanKey.AutomationStatesEnabled)
@@ -3486,7 +3506,7 @@ open class OpenAPSAutoISFPlugin(
             store.hasStateValues("MJ") && !store.inState("MJ", "NOMJremains")
         if (hypoRevert) {
             aapsLogger.debug(LTag.APS, "Stuck high tier C skipped: hypo alarm revert is active")
-            return
+            return false
         }
         val lowRungs = lowLadderNames()
         val standardRungs = standardLadderNames()
@@ -3494,10 +3514,10 @@ open class OpenAPSAutoISFPlugin(
         val currentStandard = preferences.get(StringKey.ApsAutoIsfStandardProfileName).trim()
         val targetLow = lowRungs.getOrNull(2)?.ifBlank { currentLow }.orEmpty()
         val targetStandard = standardRungs.getOrNull(2)?.ifBlank { currentStandard }.orEmpty()
-        if (targetLow.isBlank() || targetStandard.isBlank()) return
+        if (targetLow.isBlank() || targetStandard.isBlank()) return false
         val running = profileFunction.getOriginalProfileName()
-        val profiles = profileRepository.profile.value ?: return
-        if (profiles.getSpecificProfile(targetLow) == null || profiles.getSpecificProfile(targetStandard) == null) return
+        val profiles = profileRepository.profile.value ?: return false
+        if (profiles.getSpecificProfile(targetLow) == null || profiles.getSpecificProfile(targetStandard) == null) return false
         val role = configuredProfileRole(roleRunningName(running), standardRungs, lowRungs)
         val switchedTo = when {
             role != null -> if (role.low) targetLow else targetStandard
@@ -3505,7 +3525,7 @@ open class OpenAPSAutoISFPlugin(
             running == currentStandard && running != currentLow -> targetStandard
             else -> ""
         }
-        if (switchedTo.isNotBlank() && !switchToStandardFor(switchedTo, 0, now, "AutoISF: stuck high tier C", reassertSame = true)) return
+        if (switchedTo.isNotBlank() && !switchToStandardFor(switchedTo, 0, now, "AutoISF: stuck high tier C", reassertSame = true)) return false
         // The rung, not the names (2026-12-24, per explicit request). Tier C is reached from tier A or tier B, so the rung
         // is the part that has to be remembered; the revert looks the names up again from the coded profile settings.
         val previousRung = (role?.index ?: sharedRoleLadderIndex(currentStandard, currentLow, standardRungs, lowRungs)).coerceAtLeast(0)
@@ -3516,6 +3536,7 @@ open class OpenAPSAutoISFPlugin(
         keepSteroidsOff()
         carePortalNote("STCOn")
         aapsLogger.debug(LTag.APS, "Stuck high tier C on")
+        return true
     }
 
     // Puts the saved role names back once glucose is under 7.5 mmol.
@@ -6709,6 +6730,7 @@ open class OpenAPSAutoISFPlugin(
             cob = cob,
             steps30 = steps30,
             minuteOfDay = minuteOfDay,
+            compressionSuspected = compressionSuspectedWithin(now, 30),
         )
         if (prepare != null) {
             preferences.put(DoubleKey.ApsAutoIsfBgAccelWeight, 0.07)
@@ -8385,6 +8407,26 @@ open class OpenAPSAutoISFPlugin(
     /** When the compression check first flagged the current drop (0 = not flagged last cycle); in memory only (2026-11-20). */
     private var compressionFirstFlagAt = 0L
 
+    /**
+     * 2026-12-26, per explicit request: a reduction that began after the suspected fall ends when the rebound confirms the fall
+     * was the sensor, not the glucose. 25 December on v3: CompSusp at 23:05, a Set50 at 23:11 putting the running profile on at
+     * 50% for 360 minutes, CompConf at 23:42 - and the halved profile still ran at 02:28, while glucose climbed 6.0 to 10.8
+     * mmol. The reduction answered a reading that was never real, so the confirmation is the moment to take it back.
+     *
+     * Only a switch made after the fall is ended, so a reduction that was already running is left as it is.
+     */
+    private suspend fun endReductionStartedByCompression(now: Long, suspectAt: Long) {
+        if (suspectAt <= 0L) return
+        val running = (profileFunction.getProfile() as? ProfileSealed.EPS)?.value ?: return
+        if (running.originalPercentage == 100) return
+        val switch = persistenceLayer.getProfileSwitchActiveAt(now) ?: return
+        if (switch.timestamp < suspectAt) return
+        aapsLogger.info(LTag.APS, "CompConf: the ${running.originalPercentage}% switch began after the suspected fall - back to 100%")
+        val back = profileFunction.getOriginalProfileName()
+        if (writeNamedPercent(now, back, 100, 0, "AutoISF: CompConf reduction end", reassertSame = true, endsReduction = true))
+            carePortalNote("CompOff")
+    }
+
     private suspend fun compressionNotes(now: Long, iobExplainedFall5Mgdl: Double) {
         // 2026-11-19, per explicit request: every master (was the virtual-pump phone only); clients record nothing.
         if (config.AAPSCLIENT) return
@@ -8405,6 +8447,7 @@ open class OpenAPSAutoISFPlugin(
         if (reboundPending && mealMinutes >= 15 && CompressionDetector.rebounded(readings, suspectAt)) {
             preferences.put(LongNonKey.ApsAutoIsfCompressionConfirmedAt, now)
             carePortalNote("CompConf")
+            endReductionStartedByCompression(now, suspectAt)
             notificationManager.post(
                 id = NotificationId.AUTOISF_NOTE,
                 text = "Compression confirmed: sharp rebound after the fall at ${dateUtil.timeString(suspectAt)}. Note only.",

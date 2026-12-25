@@ -153,6 +153,33 @@ class Hypo50Test {
         )
     }
 
+    /** Block 4, the pre-sleep one: 7.0 mmol falling, inside the 21:00 to 00:00 window. */
+    @Test
+    fun prepareSet50FiresBeforeSleepOnAFall() {
+        assertEquals("4", prepareSet50Block(
+            ready = true, profilePercent = 100, bg = 126.0, delta = -4.0, shortDelta = -2.0,
+            iob = 0.0, cob = 0.0, steps30 = 0, minuteOfDay = 23 * 60 + 11,
+        ))
+    }
+
+    /** The same fall, while the loop suspects the sensor was lain on: block 4 stays closed. */
+    @Test
+    fun prepareSet50Block4StaysClosedWhileCompressionIsSuspected() {
+        assertNull(prepareSet50Block(
+            ready = true, profilePercent = 100, bg = 126.0, delta = -4.0, shortDelta = -2.0,
+            iob = 0.0, cob = 0.0, steps30 = 0, minuteOfDay = 23 * 60 + 11, compressionSuspected = true,
+        ))
+    }
+
+    /** A real low still gets its 50%: blocks 1 to 3 are not guarded, because a hypo must be protected either way. */
+    @Test
+    fun prepareSet50StillFiresUnder5MmolWhileCompressionIsSuspected() {
+        assertEquals("3", prepareSet50Block(
+            ready = true, profilePercent = 100, bg = 85.0, delta = -1.0, shortDelta = 0.0,
+            iob = 0.0, cob = 5.0, steps30 = 0, minuteOfDay = 23 * 60 + 11, compressionSuspected = true,
+        ))
+    }
+
     @Test
     fun prepareSet50StaysClosedWhenTheProfileIsNot100() {
         assertNull(

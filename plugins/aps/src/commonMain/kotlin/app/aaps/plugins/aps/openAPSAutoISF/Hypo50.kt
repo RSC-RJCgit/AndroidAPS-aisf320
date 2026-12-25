@@ -175,6 +175,10 @@ internal fun pp50OffBlock(
 }
 
 // Prepares a 50% profile for 6 hours. Profile must already be 100%. Returns the block name, or null.
+// 2026-12-26, per explicit request: [compressionSuspected] closes block 4 only. 25 Dec on v3 the loop flagged CompSusp at
+// 23:05 (8.5 to 6.9 mmol in five minutes), block 4 fired at 23:11 and put the profile on at 50% for 360 minutes, and the
+// halved profile still ran at 02:28 while glucose climbed to 10.8. Blocks 1 to 3 answer a reading at or under 5.5 mmol,
+// where a real hypo must still be protected even when the sensor may be lain on; block 4 fires at 7.0, which is no hypo.
 internal fun prepareSet50Block(
     ready: Boolean,
     profilePercent: Int,
@@ -185,12 +189,14 @@ internal fun prepareSet50Block(
     cob: Double,
     steps30: Int,
     minuteOfDay: Int,
+    compressionSuspected: Boolean = false,
 ): String? {
     if (!ready || profilePercent != 100) return null
     val block1 = bg <= 99.1 && delta <= -4.5 && shortDelta <= -4.5 && cob == 0.0
     val block2 = bg <= 99.1 && steps30 >= 300 && cob == 0.0 && iob >= 1.2 && delta <= -1.8
     val block3 = bg < 90.1 && delta <= -0.9
-    val block4 = bg <= 126.1 && minuteInWindow(minuteOfDay, 21 * 60, 24 * 60) && shortDelta <= -1.8 && delta <= -3.6
+    val block4 = bg <= 126.1 && minuteInWindow(minuteOfDay, 21 * 60, 24 * 60) && shortDelta <= -1.8 && delta <= -3.6 &&
+        !compressionSuspected
     return when {
         block1 -> "1"
         block2 -> "2"
