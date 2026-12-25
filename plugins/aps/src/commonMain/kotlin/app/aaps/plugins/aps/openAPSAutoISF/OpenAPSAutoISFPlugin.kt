@@ -151,6 +151,12 @@ import kotlin.math.roundToLong
 
 /** For this long after a carb entry, autoISF() keeps acce_ISF and pp_ISF at 1.0 or below and PersistentRiseRelease does
  *  not fire (2026-10-28, per explicit request). */
+/**
+ * The IOB threshold a reduction's end puts back (2026-12-26, per explicit request). 70% is what every other "back to normal"
+ * step writes, UsuIP-3 included. The preference's own default is 100, which no rule here ever sets.
+ */
+private const val REDUCTION_IOB_TH_RESTORE = 70
+
 private const val MEAL_BOOST_CAP_MINUTES = 45
 
 /** How far back LowBgTierAReset looks for a low of more than 10 min below 4.0 (2026-11-28, per explicit request: 3 h, was 12 h). */
@@ -7200,7 +7206,7 @@ open class OpenAPSAutoISFPlugin(
         if (percent == 100 && reductionHolds(endsReduction, note)) return false
         val values = listOf(ValueWithUnit.Percent(percent), ValueWithUnit.Minute(minutes))
         if (trimmed.isBlank()) {
-            return profileFunction.createProfileSwitch(
+            val wroteRunning = profileFunction.createProfileSwitch(
                 durationInMinutes = minutes,
                 percentage = percent,
                 timeShiftInHours = 0,
@@ -7209,11 +7215,13 @@ open class OpenAPSAutoISFPlugin(
                 note = profileSwitchAudit(note, trimmed, percent),
                 listValues = values,
             ) != null
+            if (wroteRunning && endsReduction && percent == 100) restoreReductionKnobs(note)
+            return wroteRunning
         }
         val iCfg = profileFunction.getRunningOrRequestedICfg() ?: return false
         val profileStore = profileRepository.profile.value ?: return false
         if (profileStore.getSpecificProfile(trimmed) == null) return false
-        return profileFunction.createProfileSwitch(
+        val wrote = profileFunction.createProfileSwitch(
             profileStore = profileStore,
             profileName = trimmed,
             durationInMinutes = minutes,
@@ -7226,6 +7234,29 @@ open class OpenAPSAutoISFPlugin(
             listValues = listOf(ValueWithUnit.SimpleString(trimmed)) + values,
             iCfg = iCfg,
         ) != null
+        if (wrote && endsReduction && percent == 100) restoreReductionKnobs(note)
+        return wrote
+    }
+
+    /**
+     * 2026-12-26, per explicit request: the knobs a reduction lowered come back with it. Set50 lowers three things in one go -
+     * the profile to 50%, the acceleration weight to 0.07 and iobTH to 50% - and only the profile was ever put back. On 26
+     * December on v3 the acceleration weight still read 0.07 at 03:27, four hours after the Set50 at 23:11.
+     *
+     * Both are only ever raised here, so a guard that owns a tighter value keeps it. Overnight NightIobCeiling lowers iobTH
+     * again on the next cycle, which is its job and the reason the night of 6-7 August 2026 is not repeated; this restore is
+     * what makes the value right once that ceiling is out of the way.
+     */
+    private fun restoreReductionKnobs(note: String) {
+        val baselineAcce = preferences.get(DoubleKey.ApsAutoIsfBgAccelWeightNormal)
+        if (preferences.get(DoubleKey.ApsAutoIsfBgAccelWeight) < baselineAcce) {
+            preferences.put(DoubleKey.ApsAutoIsfBgAccelWeight, baselineAcce)
+            aapsLogger.info(LTag.APS, "$note: acceleration weight back to its baseline ${decimals(baselineAcce, 2)}")
+        }
+        if (preferences.get(IntKey.ApsAutoIsfIobThPercent) < REDUCTION_IOB_TH_RESTORE) {
+            preferences.put(IntKey.ApsAutoIsfIobThPercent, REDUCTION_IOB_TH_RESTORE)
+            aapsLogger.info(LTag.APS, "$note: iobTH back to $REDUCTION_IOB_TH_RESTORE%")
+        }
     }
 
     private suspend fun writeProfilePercent(percent: Int, minutes: Int, note: String): Boolean =
