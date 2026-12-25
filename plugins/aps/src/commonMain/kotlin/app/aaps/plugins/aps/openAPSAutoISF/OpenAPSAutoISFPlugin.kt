@@ -2962,7 +2962,13 @@ open class OpenAPSAutoISFPlugin(
             }
             return
         }
-        switchToStandardAtSharedTier(now, automation = "BasalUp")
+        // 2026-12-25, per explicit request: the same fix as BsUpAM above. The weight, the SMS, the note and the run mark used to
+        // run even when switchToStandardAtSharedTier refused, so a refused BsUp said it had worked. Nothing is marked here, so the
+        // next loop run tries again.
+        if (!switchToStandardAtSharedTier(now, automation = "BasalUp")) {
+            aapsLogger.debug(LTag.APS, "BasalUp: the Standard switch was refused - not marked, will try again")
+            return
+        }
         preferences.put(DoubleKey.ApsAutoIsfBgAccelWeight, 0.50)
         runMarks.mark(RunMark.BASAL_UP, now)
         sendAutoSms("BasalUp Acce", noteTag = true)

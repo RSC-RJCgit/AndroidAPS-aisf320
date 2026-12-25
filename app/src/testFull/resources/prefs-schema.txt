@@ -238,6 +238,7 @@ autoisf_steroids_use_tier_c|BooleanKey|true
 autoisf_stuck_high_prev_low|StringNonKey|false
 autoisf_stuck_high_prev_standard|StringNonKey|false
 autoisf_stuck_high_tier_c_active|BooleanNonKey|false
+autoisf_sustained_high_since|LongNonKey|false
 autoisf_tdd_factor_fallback|DoubleKey|true
 autoisf_tdd_factor|BooleanKey|true
 autoisf_tdd_sensitivity|BooleanKey|true
@@ -418,6 +419,7 @@ export_settings_local_enabled|BooleanNonKey|true
 fill_button1|DoubleKey|true
 fill_button2|DoubleKey|true
 fill_button3|DoubleKey|true
+fit_iob_cob_to_window|BooleanNonKey|false
 fslCal_Offset|DoubleKey|true
 fslCal_Slope|DoubleKey|true
 fsl_apply_smoothing|BooleanKey|true
@@ -591,6 +593,7 @@ ns_watch_only_client|BooleanKey|true
 ns_wifi_ssids|StringKey|true
 ns_wifi|BooleanKey|true
 nsclient_control_authorized_clients|StringNonKey|false
+nsclient_control_awaiting_confirmation|BooleanNonKey|false
 nsclient_control_client_id|StringNonKey|false
 nsclient_control_cold_signed_at|LongNonKey|false
 nsclient_control_counter_sent|LongNonKey|false
@@ -614,6 +617,7 @@ nsclient_profile_client_defaults_applied|BooleanNonKey|false
 nsclient_profile_owner_last_ignored|StringNonKey|false
 nsclient_secondary_enabled|BooleanKey|true
 nsclient_secondary_glucose_modified|LongNonKey|false
+nsclient_secondary_glucose_only|BooleanKey|true
 nsclient_secondary_last_modified|LongNonKey|false
 nsclient_secondary_profile_modified|LongNonKey|false
 nsclient_secondary_receive_therapy_events|BooleanKey|true
