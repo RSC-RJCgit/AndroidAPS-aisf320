@@ -1791,7 +1791,13 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         val hp1 = hypoPrediction1Mmol(g, iob, sd, cob) ?: return false
         if (hp1 < 6.0) return false
         if (!readyToRun("BasalUpAM", 240)) return false
-        switchToStandardAtSharedTier(automation = "BsUpAM")
+        // 2026-12-25, per explicit request: only claim this fired when the switch was allowed. The weight, the SMS, the note and the
+        // four hour mark used to run even when switchToStandardAtSharedTier refused, so a refused BsUpAM said it had worked and then
+        // had no second chance that morning. Nothing is marked here, so the next loop run tries again.
+        if (!switchToStandardAtSharedTier(automation = "BsUpAM")) {
+            aapsLogger.debug(LTag.APS, "BsUpAM: the Standard switch was refused - not marked, will try again")
+            return false
+        }
         setBgAccelIsfWeight(0.50)
         sendSms("BsUpAM: g=${round(g / 18.0182, 1)} d=${round(d / 18.0182, 2)} sd=${round(sd / 18.0182, 2)} HP1=${round(hp1, 1)} low3h=${round(low3h / 18.0182, 1)}", noteTag = true)
         addCarePortalNote("BsUpAM", smsText = lastSmsText)
@@ -1799,20 +1805,28 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         return true
     }
 
-    private fun switchToStandardAtSharedTier(durationInMinutes: Int = 0, evenOnSteroid: Boolean = false, automation: String = "AutoISF Standard switch") {
-        if (reductionHolds(false, automation)) return
+    /**
+     * Switches to the Standard role at the rung in force. Returns true when the switch was allowed to go ahead, which is not the
+     * same as the profile having changed: it is already true when the target role is the profile that runs.
+     *
+     * 2026-12-25, per explicit request: it used to report nothing, so a caller could not tell that it had refused. `basalUpMorning`
+     * then wrote its note and burnt its four hour mark on a morning where no switch happened at all.
+     */
+    private fun switchToStandardAtSharedTier(durationInMinutes: Int = 0, evenOnSteroid: Boolean = false, automation: String = "AutoISF Standard switch"): Boolean {
+        if (reductionHolds(false, automation)) return false
         if (!evenOnSteroid && steroidManaged()) {
             aapsLogger.debug(LTag.APS, "switchToStandardAtSharedTier: Steroid profile ${profileFunction.getOriginalProfileName()} runs - left as it is")
-            return
+            return false
         }
         val idx = sourceRoleRung()
-        if (idx < 0) return
+        if (idx < 0) return false
         val target = preferences.get(standardRoleLadder[idx]).trim()
-        if (target.isBlank()) return
+        if (target.isBlank()) return false
         val switched = switchProfileIfNeeded(target, durationInMinutes, automation = automation)
         // 2026-12-15: a switch to MJ's Standard tier A profile goes back to the usual one when MJ ends in the day (see mjEndedSwitchBack)
         if (switched && idx == 0 && durationInMinutes == 0 && mjTierLimitOn())
             preferences.put(LongNonKey.ApsAutoIsfMjStandardSwitchAt, dateUtil.now())
+        return true
     }
 
     /**
@@ -10903,14 +10917,26 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 // goes with it, or Set50 would simply put the 50% back. set50Standard = true hands the Standard-or-Low
                 // choice to the 27 November rule: Standard from 06:00 to 22:00, the Low role overnight with the mark kept
                 // so the first daytime restore brings Standard back.
-                if (reductionStillRuns()) {
-                    applyCurrentProfileAt100("SRSl", set50Standard = true)
-                    setAutomationState("LowBG", "NO50rec")
+                // 2026-12-25, per explicit request: nothing here may write over a profile switch another rule made in this same
+                // cycle. isProfileChangePending() is true while the effective profile has not caught up with the newest switch,
+                // and reductionStillRuns() counts that as a reduction, so the lift ran and put the stashed reduction role back:
+                // 25 Dec Live 08:38:19, where BsUpAM switched to Profile110 (Standard tier A) and this block wrote Profile70 over
+                // it in the same second, from a 130% that had already ended at 08:37:33. The loop then sat on the Low family until
+                // 09:31. The pending switch is the newer intent, and this block re-arms every 5 minutes, so it waits a cycle. The
+                // 4.2 target above still stands; only the profile write waits.
+                val switchPending = profileFunction.isProfileChangePending()
+                if (switchPending) {
+                    aapsLogger.debug(LTag.APS, "StuckRisingSlowly: a profile switch is pending - no profile write this cycle")
+                } else {
+                    if (reductionStillRuns()) {
+                        applyCurrentProfileAt100("SRSl", set50Standard = true)
+                        setAutomationState("LowBG", "NO50rec")
+                    }
+                    startProfilePercentFor(SLOW_RISE_PERCENT, SLOW_RISE_PERCENT_MINUTES, automation = "StuckRisingSlowly")
                 }
-                startProfilePercentFor(SLOW_RISE_PERCENT, SLOW_RISE_PERCENT_MINUTES, automation = "StuckRisingSlowly")
                 sendSms("StuckRisingSlowly Acce${if (!wideBands) " (gentle)" else ""}", noteTag = true)
                 addCarePortalNote("SRSl", smsText = lastSmsText)
-                addCarePortalNote("SR130")
+                if (!switchPending) addCarePortalNote("SR130")
                 aapsLogger.debug(LTag.APS, "StuckRisingSlowly: requested TT 4.2mmol@5min, S60=$steps60 S180=$steps180 wideBands=$wideBands")
             }
         }
@@ -11199,11 +11225,17 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             val ukf1Series = ukf1RecentHistory(12 * 60L).asReversed().filter { it.first >= from }
             val loopHit = sustainedLowEpisodeWithoutHighSteps(loopSeries, steps, sustainedMinutes = 10, maxMgdl = below4, maxSteps60 = 1000, ignoreAt = { inHypoIgnoreWindowAt(it) })
             val ukf1Hit = sustainedLowEpisodeWithoutHighSteps(ukf1Series, steps, sustainedMinutes = 10, maxMgdl = below4, maxSteps60 = 1000, ignoreAt = { inHypoIgnoreWindowAt(it) })
-            if (loopHit || ukf1Hit) {
+            // 2026-12-25, per explicit request: from 09:00 to 22:00 only the loop glucose may act. On 25 December the loop glucose
+            // never went under 4.5 all morning, while UKF1 was below 4.0 from 07:15 to 07:27 (12 min, bottom 3.54), and the reset at
+            // 09:34:46 took a manually chosen tier C off 107 seconds after it was set. UKF1 still counts outside those hours, where a
+            // smoothed low is the better guard. The window is tested against the time of the reset, not the time of the low, so an
+            // overnight UKF1 dip cannot reach into the day either. A true low later still resets the tier, as it should.
+            val ukf1Counts = !isTimeBetween(9, 0, 22, 0)
+            if (loopHit || (ukf1Hit && ukf1Counts)) {
                 val via = when {
-                    loopHit && ukf1Hit -> "loop+UKF1"
-                    ukf1Hit -> "UKF1"
-                    else -> "loop"
+                    loopHit && ukf1Hit && ukf1Counts -> "loop+UKF1"
+                    loopHit -> "loop"
+                    else -> "UKF1"
                 }
                 resetStandardAndLowTiersToA(
                     reason = "LowBgTierAReset (<4.0mmol >10min in 3h, steps60<=1000 during low, via $via)",
