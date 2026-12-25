@@ -1236,9 +1236,18 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         return store.getSpecificProfile(saved) != null
     }
 
-    private fun escalateToStuckHighTierC() {
-        if (preferences.get(BooleanKey.ApsAutoIsfStuckHighTierCActive)) return
-        if (reductionHolds(false, "stuck high tier C")) return
+    private fun escalateToStuckHighTierC(): Boolean {
+        if (preferences.get(BooleanKey.ApsAutoIsfStuckHighTierCActive)) return false
+        // 2026-12-26, per explicit request: a reduction no longer holds the rescue back, it ends it. 25 Dec 23:11 a Set50 put the
+        // running profile on at 50% for 360 min, and this check then refused the rescue at 01:52 and 02:23 while BG sat over 10
+        // mmol. The 100% switch lands on the next cycle and the escalation follows on the one after, so nothing is marked here.
+        if (reductionHolds(false, "stuck high tier C")) {
+            if (!profileFunction.isProfileChangePending()) {
+                applyCurrentProfileAt100("StuckHighTierC reduction end")
+                addCarePortalNote("STCRed") // 6 chars -- no Graph4NoteLabel truncation collision, see that file
+            }
+            return false
+        }
         // 2026-09-25, per explicit request: no role escalation while the hypo-alarm revert condition holds. 25 Sep 16:02 (Live)
         // StuckHighRescue escalated to Tier C (Profile150) and AlarmHypoRoleRevert reset the roles to Tier A in the SAME
         // cycle; the revert only switches the running profile when it matches the role it replaces, and the escalation's
@@ -1247,25 +1256,26 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         // consistent with recent-hypo caution outweighing finishing a high-BG rescue (see LowBgTierAReset).
         if (hypoRoleRevertConditionActive()) {
             aapsLogger.debug(LTag.APS, "escalateToStuckHighTierC skipped: hypo-alarm revert condition active")
-            return
+            return false
         }
         val currentLow = preferences.get(StringKey.ApsAutoIsfLowProfileName)
         val currentStandard = preferences.get(StringKey.ApsAutoIsfStandardProfileName)
         val targetLow = resolveTieredProfileName(StringKey.ApsAutoIsfLowTierCProfileName, StringKey.ApsAutoIsfLowProfileName)
         val targetStandard = resolveTieredProfileName(StringKey.ApsAutoIsfStandardTierCProfileName, StringKey.ApsAutoIsfStandardProfileName)
-        if (targetLow.isBlank() || targetStandard.isBlank()) return
-        activePlugin.activeProfileSource.profile ?: return
+        if (targetLow.isBlank() || targetStandard.isBlank()) return false
+        activePlugin.activeProfileSource.profile ?: return false
         val role = configuredProfileRole(roleRunningName(),
             standardRoleLadder.map { preferences.get(it).trim() }, lowRoleLadder.map { preferences.get(it).trim() })
         // The rung, not the names (2026-12-24, per explicit request): Tier C is reached from Tier A or Tier B, so the rung
         // is the part worth keeping, and the revert looks the names up again from the coded profile settings.
         val previousRung = (role?.index ?: sharedRoleLadderIndex(currentStandard, currentLow)).coerceAtLeast(0)
-        if (!applySharedRoleRung(2, "StuckHighTierC", announce = false)) return
+        if (!applySharedRoleRung(2, "StuckHighTierC", announce = false)) return false
         preferences.put(StringKey.ApsAutoIsfStuckHighTierCPrevRung, previousRung.toString())
         preferences.put(StringKey.ApsAutoIsfStuckHighTierCPrevLowRole, "")
         preferences.put(BooleanKey.ApsAutoIsfStuckHighTierCActive, true)
         keepSteroidsOff()
         addCarePortalNote("STCOn") // 5 chars -- no Graph4NoteLabel truncation collision, see that file
+        return true
     }
 
     // 2026-10-14, per explicit request: HighDaytimeBrake firing a second time within an hour (the first fire did not settle
@@ -7194,8 +7204,13 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             val p50b3 = g < 90.1 /* 5.0 */ && d <= -0.90 /* -0.05 */
 
             // Block 4 — pre-sleep: falling into sleep window at higher glucose
+            // 2026-12-26, per explicit request: not while the loop's own check suspects compression. 25 Dec 23:05 CompSusp (8.5
+            // to 6.9 mmol in 5 min), 23:11 this block at 50% for 360 min, and the halved profile still ran at 02:28 while BG
+            // climbed to 10.8. Only this block is guarded: blocks 1 to 3 answer a reading at or under 5.5 mmol, where a real hypo
+            // must still be protected even when the sensor may be lain on. This one fires at 7.0 mmol, which is no hypo at all.
             val p50b4 = g <= 126.1 /* 7.0 */ && isTimeBetween(21, 0, 0, 0) &&
-                sd <= -1.80 /* -0.10 */ && d <= -3.60 /* -0.20 */
+                sd <= -1.80 /* -0.10 */ && d <= -3.60 /* -0.20 */ &&
+                !compressionSuspectedWithin(dateUtil.now(), 30)
 
             val p50block = when { p50b1->"1"; p50b2->"2"; p50b3->"3"; p50b4->"4"; else->null }
             if (p50block != null) {
@@ -8522,11 +8537,16 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 preferences.put(BooleanKey.ApsAutoIsfUnexplainedHighMealSeen, false)
             }
             val highSustained = highSinceTs != 0L && (dateUtil.now() - highSinceTs) >= T.hours(2).msecs()
+            // 2026-12-26, per explicit request: the SMS, the note and the mark only when the escalation really happened. 26 Dec
+            // 01:52 and 02:23 wrote UnHTC while reductionHolds refused it, so the trail claimed a tier change that never came.
             if (highSustained && !mealSeen && readyToRun("UnexplainedHighTierC", 30)) {
-                escalateToStuckHighTierC()
-                sendSms("UnexplainedHighTierC: g=${round(g / 18.0182, 1)} high 2h+, no meal/UAM seen -> TierC", noteTag = true)
-                addCarePortalNote("UnHTC", smsText = lastSmsText) // 5 chars -- no Graph4NoteLabel truncation collision, see that file
-                markRun("UnexplainedHighTierC")
+                if (escalateToStuckHighTierC()) {
+                    sendSms("UnexplainedHighTierC: g=${round(g / 18.0182, 1)} high 2h+, no meal/UAM seen -> TierC", noteTag = true)
+                    addCarePortalNote("UnHTC", smsText = lastSmsText) // 5 chars -- no Graph4NoteLabel truncation collision, see that file
+                    markRun("UnexplainedHighTierC")
+                } else {
+                    aapsLogger.debug(LTag.APS, "UnexplainedHighTierC: the Tier C escalation was refused - not marked, will try again")
+                }
             }
         }
 
@@ -8541,14 +8561,18 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             val hp = hypoPrediction2Mmol(
                 glucoseStatus.glucose, glucoseStatus.shortAvgDelta, glucoseStatus.longAvgDelta, iobData.iob, mealData.mealCOB, bgAcce
             )
+            // 2026-12-26, per explicit request: the note and the mark only when the escalation really happened, as for UnHTC.
             if (sustainedHighTierCDue(now, since, hp) && readyToRun("SustainedHighTierC", 30)) {
-                escalateToStuckHighTierC()
-                sendSms(
-                    "SustainedHighTierC: g=${round(glucoseStatus.glucose / 18.0182, 1)} over 10.5 for 2h, HP2=${round(hp ?: 0.0, 2)} -> TierC",
-                    noteTag = true
-                )
-                addCarePortalNote("HiTC", smsText = lastSmsText) // 4 chars -- no Graph4NoteLabel truncation collision, see that file
-                markRun("SustainedHighTierC")
+                if (escalateToStuckHighTierC()) {
+                    sendSms(
+                        "SustainedHighTierC: g=${round(glucoseStatus.glucose / 18.0182, 1)} over 10.5 for 2h, HP2=${round(hp ?: 0.0, 2)} -> TierC",
+                        noteTag = true
+                    )
+                    addCarePortalNote("HiTC", smsText = lastSmsText) // 4 chars -- no Graph4NoteLabel truncation collision, see that file
+                    markRun("SustainedHighTierC")
+                } else {
+                    aapsLogger.debug(LTag.APS, "SustainedHighTierC: the Tier C escalation was refused - not marked, will try again")
+                }
             }
         }
 
@@ -12666,6 +12690,25 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     /** When the compression check first flagged the current drop (0 = not flagged last cycle); in memory only. */
     private var compressionFirstFlagAt = 0L
 
+    /**
+     * 2026-12-26, per explicit request: a reduction that began after the suspected fall ends when the rebound confirms the fall
+     * was the sensor, not the glucose. 25 December: CompSusp at 23:05, a Set50 at 23:11 putting the running profile on at 50% for
+     * 360 minutes, CompConf at 23:42 - and the halved profile still ran at 02:28, while BG climbed 6.0 to 10.8 mmol. The
+     * reduction answered a reading that was never real, so the confirmation is the moment to take it back.
+     *
+     * Only a switch made after the fall is ended, so a reduction that was already running is left as it is.
+     */
+    private fun endReductionStartedByCompression(now: Long, suspectAt: Long) {
+        if (suspectAt <= 0L) return
+        val running = (profileFunction.getProfile() as? ProfileSealed.EPS)?.value ?: return
+        if (running.originalPercentage == 100) return
+        val switch = persistenceLayer.getProfileSwitchActiveAt(now) ?: return
+        if (switch.timestamp < suspectAt) return
+        aapsLogger.info(LTag.APS, "CompConf: the ${running.originalPercentage}% switch began after the suspected fall - back to 100%")
+        applyCurrentProfileAt100("CompConf reduction end")
+        addCarePortalNote("CompOff")
+    }
+
     private fun compressionNotes(now: Long, iobExplainedFall5Mgdl: Double) {
         // 2026-11-19, per explicit request: every master (was the virtual-pump phone only); clients record nothing.
         if (config.AAPSCLIENT) return
@@ -12686,6 +12729,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         if (reboundPending && mealMinutes >= 15 && CompressionDetector.rebounded(readings, suspectAt)) {
             preferences.put(LongKey.ApsAutoIsfCompressionConfirmedAt, now)
             addCarePortalNote("CompConf")
+            endReductionStartedByCompression(now, suspectAt)
             uiInteraction.addNotificationValidFor(
                 id = 9014, text = "Compression confirmed: sharp rebound after the fall at ${dateUtil.timeString(suspectAt)}. Note only.",
                 level = Notification.NORMAL, validMinutes = 120
