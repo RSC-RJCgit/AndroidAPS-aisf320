@@ -48,6 +48,37 @@ class NightTest {
         assertEquals(0.35, cap?.acce)
     }
 
+    /** A confirmed stuck high gets the same relaxed 35 as a meal, and the acceleration cap is still applied. */
+    @Test
+    fun theCeilingRelaxesTo35ForAConfirmedStuckHigh() {
+        val cap = nightIobCeiling(
+            ready = true,
+            minuteOfDay = 3 * 60,
+            steps60 = 0,
+            iobTh = 70,
+            acce = 0.50,
+            cobSustained = false,
+            stuckHighOverBar = true,
+        )
+        assertEquals(35, cap?.iob)
+        assertEquals(0.35, cap?.acce)
+    }
+
+    /** Without the stuck high the cap is the usual 22, so the relaxation is the only thing that changed. */
+    @Test
+    fun theCeilingStaysAt22WithoutAStuckHigh() {
+        val cap = nightIobCeiling(
+            ready = true,
+            minuteOfDay = 3 * 60,
+            steps60 = 0,
+            iobTh = 35,
+            acce = 0.30,
+            cobSustained = false,
+            stuckHighOverBar = false,
+        )
+        assertEquals(22, cap?.iob)
+    }
+
     @Test
     fun nightCeilingStaysAboveIobOnAHighRise() {
         val cap = nightIobCeiling(

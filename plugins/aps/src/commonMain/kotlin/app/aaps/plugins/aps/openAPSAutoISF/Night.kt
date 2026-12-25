@@ -66,9 +66,15 @@ internal fun nightIobCeiling(
     iob: Double = 0.0,
     maxIob: Double = 0.0,
     reduction: Double = 1.0,
+    stuckHighOverBar: Boolean = false,
 ): NightCeiling? {
     if (!ready || steps60 >= 100 || !minuteInWindow(minuteOfDay, 0, 6 * 60)) return null
-    val cap = if (cobSustained) 35 else 22
+    // 2026-12-26, per explicit request: a confirmed stuck high relaxes the cap to the same 35 the sustained-COB case uses, and
+    // no further. 26 Dec 01:00-02:25 on v3: glucose 10.3-10.8 mmol with insulinReq 0.5-1.1 U every cycle and IOB 2.17-2.30 U
+    // against a 2.09 U ceiling, so every SMB was refused by about a tenth of a unit. The caller checks that the glucose is over
+    // the bar now, not only that the latch is set, so the relaxation ends as the high does. The night of 6-7 August 2026 that
+    // this ceiling exists for ran at 7.2-8.6 mmol with no latch, so it is untouched. The acce cap is never relaxed.
+    val cap = if (cobSustained || stuckHighOverBar) 35 else 22
     val capUnits = if (maxIob > 0.0 && reduction > 0.0) cap / 100.0 * maxIob * reduction else Double.POSITIVE_INFINITY
     val raised = if (holdAboveIob && capUnits <= iob) iobPercentStrictlyAbove(iob, maxIob, reduction) else null
     val iobWrite = when {

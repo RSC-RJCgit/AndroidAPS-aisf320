@@ -6146,13 +6146,27 @@ open class OpenAPSAutoISFPlugin(
             iob = iob,
             maxIob = maxIob,
             reduction = iobReduction,
+            stuckHighOverBar = preferences.get(BooleanNonKey.ApsAutoIsfStuckHighTierCActive) && bg > SUSTAINED_HIGH_MGDL,
         )
         if (nightCap != null) {
             if (nightCap.iob != null) preferences.put(IntKey.ApsAutoIsfIobThPercent, nightCap.iob)
             if (nightCap.acce != null) preferences.put(DoubleKey.ApsAutoIsfBgAccelWeight, nightCap.acce)
             runMarks.mark(RunMark.NIGHT_IOB_CEILING, now)
-            sendAutoSms("NightIobCeiling: iobTH -> ${nightCap.iob ?: "unchanged"} acce -> ${nightCap.acce ?: "unchanged"}${if (carbsHeld) " (COB-relaxed)" else ""}", noteTag = true)
-            carePortalNote(if (carbsHeld) "NtCapR" else "NtCap", smsText = lastSmsText)
+            val stuckHighRelax = preferences.get(BooleanNonKey.ApsAutoIsfStuckHighTierCActive) && bg > SUSTAINED_HIGH_MGDL
+            val relaxText = when {
+                carbsHeld      -> " (COB-relaxed)"
+                stuckHighRelax -> " (stuck-high-relaxed)"
+                else           -> ""
+            }
+            sendAutoSms("NightIobCeiling: iobTH -> ${nightCap.iob ?: "unchanged"} acce -> ${nightCap.acce ?: "unchanged"}$relaxText", noteTag = true)
+            carePortalNote(
+                when {
+                    carbsHeld      -> "NtCapR"
+                    stuckHighRelax -> "NtCapH" // 6 chars -- no Graph4NoteLabel truncation collision, see that file
+                    else           -> "NtCap"
+                },
+                smsText = lastSmsText
+            )
             aapsLogger.debug(LTag.APS, "Night IOB ceiling iob=${nightCap.iob} acce=${nightCap.acce}")
         }
         // Keep the suspend rules in separate methods to limit register pressure in the Android bytecode.
