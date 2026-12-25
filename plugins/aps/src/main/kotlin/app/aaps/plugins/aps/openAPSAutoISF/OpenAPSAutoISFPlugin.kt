@@ -10540,7 +10540,16 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         // Each cap is independent and only ever lowers, so neither can raise a value some other overnight
         // block has already set tighter (e.g. TwilightTH15Acce's iobTH 15).
         run {
-            val nightCap = if (cobSustainedRelax) 35 else 22
+            // 2026-12-26, per explicit request: a confirmed stuck high relaxes the iobTH cap to the same 35 the sustained-COB
+            // case uses, and no further. 26 Dec 01:00-02:25 Live: glucose 10.3-10.8 mmol with insulinReq 0.5-1.1 U every cycle
+            // and IOB 2.17-2.30 U against a 2.09 U ceiling, so every SMB was refused by a tenth of a unit while the glucose sat
+            // over 10. The 6-7 August 2026 night this guard exists for was 7.2-8.6 mmol with no stuck-high latch at all, so the
+            // two cases do not overlap. The glucose must still be over the bar now, not only the latch set, so the relaxation
+            // ends as the high does instead of waiting for StuckHighTierC's own revert. The acce cap is NOT relaxed, for the
+            // same reason cobSustainedRelax does not relax it: acce amplification was the compounding factor in that incident.
+            val stuckHighRelax = preferences.get(BooleanKey.ApsAutoIsfStuckHighTierCActive) &&
+                glucoseStatus.glucose > SUSTAINED_HIGH_MGDL
+            val nightCap = if (cobSustainedRelax || stuckHighRelax) 35 else 22
             // Stand down while genuinely active. Usual2forTH70 block 3 (UsuIP-3) restores iobTH to 70 /
             // acce 0.50 from 05:01 whenever recentSteps60Minutes >= 100, and this block -- which has no
             // step awareness of its own -- was capping it straight back to 18 / 0.35 on the very same
@@ -10576,8 +10585,20 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                     val prevIob = iobThresholdPercent
                     if (iobWrite != null) preferences.put(IntKey.ApsAutoIsfIobThPercent, iobWrite)
                     if (capAcce) setBgAccelIsfWeight(0.35)
-                    sendSms("NightIobCeiling: iobTH $prevIob->${iobWrite ?: "unchanged"}${if (cobSustainedRelax) " (COB-relaxed)" else ""} acce ${round(nightAcceW, 2)}->${if (capAcce) "0.35" else "unchanged"}", noteTag = true)
-                    addCarePortalNote(if (cobSustainedRelax) "NtCapR" else "NtCap", smsText = lastSmsText)
+                    val relaxText = when {
+                        cobSustainedRelax -> " (COB-relaxed)"
+                        stuckHighRelax    -> " (stuck-high-relaxed)"
+                        else              -> ""
+                    }
+                    sendSms("NightIobCeiling: iobTH $prevIob->${iobWrite ?: "unchanged"}$relaxText acce ${round(nightAcceW, 2)}->${if (capAcce) "0.35" else "unchanged"}", noteTag = true)
+                    addCarePortalNote(
+                        when {
+                            cobSustainedRelax -> "NtCapR"
+                            stuckHighRelax    -> "NtCapH" // 6 chars -- no Graph4NoteLabel truncation collision, see that file
+                            else              -> "NtCap"
+                        },
+                        smsText = lastSmsText
+                    )
                     markRun("NightIobCeiling")
                 }
             }
