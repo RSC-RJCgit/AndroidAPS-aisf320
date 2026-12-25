@@ -157,6 +157,12 @@ import kotlin.math.roundToLong
  */
 private const val REDUCTION_IOB_TH_RESTORE = 70
 
+/**
+ * The glucose at which a suspected compression stops holding the insulin rules back (2026-12-26, per explicit request).
+ * Below 4.3 mmol it is better to act on a reading that may be wrong than to ignore a low that may be real.
+ */
+private const val COMPRESSION_RELEASE_MGDL = 77.5 /* 4.3 mmol */
+
 private const val MEAL_BOOST_CAP_MINUTES = 45
 
 /** How far back LowBgTierAReset looks for a low of more than 10 min below 4.0 (2026-11-28, per explicit request: 3 h, was 12 h). */
@@ -3339,10 +3345,10 @@ open class OpenAPSAutoISFPlugin(
             steroidsOff = statesOn && (steroidsUseTierC() || store.inState("Steroids", "Steroids Off")),
             nightHighTag = statesOn && store.inState("Profile", "HnAM"),
         )
-        // 2026-11-27, per explicit request (same as 3426): not within 30 min of a suspected compression low (CompSusp). 27 Nov 02:29
+        // 2026-11-27, per explicit request (same as 3426): not while a suspected compression low (CompSusp) holds. 27 Nov 02:29
         // Live: a compression drop 8.3 -> 6.0 set OffP-1 at 02:33 and Live stayed on Profile70 (Low Tier A) for the rest of the night.
-        val compressionRecent = compressionSuspectedWithin(now, 30)
-        if (offHigh != null && compressionRecent) aapsLogger.debug(LTag.APS, "OffHighProf [b$offHigh] skipped: compression suspected within 30 min")
+        val compressionRecent = compressionHoldsAt(now)
+        if (offHigh != null && compressionRecent) aapsLogger.debug(LTag.APS, "OffHighProf [b$offHigh] skipped: a suspected compression still holds")
         if (offHigh != null && !compressionRecent && offHighShouldAct(minuteOfDay, hp)) {
             val rescue = preferences.get(LongNonKey.ApsAutoIsfOvernightRescueUntil) > now
             if (!rescue) switchToLowAtSharedTier(now, "AutoISF: off high", 30)
@@ -6750,7 +6756,7 @@ open class OpenAPSAutoISFPlugin(
             cob = cob,
             steps30 = steps30,
             minuteOfDay = minuteOfDay,
-            compressionSuspected = compressionSuspectedWithin(now, 30),
+            compressionSuspected = compressionHoldsAt(now),
         )
         if (prepare != null) {
             preferences.put(DoubleKey.ApsAutoIsfBgAccelWeight, 0.07)
@@ -8137,23 +8143,65 @@ open class OpenAPSAutoISFPlugin(
         return marks.any { (runMarks.minutesAgo(it, now) ?: Int.MAX_VALUE) <= minutes }
     }
 
-    private fun compressionSuspectedWithin(now: Long, minutes: Long): Boolean {
-        val raisedAt = preferences.get(LongNonKey.ApsAutoIsfCompressionSuspectAt)
-        return raisedAt > 0L && now - raisedAt in 0..T.mins(minutes).msecs()
+    /**
+     * Whether a suspected compression low is still waiting for its rebound: CompSusp is set, CompConf has not come, and the
+     * rebound could still arrive (CompressionDetector.PENDING_MINUTES, 2 hours).
+     */
+    private fun compressionReboundPending(now: Long): Boolean {
+        val suspectAt = preferences.get(LongNonKey.ApsAutoIsfCompressionSuspectAt)
+        val confirmedAt = preferences.get(LongNonKey.ApsAutoIsfCompressionConfirmedAt)
+        return suspectAt > 0L && confirmedAt < suspectAt &&
+            now - suspectAt <= CompressionDetector.PENDING_MINUTES * 60_000L
     }
+
+    /**
+     * Whether glucose really went under [thresholdMgdl] since the suspected fall. Read from the same raw series the detector
+     * itself uses, so the two cannot disagree about what the sensor said.
+     */
+    private suspend fun glucoseWentBelowSinceCompression(now: Long, thresholdMgdl: Double): Boolean {
+        val suspectAt = preferences.get(LongNonKey.ApsAutoIsfCompressionSuspectAt)
+        if (suspectAt <= 0L) return false
+        return persistenceLayer.getBgReadingsDataFromTimeToTime(suspectAt, now, ascending = true)
+            .mapNotNull { gv -> (gv.noise?.takeIf { it > 10.0 } ?: gv.value).takeIf { it > 10.0 } }
+            .any { it < thresholdMgdl }
+    }
+
+    /**
+     * Whether a suspected compression low should hold back a rule that would cut insulin (Set50 block 4, OffHighProf).
+     *
+     * 2026-12-26, per explicit request, this replaces a flat 30 minute window from CompSusp. Two things were wrong with that
+     * window. It expired while the episode was still open: on 25 December on v3 CompSusp was 23:05, the window shut at 23:35
+     * and CompConf only came at 23:42, so the artefact was confirmed with nothing guarded. And it held the rules back even once
+     * the sensor was trustworthy again, because it never looked at CompConf at all.
+     *
+     * So the hold now lasts exactly as long as the question is open, and lifts either way once it is answered: confirmed, where
+     * `endReductionStartedByCompression` undoes what was already done, or lapsed, where the fall was real.
+     *
+     * The glucose test is the release valve. A reading taken while the sensor may be lain on is no proof the low is real, so
+     * this is a tolerance and not evidence: under 4.3 mmol it is better to act on a reading that may be wrong than to sit on a
+     * low that may be real. Set50 blocks 1 to 3 answer anything at or under 5.5 mmol and are not held back at all, so for that
+     * rule the valve changes nothing; OffHighProf fires under 6.5 and 7.5 mmol, where it matters.
+     */
+    private suspend fun compressionHoldsAt(now: Long): Boolean =
+        compressionReboundPending(now) && !glucoseWentBelowSinceCompression(now, COMPRESSION_RELEASE_MGDL)
 
     private fun compressionWarningWithinHour(now: Long): Boolean {
         val raisedAt = preferences.get(LongNonKey.ApsAutoIsfCompressionSuspectAt)
         return raisedAt > 0L && now - raisedAt in 0..60 * 60_000L
     }
 
-    private fun applyDeferredAlarmHypoState(now: Long) {
+    private suspend fun applyDeferredAlarmHypoState(now: Long) {
         val pendingAt = preferences.get(LongNonKey.ApsAutoIsfAlarmStatePendingAt)
         if (pendingAt <= 0L || now - pendingAt < 15 * 60_000L) return
         preferences.put(LongNonKey.ApsAutoIsfAlarmStatePendingAt, 0L)
         when {
             now - pendingAt > 2 * 60 * 60_000L -> aapsLogger.info(LTag.APS, "Hypo alarm wait dropped: older than 2 hours")
-            compressionWarningWithinHour(now)  -> aapsLogger.info(LTag.APS, "Hypo alarm states not set: a compression warning was raised within the last 60 minutes")
+            // 2026-12-26, per explicit request: a low deep enough to be worth waking for still sets the states, even while a
+            // compression is suspected. A false alarm costs seconds; a missed real hypo costs a great deal more. CompConf keeps
+            // suppressing, unlike the insulin rules above: this state is a record of the past low, and a confirmed rebound says
+            // that low was the sensor.
+            compressionWarningWithinHour(now) && !glucoseWentBelowSinceCompression(now, COMPRESSION_RELEASE_MGDL) ->
+                aapsLogger.info(LTag.APS, "Hypo alarm states not set: a compression warning was raised within the last 60 minutes")
             else                               -> {
                 val stepsBlocked = preferences.get(LongNonKey.ApsAutoIsfAlarmStateStepsBlocked) != 0L
                 applyAlarmHypoState(pendingAt, setAlarmState = !stepsBlocked)
@@ -8476,10 +8524,9 @@ open class OpenAPSAutoISFPlugin(
         // 2026-11-19, per explicit request: every master (was the virtual-pump phone only); clients record nothing.
         if (config.AAPSCLIENT) return
         val suspectAt = preferences.get(LongNonKey.ApsAutoIsfCompressionSuspectAt)
-        val confirmedAt = preferences.get(LongNonKey.ApsAutoIsfCompressionConfirmedAt)
         // A trigger left waiting by the old rules is not used any more
         if (preferences.get(LongNonKey.ApsAutoIsfCompressionTriggerAt) > 0L) preferences.put(LongNonKey.ApsAutoIsfCompressionTriggerAt, 0L)
-        val reboundPending = suspectAt > 0L && confirmedAt < suspectAt && now - suspectAt <= CompressionDetector.PENDING_MINUTES * 60_000L
+        val reboundPending = compressionReboundPending(now)
         val from = listOfNotNull(
             now - CompressionDetector.LOOKBACK_MINUTES * 60_000L,
             if (reboundPending) suspectAt - 25 * 60_000L else null
