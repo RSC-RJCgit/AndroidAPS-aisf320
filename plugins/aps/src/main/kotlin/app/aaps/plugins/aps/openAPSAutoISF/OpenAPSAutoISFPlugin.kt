@@ -10034,11 +10034,17 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 && d >= 3.6 /* 0.2 mmol */
                 && isTimeBetween(7, 0, 0, 0)
                 && onLowFamily) {
-                switchToStandardAtSharedTier(automation = "BasalUp")
-                setBgAccelIsfWeight(0.50)
-                sendSms("BasalUp Acce", noteTag = true)
-                addCarePortalNote("BsUp", smsText = lastSmsText)
-                markRun("BasalUp")
+                // 2026-12-25, per explicit request: the same fix as BsUpAM below. The weight, the SMS, the note and the run mark used
+                // to run even when switchToStandardAtSharedTier refused, so a refused BsUp said it had worked. Nothing is marked
+                // here, so the next loop run tries again.
+                if (switchToStandardAtSharedTier(automation = "BasalUp")) {
+                    setBgAccelIsfWeight(0.50)
+                    sendSms("BasalUp Acce", noteTag = true)
+                    addCarePortalNote("BsUp", smsText = lastSmsText)
+                    markRun("BasalUp")
+                } else {
+                    aapsLogger.debug(LTag.APS, "BasalUp: the Standard switch was refused - not marked, will try again")
+                }
             } else if (!cannulaOrStateOk && basalUpMorning(g, d, glucoseStatus.shortAvgDelta, stepsOk, onLowFamily, profile_percentage, iobData.iob, mealData.mealCOB)) {
                 // BsUpAM fired (2026-12-03): see basalUpMorning()
             } else if (g >= 81.1 && !cannulaOrStateOk
