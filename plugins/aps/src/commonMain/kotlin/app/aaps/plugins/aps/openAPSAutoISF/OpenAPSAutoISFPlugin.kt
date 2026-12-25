@@ -2921,7 +2921,13 @@ open class OpenAPSAutoISFPlugin(
                     steroidsOff = steroidsOff, tempTargetSet = tempTargetSet, low3hMgdl = low3hMgdl, hp1 = hp1,
                 )
             ) {
-                switchToStandardAtSharedTier(now, automation = "BsUpAM")
+                // 2026-12-25, per explicit request: only claim this fired when the switch was allowed. The weight, the mark, the
+                // SMS and the note used to run even when the switch was refused, so a refused BsUpAM said it had worked and had no
+                // second chance that morning. Nothing is marked here, so the next loop run tries again.
+                if (!switchToStandardAtSharedTier(now, automation = "BsUpAM")) {
+                    aapsLogger.debug(LTag.APS, "BsUpAM: the Standard switch was refused - not marked, will try again")
+                    return
+                }
                 preferences.put(DoubleKey.ApsAutoIsfBgAccelWeight, 0.50)
                 runMarks.mark(RunMark.BASAL_UP_AM, now)
                 sendAutoSms(
@@ -3761,7 +3767,14 @@ open class OpenAPSAutoISFPlugin(
         val loopHit = sustainedLowEpisode(loopSeries, steps, sustainedMinutes = 10, maxMgdl = 72.1, maxSteps60 = 1000, ignoreAt = overnight)
         // UKF1 is still smoothed over 12 hours (the filter needs that history to settle); only its last 3 hours count here
         val ukfHit = sustainedLowEpisode(ukf1Series(now).filter { it.first >= from }, steps, sustainedMinutes = 10, maxMgdl = 72.1, maxSteps60 = 1000, ignoreAt = overnight)
-        if ((loopHit || ukfHit) && resetToRung(now, 0, runMarks.ready(RunMark.LOW_BG_TIER_A, 30, now), "LowBgTierAReset")) {
+        // 2026-12-25, per explicit request: from 09:00 to 22:00 only the loop glucose may act. On 25 December the loop glucose never
+        // went under 4.5 all morning, while UKF1 was below 4.0 from 07:15 to 07:27 (12 min, bottom 3.54), and the reset at 09:34:46
+        // took a manually chosen tier C off 107 seconds after it was set. UKF1 still counts outside those hours, where a smoothed low
+        // is the better guard. The window is tested against the time of the reset, not the time of the low, so an overnight UKF1 dip
+        // cannot reach into the day either. A true low later still resets the tier, as it should.
+        val minuteNow = Instant.fromEpochMilliseconds(now).toLocalDateTime(zone).let { it.hour * 60 + it.minute }
+        val ukfCounts = minuteNow < 9 * 60 || minuteNow >= 22 * 60
+        if ((loopHit || (ukfHit && ukfCounts)) && resetToRung(now, 0, runMarks.ready(RunMark.LOW_BG_TIER_A, 30, now), "LowBgTierAReset")) {
             runMarks.mark(RunMark.LOW_BG_TIER_A, now)
             aapsLogger.debug(LTag.APS, "Low BG tier A reset loop=$loopHit ukf=$ukfHit")
         }
@@ -6171,15 +6184,25 @@ open class OpenAPSAutoISFPlugin(
             // role from 06:00 to 22:00 and null overnight, where restorationProfileName keeps the running role and the
             // mark, so the first daytime restore brings Standard back. The state goes with it, or Set50 would simply
             // put the 50% back.
-            if (statesOn && store.inState("LowBG", "50recent")) {
-                val liftName = set50StandardName(now, minuteOfDay) ?: restorationProfileName()
-                if (!writeNamedPercent(now, liftName, 100, 0, "AutoISF: SRSl off 50", endsReduction = true)) {
-                    aapsLogger.debug(LTag.APS, "StuckRisingSlowly did not write the 100% profile switch")
+            // 2026-12-25, per explicit request: nothing here may write over a profile switch another rule made in this same cycle.
+            // Both writes below read the running profile, which still shows the old one while the newest switch waits to take
+            // effect: 25 Dec Live v3 08:38:19, where BsUpAM switched to Profile110 (Standard tier A) and this block put Profile70
+            // back in the same second. The loop then sat on the Low family until 09:31. The pending switch is the newer intent, and
+            // this block re-arms every 5 minutes, so it waits a cycle. The 4.2 target above still stands.
+            val switchPending = profileFunction.isProfileChangePending()
+            if (switchPending) {
+                aapsLogger.debug(LTag.APS, "StuckRisingSlowly: a profile switch is pending - no profile write this cycle")
+            } else {
+                if (statesOn && store.inState("LowBG", "50recent")) {
+                    val liftName = set50StandardName(now, minuteOfDay) ?: restorationProfileName()
+                    if (!writeNamedPercent(now, liftName, 100, 0, "AutoISF: SRSl off 50", endsReduction = true)) {
+                        aapsLogger.debug(LTag.APS, "StuckRisingSlowly did not write the 100% profile switch")
+                    }
+                    if (store.hasStateValues("LowBG")) store.setState("LowBG", "NO50rec")
                 }
-                if (store.hasStateValues("LowBG")) store.setState("LowBG", "NO50rec")
-            }
-            if (writeProfilePercent(SLOW_RISE_PERCENT, SLOW_RISE_PERCENT_MINUTES, "StuckRisingSlowly")) {
-                carePortalNote("SR130")
+                if (writeProfilePercent(SLOW_RISE_PERCENT, SLOW_RISE_PERCENT_MINUTES, "StuckRisingSlowly")) {
+                    carePortalNote("SR130")
+                }
             }
             sendAutoSms("StuckRisingSlowly Acce", noteTag = true)
             carePortalNote("SRSl", smsText = lastSmsText)
@@ -7347,12 +7370,14 @@ open class OpenAPSAutoISFPlugin(
     // A band change nudges the SMB baseline by 0.01 and the mild ratio by 0.25. B and C share one band.
     // 2026-11-27, per explicit request (same as 3426): the automatic Low/Standard switches leave an active Steroid profile
     // alone. [evenOnSteroid] is for the deliberate ones: StepsSteroidsOff (it ends steroids), the MJ buttons and the Standard/Low codes.
-    private suspend fun switchToStandardAtSharedTier(now: Long, minutes: Int = 0, evenOnSteroid: Boolean = false, automation: String) {
+    // 2026-12-25, per explicit request: it now reports whether the switch was allowed to go ahead, so a caller can tell that it
+    // refused. `basalUpMorningShouldFire`'s caller wrote its note and burnt its four hour mark on a morning with no switch at all.
+    private suspend fun switchToStandardAtSharedTier(now: Long, minutes: Int = 0, evenOnSteroid: Boolean = false, automation: String): Boolean {
         if (!evenOnSteroid && steroidManaged()) {
             aapsLogger.debug(LTag.APS, "switchToStandardAtSharedTier: Steroid profile ${profileFunction.getOriginalProfileName()} runs - left as it is")
-            return
+            return false
         }
-        switchToRoleAtSharedTier(now, toLow = false, note = "AutoISF: $automation", minutes = minutes)
+        return switchToRoleAtSharedTier(now, toLow = false, note = "AutoISF: $automation", minutes = minutes)
     }
 
     // Same letter alignment, then switch the running profile to the Low name.
