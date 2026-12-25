@@ -4246,6 +4246,35 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         noteActivityFactor(activity, "ActivityFactorFpuNote")
         val pseudoFatG = (10 * activity).roundToInt()
         val pseudoProteinG = (15 * activity).roundToInt()
+        // 2026-12-25, per explicit request: the calculation is made before the row, so the row can say how much insulin the
+        // series adds instead of only naming the grams. doCalc() schedules nothing by itself - only scheduleFpuSeriesOnly()
+        // below does - so moving it above the row changes no dose. The plan is read off this same wizard, the single source
+        // of truth the confirm dialog and the saved wizard note already use.
+        val fpuWizard = if (pseudoFatG > 0 || pseudoProteinG > 0) bolusWizardProvider.get().doCalc(
+            profile = profile,
+            profileName = profileFunction.getProfileName(),
+            tempTarget = null,
+            carbs = 0,
+            cob = 0.0,
+            bg = glucoseStatusProvider.glucoseStatusData?.glucose ?: 0.0,
+            correction = 0.0,
+            useBg = false,
+            useCob = false,
+            includeBolusIOB = false,
+            includeBasalIOB = false,
+            useSuperBolus = false,
+            useTT = false,
+            useTrend = false,
+            useAlarm = false,
+            notes = "UAM Tier3 pseudo-wizard FPU",
+            protein = pseudoProteinG,
+            fat = pseudoFatG
+        ) else null
+        val fpuPlanNote = fpuWizard?.warsawFpuPlan()?.let { plan ->
+            val capped = if (plan.capped) " [CAPPED, full tier=${round(plan.fullTierInsulin, 2)}U/8h]" else ""
+            " -> ${plan.numDoses} x ${round(plan.perDoseInsulin, 2)}U = ${round(plan.totalInsulin, 2)}U " +
+                "over ${plan.durationMinutes}min (Warsaw FPU=${round(plan.fpu, 2)})$capped"
+        } ?: ""
         val bcr = BCR(
             timestamp = dateUtil.now(),
             targetBGLow = profile.getTargetLowMgdl(),
@@ -4276,35 +4305,16 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             totalInsulin = smbDelivered,
             percentageCorrection = 100,
             profileName = profileFunction.getProfileName(),
-            note = "UAM Tier3 pseudo-wizard: equiv ${pseudoCarbs.toInt()}g carbs (not entered), FPU fat=${pseudoFatG}g/protein=${pseudoProteinG}g " +
+            note = "UAM Tier3 pseudo-wizard: equiv ${pseudoCarbs.toInt()}g carbs (not entered), FPU fat=${pseudoFatG}g/protein=${pseudoProteinG}g$fpuPlanNote " +
                 "scheduled as a Warsaw series -- real Tier3 SMB ${round(smbDelivered, 2)}U delivered via loop"
         )
         disposable += persistenceLayer.insertOrUpdateBolusCalculatorResult(bcr).subscribe(
             { },
             { error -> aapsLogger.error(LTag.APS, "Failed to save UamTier3 pseudo-wizard BCR", error) }
         )
-        if (pseudoFatG == 0 && pseudoProteinG == 0) return
-        // The FPU series only: carbs 0, no BG, IOB, trend or COB, so there is no immediate dose.
-        bolusWizardProvider.get().doCalc(
-            profile = profile,
-            profileName = profileFunction.getProfileName(),
-            tempTarget = null,
-            carbs = 0,
-            cob = 0.0,
-            bg = glucoseStatusProvider.glucoseStatusData?.glucose ?: 0.0,
-            correction = 0.0,
-            useBg = false,
-            useCob = false,
-            includeBolusIOB = false,
-            includeBasalIOB = false,
-            useSuperBolus = false,
-            useTT = false,
-            useTrend = false,
-            useAlarm = false,
-            notes = "UAM Tier3 pseudo-wizard FPU",
-            protein = pseudoProteinG,
-            fat = pseudoFatG
-        ).scheduleFpuSeriesOnly(firstDelayMinutes = UAM_BOOST_FPU_FIRST_DELAY_MIN)
+        // The FPU series only: carbs 0, no BG, IOB, trend or COB, so there is no immediate dose. The calculation itself was
+        // made above, for the row's own note; this is the step that actually schedules it.
+        fpuWizard?.scheduleFpuSeriesOnly(firstDelayMinutes = UAM_BOOST_FPU_FIRST_DELAY_MIN)
     }
 
     private fun todOffsetCarePortalNote(value: Double): String {
