@@ -609,7 +609,9 @@ internal fun duraWalkingFactor(steps5: Int, steps30: Int, steps60: Int): Double 
     if (isWalking(steps5, steps30, steps60)) 0.5 else 1.0
 
 // Extra 25% cut in the day when FastRise already reduced the SMB, the person is walking a little,
-// and the predicted glucose is 6.5 mmol/L or lower. 3.2.1 marks the step counts and 6.5 as a first guess.
+// and the predicted glucose is at or below the current SMB target offset. 3.2.1 marks the step counts as a first guess.
+// 2026-12-26, per explicit request: the 6.5 mmol it used to compare against is gone. The offset is worked out every run
+// and already says what an SMB has to clear, so the cut now moves with it instead of with a fixed number.
 internal fun littleWalkingSmbCut(
     microBolus: Double,
     uncappedMicroBolus: Double,
@@ -619,10 +621,11 @@ internal fun littleWalkingSmbCut(
     steps30: Int,
     steps60: Int,
     hypoPrediction2: Double?,
+    targetBgOffsetMmol: Double,
 ): SmbStepResult {
     val daytime = hour in 9..20
     val moving = steps60 > 300 || steps30 > 100 || steps15 > 30 || steps5 > 10
-    val lowAhead = hypoPrediction2 != null && hypoPrediction2 <= 6.5
+    val lowAhead = hypoPrediction2 != null && targetBgOffsetMmol > 0.0 && hypoPrediction2 <= targetBgOffsetMmol
     if (microBolus != uncappedMicroBolus && daytime && moving && lowAhead) {
         val cut = microBolus * 0.75
         return SmbStepResult(cut, "Little walking x0.75 SMB ${twoDecimals(cut)}. ", stepCut = microBolus - cut)
@@ -838,6 +841,8 @@ internal data class AfterFastRiseInput(
     val steps180: Int,
     /** StepBrakesOff (2026-11-25): HP over 7.0 and BG over 8.0 mmol, so [highStepsSmbCut] does not cut. */
     val stepBrakesOff: Boolean = false,
+    /** The SMB target offset in mmol/L, the limit the little walking cut compares the prediction against. 0.0 keeps it off. */
+    val targetBgOffsetMmol: Double = 0.0,
     val loRebActive: Boolean,
     val loRebGuardEnabled: Boolean,
     val fastRiseNow: Boolean,
@@ -930,6 +935,7 @@ internal fun afterFastRiseSmb(input: AfterFastRiseInput): SmbStepResult {
     // keyed to HP1, and HP2 runs well below HP1, so a high with the brakes off could still lose 25% of its SMB.
     val walking = if (input.stepBrakesOff) SmbStepResult(smb, "")
     else littleWalkingSmbCut(
+        targetBgOffsetMmol = input.targetBgOffsetMmol,
         microBolus = smb,
         uncappedMicroBolus = input.uncappedMicroBolus,
         hour = input.earlyMorning.hour,
@@ -1093,6 +1099,8 @@ class DetermineBasalAutoISF(
     // Rule A (2026-10-26, per explicit request): no SMB while HP2 is below this, in mmol. 0 = off. Set by the plugin each
     // loop from DoubleKey.ApsAutoIsfHp2NoSmbBelow; see hp2BlocksSmb.
     var hp2NoSmbBelowMmol: Double = 5.0
+    /** The SMB target offset of the last run, in mg/dL. 0.0 means no run yet, which keeps the gates that read it closed. */
+    var lastTargetBgOffsetMgdl: Double = 0.0
 
     // HpBudget (2026-12-08, per explicit request, same as 3426): set by the plugin each loop. HP2 >= 6.0 mmol, Delta and
     // SDelta >= 0.3 mmol, 06:00-22:00, no BG under 4.0 in 60 min. HP2 is about "BG after all IOB has worked", so more insulin
@@ -2114,15 +2122,43 @@ class DetermineBasalAutoISF(
             enableSMB = false
         }
         if (riseReliefActive) rT.reason.append("RiseRelief: BG >= 8 rising, HardStack and late FastRise halving off; ")
+        // 2026-10-08: the SMB offset is worked out before Tier 3, because Tier 3 needs the current offset as its BG floor.
+        // 2026-12-26, per explicit request: it is worked out here instead, before Rule A, because the HP gates now read it
+        // too, in place of fixed mmol numbers that knew nothing about where the loop is aiming. Two different values come out
+        // of it, and the gates do not share one: Rule A asks whether the prediction is under the TRUE TARGET (targetBgOrig,
+        // the hour table value with a temp target and the profile minimum without it), because Rule A blocks the SMB outright.
+        // The little walking cut and BsUpAM ask about the SMB TARGET OFFSET, which is what an SMB has to clear.
+        val offsetHour = if (hour in 0..23) hour
+        else Instant.fromEpochMilliseconds(currentTime).toLocalDateTime(AppTimeZone.current()).hour
+        val carbAgeMin = if (meal_data.carbs > 0.0) round((systemTime - meal_data.lastCarbTime) / 60000.0, 2) else 363.0
+        val offset = targetOffset(
+            smbDeliveryRatioMax = profile.smb_delivery_ratio_max,
+            todOffsetMgdl = todOffsetMgdl,
+            mildOffsetZero = mildOffsetZero,
+            smbOffsetOverrideMmol = smbOffsetOverrideMmol,
+            tempTargetSet = profile.temptargetSet,
+            minBg = profile.min_bg,
+            hour = offsetHour,
+            bg = bg,
+            cob = meal_data.mealCOB,
+            carbAgeMin = carbAgeMin,
+        )
+        val trueTargetMmol = offset.targetBgOrig / 18.0182
+        val targetBgOffsetMmol = offset.targetBgOffset / 18.0182
+        // Read back by the plugin for the BsUpAM gate, which runs outside this function.
+        lastTargetBgOffsetMgdl = offset.targetBgOffset
+        // Rule A keeps its preference as an on and off switch only: any value above 0 arms the rule, and the limit itself
+        // is the true target. A preference of 0 still turns Rule A off, as it always did.
+        val hp2LimitMmol = if (hp2NoSmbBelowMmol > 0.0) trueTargetMmol else 0.0
         val ruleARiseExempt = ruleARiseAllowed && bg >= 108.1 /* 6.0 mmol */ &&
             glucose_status.delta >= 5.4 /* 0.3 mmol */ && glucose_status.shortAvgDelta >= 5.4 &&
             glucose_status.longAvgDelta >= 3.6 /* 0.2 mmol */ && minGuardBG >= 90.1 /* 5.0 mmol */
-        if (enableSMB && hypoPrediction2 != null && hp2BlocksSmb(hypoPrediction2, hp2NoSmbBelowMmol) && ruleARiseExempt) {
-            rT.reason.append("HP2 ${round(hypoPrediction2, 1)} < ${round(hp2NoSmbBelowMmol, 1)} but steady rise, no bolus: SMB kept (RuleARise); ")
+        if (enableSMB && hypoPrediction2 != null && hp2BlocksSmb(hypoPrediction2, hp2LimitMmol) && ruleARiseExempt) {
+            rT.reason.append("HP2 ${round(hypoPrediction2, 1)} < ${round(hp2LimitMmol, 1)} but steady rise, no bolus: SMB kept (RuleARise); ")
         }
-        if (enableSMB && hypoPrediction2 != null && hp2BlocksSmb(hypoPrediction2, hp2NoSmbBelowMmol) && !ruleARiseExempt) {
-            consoleError.add("Rule A: HP2 ${round(hypoPrediction2, 1)} < ${round(hp2NoSmbBelowMmol, 1)} - disabling SMB")
-            rT.reason.append("HP2 ${round(hypoPrediction2, 1)} < ${round(hp2NoSmbBelowMmol, 1)}: SMB disabled; ")
+        if (enableSMB && hypoPrediction2 != null && hp2BlocksSmb(hypoPrediction2, hp2LimitMmol) && !ruleARiseExempt) {
+            consoleError.add("Rule A: HP2 ${round(hypoPrediction2, 1)} < ${round(hp2LimitMmol, 1)} - disabling SMB")
+            rT.reason.append("HP2 ${round(hypoPrediction2, 1)} < ${round(hp2LimitMmol, 1)}: SMB disabled; ")
             enableSMB = false
         }
 
@@ -2391,22 +2427,6 @@ class DetermineBasalAutoISF(
                 microBolus = stacked.microBolus
                 if (stacked.reason.isNotEmpty()) rT.reason.append(stacked.reason)
                 smbStackStartToStore = stacked.stackStart
-                // 2026-10-08: the SMB offset is worked out before Tier 3 now, because Tier 3 needs the current offset as its BG floor.
-                val offsetHour = if (hour in 0..23) hour
-                else Instant.fromEpochMilliseconds(currentTime).toLocalDateTime(AppTimeZone.current()).hour
-                val carbAgeMin = if (meal_data.carbs > 0.0) round((systemTime - meal_data.lastCarbTime) / 60000.0, 2) else 363.0
-                val offset = targetOffset(
-                    smbDeliveryRatioMax = profile.smb_delivery_ratio_max,
-                    todOffsetMgdl = todOffsetMgdl,
-                    mildOffsetZero = mildOffsetZero,
-                    smbOffsetOverrideMmol = smbOffsetOverrideMmol,
-                    tempTargetSet = profile.temptargetSet,
-                    minBg = profile.min_bg,
-                    hour = offsetHour,
-                    bg = bg,
-                    cob = meal_data.mealCOB,
-                    carbAgeMin = carbAgeMin,
-                )
                 val tier3Hour = if (hour in 0..23) hour
                 else Instant.fromEpochMilliseconds(currentTime).toLocalDateTime(AppTimeZone.current()).hour
                 // Minute of the day for the morning cap; a test that fixes the hour gets minute 0 of that hour
@@ -2560,6 +2580,7 @@ class DetermineBasalAutoISF(
                     val after = afterFastRiseSmb(
                         AfterFastRiseInput(
                             stepBrakesOff = stepBrakesOff,
+                            targetBgOffsetMmol = targetBgOffsetMmol,
                             tier = adjusted.tier,
                             libreActive = libreActive,
                             tempTargetSet = profile.temptargetSet,

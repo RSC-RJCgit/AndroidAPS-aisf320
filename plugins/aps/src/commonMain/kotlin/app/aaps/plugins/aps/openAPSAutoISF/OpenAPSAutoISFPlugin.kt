@@ -2941,6 +2941,7 @@ open class OpenAPSAutoISFPlugin(
                     ready = readyAm, bg = bg, delta = delta, shortDelta = shortDelta, profilePercent = profilePercent,
                     minuteOfDay = minuteOfDay, stepBrake = stepBrake, onLowFamily = onLowFamily, mjGateOpen = mjGateOpen,
                     steroidsOff = steroidsOff, tempTargetSet = tempTargetSet, low3hMgdl = low3hMgdl, hp1 = hp1,
+                    targetBgOffsetMmol = determineBasalAutoISF.lastTargetBgOffsetMgdl / Constants.MMOLL_TO_MGDL,
                 )
             ) {
                 // 2026-12-25, per explicit request: only claim this fired when the switch was allowed. The weight, the mark, the

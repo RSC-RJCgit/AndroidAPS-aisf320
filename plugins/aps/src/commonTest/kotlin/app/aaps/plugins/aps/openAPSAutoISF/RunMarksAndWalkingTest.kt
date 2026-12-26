@@ -64,15 +64,16 @@ class RunMarksAndWalkingTest {
             steps30 = 0,
             steps60 = 0,
             hypoPrediction2 = 6.5,
+            targetBgOffsetMmol = 6.5,
         )
         assertEquals(0.75, result.microBolus, 0.001)
     }
 
     @Test
     fun littleWalkingStaysOffAtNightOrWithoutAPrediction() {
-        val night = littleWalkingSmbCut(1.0, 2.0, hour = 8, steps5 = 20, steps15 = 0, steps30 = 0, steps60 = 0, hypoPrediction2 = 5.0)
-        val noPrediction = littleWalkingSmbCut(1.0, 2.0, hour = 12, steps5 = 20, steps15 = 0, steps30 = 0, steps60 = 0, hypoPrediction2 = null)
-        val stillFull = littleWalkingSmbCut(2.0, 2.0, hour = 12, steps5 = 20, steps15 = 0, steps30 = 0, steps60 = 0, hypoPrediction2 = 5.0)
+        val night = littleWalkingSmbCut(1.0, 2.0, hour = 8, steps5 = 20, steps15 = 0, steps30 = 0, steps60 = 0, hypoPrediction2 = 5.0, targetBgOffsetMmol = 6.5)
+        val noPrediction = littleWalkingSmbCut(1.0, 2.0, hour = 12, steps5 = 20, steps15 = 0, steps30 = 0, steps60 = 0, hypoPrediction2 = null, targetBgOffsetMmol = 6.5)
+        val stillFull = littleWalkingSmbCut(2.0, 2.0, hour = 12, steps5 = 20, steps15 = 0, steps30 = 0, steps60 = 0, hypoPrediction2 = 5.0, targetBgOffsetMmol = 6.5)
         assertEquals(1.0, night.microBolus, 0.001)
         assertEquals(1.0, noPrediction.microBolus, 0.001)
         assertEquals(2.0, stillFull.microBolus, 0.001)

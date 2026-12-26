@@ -126,10 +126,11 @@ class BasalUpTest {
         steroidsOff: Boolean = true,
         low3hMgdl: Double? = 112.0,
         hp1: Double? = 7.5,
+        targetBgOffsetMmol: Double = 6.0,
     ) = basalUpMorningShouldFire(
         ready = true, bg = bg, delta = delta, shortDelta = shortDelta, profilePercent = 100, minuteOfDay = minuteOfDay,
         stepBrake = stepBrake, onLowFamily = true, mjGateOpen = mjGateOpen, steroidsOff = steroidsOff, tempTargetSet = false,
-        low3hMgdl = low3hMgdl, hp1 = hp1,
+        low3hMgdl = low3hMgdl, hp1 = hp1, targetBgOffsetMmol = targetBgOffsetMmol,
     )
 
     @Test
