@@ -2576,7 +2576,11 @@ class DetermineBasalAutoISF @Inject constructor(
                 // one. NOT validated against real data yet -- the 300/100/30/10 step thresholds and 6.5
                 // HP2 cutoff are first guesses from the user; revisit if too aggressive or too loose.
                 val isDaytimeForStepsCut = nowHour in 9..20
-                if (microBolus != microBolusFullUncapped &&
+                // 2026-12-26, per explicit request: the brakes take off this cut too, as they do the HIGH STEPS one
+                // above. It is keyed to HP2 while the brakes are keyed to HP1, and HP2 runs well below HP1, so a
+                // high with the brakes off could still lose 25% of its SMB.
+                if (!stepBrakesOff &&
+                    microBolus != microBolusFullUncapped &&
                     isDaytimeForStepsCut &&
                     ((Steps60M ?: 0) > 300 ||
                         (Steps30M ?: 0) > 100 ||
