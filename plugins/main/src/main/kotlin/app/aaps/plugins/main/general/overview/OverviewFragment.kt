@@ -180,6 +180,11 @@ import org.json.JSONObject
 /** Set once the overview has put the graphs on Simple after this app start (2026-11-27, per explicit request). Process-wide. */
 private var simpleGraphsChosenAtAppStart = false
 
+// 2026-12-26, per explicit request: the three lists are numbered through, so List 2 goes on where List 1 stops and
+// List 3 goes on where List 2 stops. The same numbers as v4 (AutoIsfListSettings), so a row reads the same in both.
+private const val LIST2_FIRST_NUMBER = 39
+private const val LIST3_FIRST_NUMBER = 75
+
 class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickListener {
 
     @Inject lateinit var aapsLogger: AAPSLogger
@@ -2178,7 +2183,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             // Numbered by place on screen (2026-10-07), as in the KMP lists.
             val labels = (mainEntries.map { list2ActionLabel(it) } + list2SteppedEntries.map { it.label } +
                 tailEntries.map { list2ActionLabel(it) } + graphToggleEntries.map { it.label })
-                .mapIndexed { index, label -> "${index + 1}. $label" }
+                .mapIndexed { index, label -> "${index + LIST2_FIRST_NUMBER}. $label" }
             val adapter = object : ArrayAdapter<String>(act, 0, labels) {
                 override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
                     val tv = convertView as? TextView ?: TextView(act).apply {
@@ -2346,16 +2351,22 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
     private fun showList3Dialog() {
         val act = activity ?: return
         val client = config.AAPSCLIENT
-        val items = if (client) arrayOf(
-            "1. Clean graph, no text (this phone)", "2. Graph back to normal (this phone)",
-            "3. Clean graph, no text (loop phone)", "4. Graph back to normal (loop phone)"
-        ) else arrayOf("1. Clean graph, no text", "2. Graph back to normal")
-        // The reversion tier under the title, to read only (2026-12-25, per explicit request): List 3 is a display list,
-        // and setItems leaves no room for a message, so the title carries it. Empty, and so left out, when nothing holds.
+        // No row is ever left out and the numbering runs on from List 2 (2026-12-26, per explicit request): the reversion
+        // tier is row 75 here as it is in v4, so the graph rows keep the same numbers in both. It is there to read only.
         val tierLine = reversionTierText()
+        val tierText = "$LIST3_FIRST_NUMBER. Reversion tier (view only): " +
+            tierLine.ifEmpty { "none now - the tier in force is the one that stands" }
+        val graph = if (client) arrayOf(
+            "Clean graph, no text (this phone)", "Graph back to normal (this phone)",
+            "Clean graph, no text (loop phone)", "Graph back to normal (loop phone)"
+        ) else arrayOf("Clean graph, no text", "Graph back to normal")
+        val items = arrayOf(tierText) + graph.mapIndexed { i, label -> "${i + LIST3_FIRST_NUMBER + 1}. $label" }
         androidx.appcompat.app.AlertDialog.Builder(act)
-            .setTitle(if (tierLine.isEmpty()) "List 3" else "List 3\nReversion tier $tierLine")
-            .setItems(items) { _, which ->
+            .setTitle("List 3")
+            .setItems(items) { _, index ->
+                // Row 75 is the reversion tier, there to read only: a tap on it does nothing.
+                if (index == 0) return@setItems
+                val which = index - 1
                 val reset = which % 2 == 1
                 val remote = client && which >= 2
                 val whereText = if (!client) "" else if (remote) " (on the loop phone)" else " (on this phone only)"
