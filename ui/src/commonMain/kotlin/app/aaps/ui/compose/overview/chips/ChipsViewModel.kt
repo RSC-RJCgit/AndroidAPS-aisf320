@@ -62,6 +62,7 @@ import app.aaps.core.data.time.AppTimeZone
 import app.aaps.core.objects.autoisf.AUTO_ISF_HISTORY_WINDOW_MS
 import app.aaps.core.objects.autoisf.AutoIsfHistoryRow
 import app.aaps.core.objects.autoisf.AutoIsfListSettings
+import app.aaps.core.objects.autoisf.LIST3_FIRST_NUMBER
 import app.aaps.core.objects.autoisf.LOCAL_ANYDESK_LOOP_PHONE_SMS
 import app.aaps.core.objects.autoisf.LOCAL_ANYDESK_THIS_PHONE
 import app.aaps.core.objects.autoisf.LOCAL_GRAPH5_BGL_ONLY_OFF
@@ -475,25 +476,32 @@ class ChipsViewModel(
         // change only this phone's own display and stay.
         val autoIsf = autoIsfLists()
         // The reversion tier, to read only (2026-12-25, per explicit request): where the roles go back to, which can be a
-        // different rung from the one in force. Added to the rows that are already there, never on its own, so an AMA or
-        // SMB loop phone still has an empty List 3 and the dialog stays shut. Left out on a client, which has no saved state.
-        val tier = if (config.AAPSCLIENT) null else List1Row(
+        // different rung from the one in force. No row is ever left out (2026-12-26, per explicit request), so List 3 always
+        // has its rows and the dialog always opens; a row that does not apply here is there to read and says why.
+        val notAutoIsf = "only when the loop runs AutoISF"
+        val tier = List1Row(
             "Reversion tier (view only)",
-            reversionTierText.ifEmpty { "none - the tier in force is the one that stands" },
+            if (config.AAPSCLIENT) "not kept on a client"
+            else reversionTierText.ifEmpty { "none now - the tier in force is the one that stands" },
             0.0, null, readOnly = true
         )
         return numberedListRows(
-            if (config.AAPSCLIENT) listOfNotNull(
+            if (config.AAPSCLIENT) listOf(
                 tier,
                 List1Row("Clean graph, no text (this phone)", clean, LOCAL_CLEAN_GRAPH, null),
                 List1Row("Graph back to normal (this phone)", normal, LOCAL_GRAPH_RESET, null),
-                List1Row("Clean graph, no text (loop phone)", clean, 5.244, null).takeIf { autoIsf },
-                List1Row("Graph back to normal (loop phone)", normal, 5.246, null).takeIf { autoIsf },
-            ) else if (autoIsf) listOfNotNull(
+                if (autoIsf) List1Row("Clean graph, no text (loop phone)", clean, 5.244, null)
+                else List1Row("Clean graph, no text (loop phone)", notAutoIsf, 0.0, null, readOnly = true),
+                if (autoIsf) List1Row("Graph back to normal (loop phone)", normal, 5.246, null)
+                else List1Row("Graph back to normal (loop phone)", notAutoIsf, 0.0, null, readOnly = true),
+            ) else listOf(
                 tier,
-                List1Row("Clean graph, no text", clean, 5.244, null),
-                List1Row("Graph back to normal", normal, 5.246, null),
-            ) else emptyList()
+                if (autoIsf) List1Row("Clean graph, no text", clean, 5.244, null)
+                else List1Row("Clean graph, no text", notAutoIsf, 0.0, null, readOnly = true),
+                if (autoIsf) List1Row("Graph back to normal", normal, 5.246, null)
+                else List1Row("Graph back to normal", notAutoIsf, 0.0, null, readOnly = true),
+            ),
+            startAt = LIST3_FIRST_NUMBER
         )
     }
 

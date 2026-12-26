@@ -926,7 +926,10 @@ internal fun afterFastRiseSmb(input: AfterFastRiseInput): SmbStepResult {
     smb = steps.microBolus
     reason.append(steps.reason)
     stepCut += steps.stepCut
-    val walking = littleWalkingSmbCut(
+    // 2026-12-26, per explicit request: the brakes take off this cut too. It was keyed to HP2 while the brakes are
+    // keyed to HP1, and HP2 runs well below HP1, so a high with the brakes off could still lose 25% of its SMB.
+    val walking = if (input.stepBrakesOff) SmbStepResult(smb, "")
+    else littleWalkingSmbCut(
         microBolus = smb,
         uncappedMicroBolus = input.uncappedMicroBolus,
         hour = input.earlyMorning.hour,

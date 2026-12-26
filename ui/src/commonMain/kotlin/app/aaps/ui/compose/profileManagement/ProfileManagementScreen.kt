@@ -197,11 +197,13 @@ fun ProfileManagementScreen(
     val tierFillNonce by viewModel.tierFillNonce.collectAsStateWithLifecycle()
     val settingsExport by viewModel.settingsExport.collectAsStateWithLifecycle()
     if (showCodedProfiles) {
+        LaunchedEffect(Unit) { viewModel.refreshReversionTier() }
         CodedProfilesDialog(
             profileNames = uiState.profileNames,
             initial = codedProfileSlots().map { viewModel.codedRoleValue(it.key) },
             fillNonce = tierFillNonce,
             onFillTiers = { viewModel.requestTierFill() },
+            reversionTierText = viewModel.reversionTierText,
             onSave = { selected ->
                 viewModel.saveCodedProfiles(selected)
                 showCodedProfiles = false
