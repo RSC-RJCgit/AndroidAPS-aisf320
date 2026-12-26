@@ -148,6 +148,8 @@ enum class NotificationId(
     HARD_LIMIT_VALUE_LIMITED(NORMAL, LOOP),
 
     // Sync — Nightscout
+    /** The Nightscout site is older than the version this app needs. */
+    OLD_NS(IMPORTANT, SYNC),
     NSCLIENT_VERSION_DOES_NOT_MATCH(NORMAL, SYNC),
     NSCLIENT_PAIRING_ORPHAN(NORMAL, SYNC),
     // A Virtual-pump master whose main site is its BG source: nothing is uploaded (2026-10-30)

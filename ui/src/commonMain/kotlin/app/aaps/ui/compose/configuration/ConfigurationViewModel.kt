@@ -187,10 +187,11 @@ class ConfigurationViewModel(
         // into each existing gate (rather than appended) so client and master keep the same category order.
         // A client has no choice of BG source (NSClient BG is forced on), but the category is still shown, with only the
         // active source, so its page with the list of BG readings can be opened (2026-10-16, per explicit request).
+        // The two devices first: the BG source, then the pump.
         addCategory(PluginType.BGSOURCE, onlyEnabled = config.AAPSCLIENT)
+        if (!config.AAPSCLIENT) addCategory(PluginType.PUMP)
         if (!config.AAPSCLIENT || clientSynced(PluginType.SMOOTHING)) addCategory(PluginType.SMOOTHING)
         if (!config.AAPSCLIENT || clientSynced(PluginType.CALIBRATION)) addCategory(PluginType.CALIBRATION)
-        if (!config.AAPSCLIENT) addCategory(PluginType.PUMP)
         if (config.APS || config.PUMPCONTROL || config.isEngineeringMode() || clientSynced(PluginType.SENSITIVITY)) {
             addCategory(PluginType.SENSITIVITY)
         }

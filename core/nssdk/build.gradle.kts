@@ -52,6 +52,9 @@ kotlin {
         // are JVM-only and would keep the vectors off Native.
         getByName("commonTest") {
             dependencies {
+                // The coroutines artifacts carry no version of their own. commonMain gets one through
+                // Ktor's own graph; the test klib compile has no such path, so the BOM is named here.
+                implementation(project.dependencies.platform(libs.kotlinx.coroutines.bom))
                 implementation(kotlin("test"))
                 // The Trio remote push tests (2026-10-29): Apple's server answered by Ktor's mock engine
                 implementation(libs.io.ktor.client.mock)

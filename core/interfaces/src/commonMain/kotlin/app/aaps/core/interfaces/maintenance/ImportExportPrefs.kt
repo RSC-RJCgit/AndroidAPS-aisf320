@@ -35,6 +35,13 @@ data class ExportResult(
 )
 
 /**
+ * True when every destination that was tried succeeded, and at least one was tried. A caller that
+ * only needs "did the export work" reads this instead of the two fields.
+ */
+val ExportResult.allSucceeded: Boolean
+    get() = localSuccess != false && cloudSuccess != false && (localSuccess == true || cloudSuccess == true)
+
+/**
  * Result of preparing an export: file is ready, and optionally a cached password is available.
  */
 data class ExportPreparation(
@@ -47,7 +54,15 @@ data class ExportPreparation(
 interface ImportExportPrefs {
 
     fun exportCustomWatchface(customWatchface: CwfData, withDate: Boolean = true)
-    fun exportSharedPreferencesNonInteractive(password: String): Boolean
+
+    /**
+     * The settings export that runs with no user present, from an automation rule.
+     *
+     * It writes to the same places as the manual export and waits for each of them, the cloud upload
+     * too. Each place has its own result, and `null` means the user did not choose it. When both are
+     * `null`, nothing was exported: for example, the cloud was chosen but is not signed in.
+     */
+    suspend fun exportSharedPreferencesNonInteractive(password: String): ExportResult
     fun exportUserEntriesCsv()
     suspend fun executeCsvExport(): ExportResult
 

@@ -25,7 +25,7 @@ class LastModifiedFractionalDateTest {
         assertThat(collections.profile).isEqualTo(1792239729837L)
         assertThat(collections.settings).isEqualTo(1784606114978L)
         assertThat(collections.treatments).isEqualTo(6079311787300L)
-        assertThat(collections.foods).isEqualTo(0L)
+        assertThat(collections.food).isEqualTo(1677701859531L)
     }
 
     @Test
@@ -33,7 +33,7 @@ class LastModifiedFractionalDateTest {
         val modified = nsSdkJson.decodeFromString(
             LastModified.serializer(),
             """{"collections":{"devicestatus":1000.75,"entries":2000.25,
-                "profile":3000.5,"treatments":4000.9,"foods":5000.1,"settings":6000.8}}"""
+                "profile":3000.5,"treatments":4000.9,"food":5000.1,"settings":6000.8}}"""
         )
         assertThat(modified.collections).isEqualTo(LastModified.Collections(1000L, 2000L, 3000L, 4000L, 5000L, 6000L))
         val empty = nsSdkJson.decodeFromString(LastModified.serializer(), """{"collections":{}}""")

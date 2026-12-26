@@ -111,7 +111,7 @@ class SecondaryTreatmentFilterTest {
     }
 
     @Test
-    fun `a client still takes every note, and site and sensor changes still come in`() {
+    fun `a client still takes every note and site and sensor changes still come in`() {
         assertTrue(secondaryTherapyEventAccepted(TE.Type.NOTE, "SetRole x=y", isClient = true))
         assertTrue(secondaryTherapyEventAccepted(TE.Type.NOTE, "Gntl5", isClient = true))
         assertTrue(secondaryTherapyEventAccepted(TE.Type.CANNULA_CHANGE, null))

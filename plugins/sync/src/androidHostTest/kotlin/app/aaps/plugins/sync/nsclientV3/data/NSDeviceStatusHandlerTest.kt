@@ -28,6 +28,7 @@ import app.aaps.core.nssdk.localmodel.devicestatus.NSDeviceStatus
 import app.aaps.core.objects.notes.CareportalNoteStatus
 import app.aaps.core.objects.notes.NoteSmsTexts
 import app.aaps.plugins.sync.nsclientV3.NSClientV3Plugin
+import app.aaps.plugins.sync.nsclientV3.NsWorkCounter
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
@@ -90,7 +91,7 @@ internal class NSDeviceStatusHandlerTest {
             preferences, config, dateUtil, processedDeviceStatusData, aapsLogger,
             persistenceLayer, overviewData, calculationWorkflow, rxBus,
             CoroutineScope(Dispatchers.Unconfined), { nsClientV3Plugin },
-            activePlugin, profileUtil, { apsResultFactory }, { iobCobCalculator }
+            activePlugin, profileUtil, { apsResultFactory }, { iobCobCalculator }, NsWorkCounter()
         )
     }
 

@@ -28,6 +28,7 @@ import app.aaps.core.nssdk.localmodel.devicestatus.NSDeviceStatus
 import app.aaps.core.utils.safeGetString
 import app.aaps.core.utils.safeGetStringAllowNull
 import app.aaps.plugins.sync.nsclientV3.NSClientV3Plugin
+import app.aaps.plugins.sync.nsclientV3.NsWorkCounter
 import app.aaps.plugins.sync.nsclientV3.workers.stepsFromPrimarySite
 import app.aaps.core.objects.autoisf.legacyAutoIsfListValues
 import app.aaps.core.objects.autoisf.loopPhoneRoleNames
@@ -121,7 +122,10 @@ class NSDeviceStatusHandler(
     private val profileUtil: ProfileUtil,
     private val apsResultProvider: () -> APSResult,
     // Deferred: the calculation reaches the plugins, and this handler belongs to one of them
-    private val iobCobCalculator: () -> IobCobCalculator
+    private val iobCobCalculator: () -> IobCobCalculator,
+    // A device status that arrives on the websocket starts the two coroutines below. They are counted, so
+    // Android keeps the CPU awake until they end.
+    private val nsWorkCounter: NsWorkCounter
 ) {
 
     /** One batch is stored at a time, so the check for results already stored sees the batch before. */
@@ -312,8 +316,9 @@ class NSDeviceStatusHandler(
         return ParsedDeviceStatus(status, createdAt, pumpClock, suggested, enacted)
     }
 
+    // Counted, so the Android service keeps the CPU awake until the work for a device status ends.
     private fun launchReceivedStatusWork(label: String, work: suspend () -> Unit) {
-        appScope.launch {
+        nsWorkCounter.launch(appScope) {
             try {
                 work()
             } catch (cancelled: CancellationException) {

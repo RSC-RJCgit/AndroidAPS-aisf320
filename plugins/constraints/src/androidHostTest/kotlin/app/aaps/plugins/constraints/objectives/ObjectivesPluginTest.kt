@@ -11,7 +11,9 @@ import app.aaps.core.interfaces.notifications.NotificationManager
 import app.aaps.core.interfaces.profile.ProfileFunction
 import app.aaps.core.interfaces.profile.ProfileUtil
 import app.aaps.core.interfaces.protection.PasswordCheck
+import app.aaps.core.interfaces.pump.Pump
 import app.aaps.core.interfaces.pump.PumpWithConcentration
+import app.aaps.core.interfaces.pump.VirtualPump
 import app.aaps.core.interfaces.utils.HardLimits
 import app.aaps.core.keys.BooleanNonKey
 import app.aaps.core.keys.interfaces.Preferences
@@ -29,7 +31,6 @@ import app.aaps.plugins.constraints.objectives.objectives.Objective7
 import app.aaps.plugins.constraints.objectives.objectives.Objective8
 import app.aaps.plugins.constraints.objectives.objectives.Objective9
 import app.aaps.plugins.constraints.objectives.objectives.PlainDurationText
-import app.aaps.pump.virtual.VirtualPumpPlugin
 import app.aaps.shared.impl.sharedPreferences.SPImpl
 import app.aaps.shared.tests.SharedPreferencesMock
 import app.aaps.shared.tests.TestBaseWithProfile
@@ -44,6 +45,7 @@ import org.mockito.kotlin.any
 import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.argThat
 import org.mockito.kotlin.eq
+import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
@@ -51,7 +53,6 @@ import org.mockito.kotlin.whenever
 
 class ObjectivesPluginTest : TestBaseWithProfile() {
 
-    @Mock lateinit var virtualPumpPlugin: VirtualPumpPlugin
     @Mock lateinit var persistenceLayer: PersistenceLayer
     @Mock lateinit var loop: Loop
     @Mock lateinit var passwordCheck: PasswordCheck
@@ -60,6 +61,8 @@ class ObjectivesPluginTest : TestBaseWithProfile() {
     @Mock lateinit var hardLimitsMock: HardLimits
     @Mock lateinit var notices: NotificationManager
     @Mock lateinit var pumpOnVirtual: PumpWithConcentration
+    /** Any pump that is also a Virtual pump, which is all the bypass asks for. */
+    private val virtualPump: Pump = mock(extraInterfaces = arrayOf(VirtualPump::class))
 
     /** Real English for the objective reasons, so the sentences asserted below are what the user reads. */
     private val text = generatedTextResolver("constraints" to ConstraintsStringsValues::textOf)
@@ -75,7 +78,7 @@ class ObjectivesPluginTest : TestBaseWithProfile() {
         // Real formatter: pure arithmetic over a duration, and only read for display.
         val durationText = PlainDurationText()
         val objectives = listOf(
-            Objective0(emulatedPreferences, text, durationText, dateUtil, activePlugin, virtualPumpPlugin, persistenceLayer, loop, iobCobCalculator, passwordCheck),
+            Objective0(emulatedPreferences, text, durationText, dateUtil, activePlugin, persistenceLayer, loop, iobCobCalculator, passwordCheck),
             Objective1(emulatedPreferences, text, durationText, dateUtil),
             Objective2(emulatedPreferences, text, durationText, dateUtil),
             Objective3(emulatedPreferences, text, durationText, dateUtil),
@@ -130,7 +133,7 @@ class ObjectivesPluginTest : TestBaseWithProfile() {
     // Virtual master bypass and install/update notice (2026-10-31)
 
     private fun onVirtualPump() {
-        whenever(pumpOnVirtual.selectedActivePump()).thenReturn(virtualPumpPlugin)
+        whenever(pumpOnVirtual.selectedActivePump()).thenReturn(virtualPump)
         whenever(activePlugin.activePump).thenReturn(pumpOnVirtual)
     }
 

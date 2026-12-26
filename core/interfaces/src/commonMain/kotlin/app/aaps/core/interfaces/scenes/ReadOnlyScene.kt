@@ -2,6 +2,7 @@ package app.aaps.core.interfaces.scenes
 
 import app.aaps.core.data.model.Scene
 import app.aaps.core.data.model.SceneAction
+import app.aaps.core.data.model.TT
 import app.aaps.core.interfaces.bolus.BatchAction
 
 /** Why a read-only client cannot run a scene by itself (see [readOnlySceneBatch]). */
@@ -33,7 +34,7 @@ fun readOnlySceneBatch(scene: Scene, durationMinutes: Int?): List<BatchAction>? 
     val minutes = durationMinutes ?: scene.defaultDurationMinutes
     return scene.actions.mapNotNull { action ->
         when (action) {
-            is SceneAction.TempTarget    -> BatchAction.TempTarget(action.reason.text, action.targetMgdl, action.targetMgdl, minutes, 0)
+            is SceneAction.TempTarget    -> BatchAction.TempTarget(TT.Reason.CUSTOM.text, action.targetMgdl, action.targetMgdl, minutes, 0)
             // An empty name means the profile that runs now, as in the master's scene
             is SceneAction.ProfileSwitch -> BatchAction.ProfileSwitch(action.percentage, action.timeShiftHours, minutes, action.profileName.ifEmpty { null })
             else                         -> null

@@ -5,6 +5,7 @@ import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.interfaces.maintenance.AutomaticExport
 import app.aaps.core.interfaces.maintenance.ImportExportPrefs
+import app.aaps.core.interfaces.maintenance.allSucceeded
 import app.aaps.core.interfaces.maintenance.Maintenance
 import app.aaps.core.interfaces.protection.ExportPasswordDataStore
 import app.aaps.core.interfaces.utils.DateUtil
@@ -59,7 +60,7 @@ class AutomaticExportImpl(
         }
     }
 
-    private fun exportSettingsIfEnabled() {
+    private suspend fun exportSettingsIfEnabled() {
         if (!preferences.get(BooleanKey.MaintenanceEnableExportSettingsAutomation)) return
         if (!exportPasswordDataStore.exportPasswordStoreEnabled()) {
             aapsLogger.info(LTag.CORE, "EXPORT_STATUS trigger=AUTOMATIC_6H component=SETTINGS result=FAILURE reason=disabled")
@@ -70,7 +71,7 @@ class AutomaticExportImpl(
             aapsLogger.info(LTag.CORE, "EXPORT_STATUS trigger=AUTOMATIC_6H component=SETTINGS result=FAILURE reason=password")
             return
         }
-        val ok = importExportPrefs.exportSharedPreferencesNonInteractive(password)
+        val ok = importExportPrefs.exportSharedPreferencesNonInteractive(password).allSucceeded
         aapsLogger.info(LTag.CORE, "EXPORT_STATUS trigger=AUTOMATIC_6H component=SETTINGS result=${if (ok) "SUCCESS" else "FAILURE"}")
     }
 
