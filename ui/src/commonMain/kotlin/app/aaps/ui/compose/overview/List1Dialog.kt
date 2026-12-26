@@ -377,11 +377,15 @@ private fun CodedProfileDialog(viewModel: ChipsViewModel, onDismiss: () -> Unit)
             title = { Text("Re-pick coded profiles") },
             text = {
                 // The reversion tier above the roles, to read only (2026-12-25, per explicit request): where the roles go
-                // back to, which can be a different rung from the one in force. Empty, and so left out, when nothing holds.
+                // back to, which can be a different rung from the one in force. It says "none now" when nothing holds
+                // (2026-12-26, per explicit request), as the List 3 row does. Left out on a client, which has no saved state.
                 Column {
                     val tierLine = viewModel.reversionTierText
-                    if (tierLine.isNotEmpty()) {
-                        Text("Reversion tier $tierLine", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 8.dp))
+                    if (!viewModel.isClient) {
+                        Text(
+                            if (tierLine.isEmpty()) "Reversion tier: none now" else "Reversion tier $tierLine",
+                            style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 8.dp)
+                        )
                     }
                     LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
                         items(viewModel.codedProfileRoles(), key = { it.title }) { item ->

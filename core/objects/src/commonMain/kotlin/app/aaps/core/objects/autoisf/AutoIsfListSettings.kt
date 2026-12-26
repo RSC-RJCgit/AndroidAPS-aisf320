@@ -107,8 +107,15 @@ fun stepLabelsFor(downMmol: Double): Pair<String, String>? = when (downMmol) {
 /** One tick box of a [List1Row]: shown ticked when [checked]; OK sends [onCode] or [offCode] when the tick was changed. */
 data class ListTick(val label: String, val checked: Boolean, val onCode: Double, val offCode: Double)
 
-fun numberedListRows(rows: List<List1Row>): List<List1Row> =
-    rows.mapIndexed { index, row -> row.copy(label = "${index + 1}. ${row.label}") }
+fun numberedListRows(rows: List<List1Row>, startAt: Int = 1): List<List1Row> =
+    rows.mapIndexed { index, row -> row.copy(label = "${index + startAt}. ${row.label}") }
+
+// 2026-12-26, per explicit request: the three lists are numbered through, so List 2 goes on where List 1 stops and
+// List 3 goes on where List 2 stops. No row is ever left out: a row that does not apply on this phone is still there
+// to read and says why. So List 1 is always 38 rows and List 2 always 36, the numbers never shift, and a row keeps
+// the same number on every phone and in v3 and v4.
+const val LIST2_FIRST_NUMBER = 39
+const val LIST3_FIRST_NUMBER = 75
 
 /** The same values are used in the local lists and in the loop phone's status report. */
 class AutoIsfListSettings(private val preferences: Preferences, private val decimalFormatter: DecimalFormatter) {
@@ -172,9 +179,12 @@ class AutoIsfListSettings(private val preferences: Preferences, private val deci
                 choices = listOf("AlarmRecent (set)" to 5.240, "NoAlarmRecent (clear)" to 5.242),
             ),
             List1Row("Tog coded automations (all) on/off", onOff(preferences.get(BooleanKey.ApsAutoIsfCodedAutomationsEnabled)), 5.248, null),
-        ) + listOfNotNull(
-            List1Row("Tog UKFset1 (Virtual live comparison) on/off", onOff(preferences.get(BooleanNonKey.ApsAutoIsfFslUseUkfSmoothing)), 5.152, null)
-                .takeIf { showUkfComparison },
+        ) + listOf(
+            // Never left out, so the numbering holds on every phone: off a Virtual loop phone it is there to read.
+            if (showUkfComparison) List1Row(
+                "Tog UKFset1 (Virtual live comparison) on/off", onOff(preferences.get(BooleanNonKey.ApsAutoIsfFslUseUkfSmoothing)), 5.152, null
+            )
+            else List1Row("Tog UKFset1 (Virtual live comparison) on/off", "only on a Virtual loop phone", 0.0, null, readOnly = true),
         ))
     }
 
@@ -273,7 +283,7 @@ class AutoIsfListSettings(private val preferences: Preferences, private val deci
                 LOCAL_QUICK_LAUNCH_NORMAL, null, loopValueKey = null,
                 choices = listOf("Normal" to LOCAL_QUICK_LAUNCH_NORMAL, "Large" to LOCAL_QUICK_LAUNCH_LARGE),
             ),
-        ))
+        ), startAt = LIST2_FIRST_NUMBER)
     }
 
     /**
