@@ -1800,7 +1800,11 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     // 2026-12-03, per explicit request: "BsUpAM", a morning path of BasalUp for when only the MJ state or the pod age holds
     // BasalUp back. 3 Dec Live: Low tier A (Profile70) from 07:11, BG rising slowly 6.6 -> 8.0 after 08:00, MJ2 and pod 33 h,
     // so BasalUp could not open before 12:00. MJ2 follows a low (4.2 at 05:33 that day), so this path needs no BG under 4.5 in
-    // the last 3 hours, BG 7.5+, a steady rise (Delta and SDelta 0.1+) and HP1 6.0+. Once per morning. Returns true when it fired.
+    // the last 3 hours, BG 7.5+, a steady rise (Delta and SDelta 0.1+) and HP1 at or above the SMB target offset.
+    // Once per morning. Returns true when it fired.
+    // 2026-12-26, per explicit request: the SMB target offset replaces the fixed 6.0 mmol/L this gate used to need. It comes from the last
+    // loop run, so it is at most one cycle old; the offset only changes with the hour and the profile, so that is close enough.
+    // 0.0 means no run yet and keeps the gate closed.
     // Kept out of invoke() (JVM method size).
     private fun basalUpMorning(g: Double, d: Double, sd: Double, stepsOk: Boolean, onLowFamily: Boolean, profilePercentage: Int, iob: Double, cob: Double): Boolean {
         if (!isTimeBetween(8, 0, 12, 0)) return false
@@ -1811,7 +1815,8 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         val low3h = recentLowBgMgdl(180) ?: return false
         if (low3h < 81.1 /* 4.5 mmol */) return false
         val hp1 = hypoPrediction1Mmol(g, iob, sd, cob) ?: return false
-        if (hp1 < 6.0) return false
+        val offsetMmol = determineBasalAutoISF.lastTargetBgOffsetMgdl / 18.0182
+        if (offsetMmol <= 0.0 || hp1 < offsetMmol) return false
         if (!readyToRun("BasalUpAM", 240)) return false
         // 2026-12-25, per explicit request: only claim this fired when the switch was allowed. The weight, the SMS, the note and the
         // four hour mark used to run even when switchToStandardAtSharedTier refused, so a refused BsUpAM said it had worked and then

@@ -106,6 +106,10 @@ class DetermineBasalAutoISF @Inject constructor(
     var hp2NowMmol: Double? = null
     var hp2NoSmbBelowMmol: Double = 5.0
 
+    // The SMB target offset of the last run, in mg/dL, read back by the plugin for the BsUpAM gate, which runs outside
+    // determine_basal. 0.0 means no run yet and keeps the gates that read it closed.
+    var lastTargetBgOffsetMgdl: Double = 0.0
+
     // HpBudget (2026-12-08, per explicit request): set by the plugin each cycle. True when HP2 >= 6.0 mmol, Delta and
     // SDelta >= 0.3 mmol, 06:00-22:00 and no BG under 4.0 in the last 60 min. HP2 is roughly "BG after all insulin on
     // board has worked", so at 6.0 or more more insulin is still safe. While true, the late-FastRise cut and the 30/10-min
@@ -1413,6 +1417,17 @@ class DetermineBasalAutoISF @Inject constructor(
         rT.reason.append("varOffset (${round(varOffset, 1)})")
         targetBgOffset = min(targetBgOrig + varOffset, 126.0)
         rT.reason.append("targetBgOffset = min(targetBgOrig + varOffset, 7.0): ${convert_bg(targetBgOffset)} ;")
+        // 2026-12-26, per explicit request: the HP gates read these instead of fixed mmol numbers, so they move with where
+        // the loop is aiming. They do not share one value. Rule A asks whether the prediction is under the TRUE TARGET
+        // (targetBgOrig, the hour table value with a temp target and the profile minimum without it, BEFORE varOffset is
+        // added), because Rule A blocks the SMB outright. The low-steps cut below and BsUpAM in the plugin ask about the SMB
+        // TARGET OFFSET, which is what an SMB has to clear; BsUpAM reads it through lastTargetBgOffsetMgdl.
+        val trueTargetMmol = targetBgOrig / 18.0182
+        val targetBgOffsetMmol = targetBgOffset / 18.0182
+        lastTargetBgOffsetMgdl = targetBgOffset
+        // Rule A keeps its preference as an on and off switch only: any value above 0 arms the rule, and the limit itself
+        // is the true target. A preference of 0 still turns Rule A off, as it always did.
+        val hp2LimitMmol = if (hp2NoSmbBelowMmol > 0.0) trueTargetMmol else 0.0
         if (bg < targetBgOffset && (COB == 0.0 || (COB < 5 && CarbAge > 120))) {
             offsetSoZeroSMB = true
             rT.reason.append("bg un targetBgOffset && no/low COB: ")
@@ -1506,12 +1521,12 @@ class DetermineBasalAutoISF @Inject constructor(
             glucose_status.delta >= 5.4 /* 0.3 mmol */ && glucose_status.shortAvgDelta >= 5.4 &&
             glucose_status.longAvgDelta >= 3.6 /* 0.2 mmol */ && minGuardBG >= 90.1 /* 5.0 mmol */
         if (riseReliefActive) rT.reason.append("RiseRelief: BG >= 8 rising, HardStack and late FastRise halving off; ")
-        if (enableSMB && hp2 != null && hp2NoSmbBelowMmol > 0.0 && hp2 < hp2NoSmbBelowMmol && ruleARiseExempt) {
-            rT.reason.append("HP2 ${round(hp2, 1)} < ${round(hp2NoSmbBelowMmol, 1)} but steady rise, no bolus: SMB kept (RuleARise); ")
+        if (enableSMB && hp2 != null && hp2LimitMmol > 0.0 && hp2 < hp2LimitMmol && ruleARiseExempt) {
+            rT.reason.append("HP2 ${round(hp2, 1)} < ${round(hp2LimitMmol, 1)} but steady rise, no bolus: SMB kept (RuleARise); ")
         }
-        if (enableSMB && hp2 != null && hp2NoSmbBelowMmol > 0.0 && hp2 < hp2NoSmbBelowMmol && !ruleARiseExempt) {
-            consoleError.add("Rule A: HP2 ${round(hp2, 1)} < ${round(hp2NoSmbBelowMmol, 1)} - disabling SMB")
-            rT.reason.append("HP2 ${round(hp2, 1)} < ${round(hp2NoSmbBelowMmol, 1)}: SMB disabled; ")
+        if (enableSMB && hp2 != null && hp2LimitMmol > 0.0 && hp2 < hp2LimitMmol && !ruleARiseExempt) {
+            consoleError.add("Rule A: HP2 ${round(hp2, 1)} < ${round(hp2LimitMmol, 1)} - disabling SMB")
+            rT.reason.append("HP2 ${round(hp2, 1)} < ${round(hp2LimitMmol, 1)}: SMB disabled; ")
             enableSMB = false
         }
 
@@ -2588,10 +2603,12 @@ class DetermineBasalAutoISF @Inject constructor(
                         (Steps5M ?: 0) > 10)
                 ) {
                     val hp2Now = profile.hypo_prediction_2
-                    if (hp2Now != null && hp2Now <= 6.5) {
+                    // 2026-12-26, per explicit request: the 6.5 mmol this used to compare against is gone, see the
+                    // targetBgOffsetMmol note above.
+                    if (hp2Now != null && targetBgOffsetMmol > 0.0 && hp2Now <= targetBgOffsetMmol) {
                         stepCutDirect += microBolus * 0.25
                         microBolus = microBolus * 0.75
-                        rT.reason.append("microBolus = microBolus * 0.75 low-steps fast-rise extra cut (HP2=${round(hp2Now, 2)}); microBolus = ${round(microBolus, 2)} ")
+                        rT.reason.append("microBolus = microBolus * 0.75 low-steps fast-rise extra cut (HP2=${round(hp2Now, 2)} <= offset ${round(targetBgOffsetMmol, 2)}); microBolus = ${round(microBolus, 2)} ")
                     }
                 }
 // =====================================================
