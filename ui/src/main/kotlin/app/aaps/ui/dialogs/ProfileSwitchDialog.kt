@@ -152,6 +152,11 @@ class ProfileSwitchDialog : DialogFragmentWithDate() {
 
         context?.let { context ->
             binding.roleStateSummary.text = roleStateSummaryText()
+            // 2026-12-26, per explicit request: the same read-only line the v4 picker shows, so the two read the
+            // same. Left out on a client, which has none of the saved state.
+            if (config.AAPSCLIENT) binding.reversionTierSummary.visibility = View.GONE
+            else binding.reversionTierSummary.text =
+                reversionTierText().let { if (it.isEmpty()) "Reversion tier: none now" else "Reversion tier $it" }
             binding.roleAssignSpinner.adapter =
                 ArrayAdapter(context, app.aaps.core.ui.R.layout.spinner_centered, roleSelectorLabels())
             binding.roleAssignSpinner.setSelection(0)
@@ -354,6 +359,13 @@ class ProfileSwitchDialog : DialogFragmentWithDate() {
         else preferences.get(key).trim()
 
     private fun roleDisplay(key: StringKey): String = rolePref(key).ifBlank { "(not set)" }
+
+    /**
+     * Where the roles go back to, which can be a different rung from the one in force. Read from the loop
+     * plugin so the rules are not repeated here; a client has none of the saved state.
+     */
+    private fun reversionTierText(): String =
+        (activePlugin.activeAPS as? ProfileRoleSynchronizer)?.roleReversionText().orEmpty()
 
     private fun roleStateSummaryText(): String {
         val src = if (config.AAPSCLIENT) "Live snapshot" else "This phone"
