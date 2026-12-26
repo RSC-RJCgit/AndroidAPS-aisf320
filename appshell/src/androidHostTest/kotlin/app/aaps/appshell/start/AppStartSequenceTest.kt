@@ -104,6 +104,10 @@ class AppStartSequenceTest {
         whenever(platform.versionCode).thenReturn(1234)
         whenever(platform.deviceName).thenReturn("Google Pixel 8")
         whenever(preferences.get(StringNonKey.TempTargetPresets)).thenReturn("[]")
+        // migratePreferences reads the active pump for BuildDefaultsReset. Without this the mock returns
+        // null for a non-null String, the start sequence throws, and every test in this class fails.
+        whenever(preferences.get(StringNonKey.ActivePluginPump)).thenReturn("")
+        whenever(preferences.get(StringNonKey.DefaultsResetBuild)).thenReturn("")
         whenever(preferences.get(StringKey.MaintenanceIdentification)).thenReturn("me")
         whenever(preferences.get(StringKey.ProtectionMasterPassword)).thenReturn("hash")
         // The vacuum ran yesterday, so it is not due; the vacuum tests change this.
@@ -184,13 +188,15 @@ class AppStartSequenceTest {
         verify(config, times(1)).initCompleted()
     }
 
-    @Test fun `a new master install gets simple mode and the factory temp targets`() = runTest {
+    // Fork: a phone without a saved choice starts with simple mode OFF, see the comment in
+    // AppStartSequence.migratePreferences. Upstream writes true here.
+    @Test fun `a new master install gets simple mode off and the factory temp targets`() = runTest {
         whenever(preferences.getIfExists(BooleanKey.GeneralSimpleMode)).thenReturn(null)
         whenever(preferences.get(BooleanNonKey.GeneralSetupWizardProcessed)).thenReturn(false)
 
         sequence().run(plugins, platform)
 
-        verify(preferences).put(BooleanKey.GeneralSimpleMode, true)
+        verify(preferences).put(BooleanKey.GeneralSimpleMode, false)
         verify(preferences).put(eq(StringNonKey.TempTargetPresets), any<String>())
     }
 

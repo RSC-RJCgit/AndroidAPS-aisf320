@@ -84,8 +84,6 @@ internal class PumpPluginAbstractTest {
             return mock()
         }
 
-        override fun triggerUIChange() {}
-
         override suspend fun getPumpStatus(reason: String) {}
 
         fun setState(state: PumpDriverState) {

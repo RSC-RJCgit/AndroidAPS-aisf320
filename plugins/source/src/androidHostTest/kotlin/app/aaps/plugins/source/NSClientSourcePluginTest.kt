@@ -57,9 +57,13 @@ class NSClientSourcePluginTest : TestBase() {
         assertThat(pluginFor(client = false, platform = AppPlatform.Ios).isDefault()).isTrue()
     }
 
-    /** Only iOS, so the temporary rule cannot quietly reach another platform. */
+    /**
+     * Desktop too, for the same reason as iOS: the Android master default is Dexcom, which a desktop
+     * build does not have, so without this the first start fails with "Default plugin not found"
+     * (2026-10-30, the Virtual-pump masters).
+     */
     @Test
-    fun `the temporary rule does not reach a full desktop build`() {
-        assertThat(pluginFor(client = false, platform = AppPlatform.Desktop).isDefault()).isFalse()
+    fun `nightscout is the default of the full app on desktop`() {
+        assertThat(pluginFor(client = false, platform = AppPlatform.Desktop).isDefault()).isTrue()
     }
 }

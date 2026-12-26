@@ -2,6 +2,7 @@ package app.aaps.pump.common.utils
 
 import android.content.Context
 import app.aaps.core.data.pump.defs.PumpType
+import app.aaps.core.interfaces.InterfacesStrings
 import app.aaps.core.interfaces.aps.APS
 import app.aaps.core.interfaces.plugin.ActivePlugin
 import app.aaps.core.interfaces.resources.ResourceHelper
@@ -13,14 +14,14 @@ import app.aaps.shared.impl.utils.DateUtilImpl
 import app.aaps.shared.tests.TestBase
 import app.aaps.shared.tests.TestPumpPlugin
 import org.json.JSONObject
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
 import org.mockito.Mock
 import org.mockito.Mockito
 import org.mockito.Mockito.anyInt
 import org.mockito.Mockito.anyString
 import org.mockito.Mockito.`when`
-import kotlin.test.Test
-import kotlin.test.assertEquals
 
 class ProfileUtilTest : TestBase() {
 
@@ -41,9 +42,10 @@ class ProfileUtilTest : TestBase() {
         //unitToTest = app.aaps.pump.common.utils.ProfileUtil()
         dateUtil = DateUtilImpl(context)
         `when`(activePlugin.activePump).thenReturn(testPumpPlugin)
-        `when`(rh.gs(app.aaps.core.ui.R.string.profile_per_unit)).thenReturn("/U")
-        `when`(rh.gs(app.aaps.core.ui.R.string.profile_carbs_per_unit)).thenReturn("g/U")
-        `when`(rh.gs(app.aaps.core.ui.R.string.profile_ins_units_per_hour)).thenReturn("U/h")
+        // The unit labels moved from the :core:ui R class to the shared InterfacesStrings keys, so the
+        // stubs have to be on the TextRef overload of gs(), which is what ProfileSealed now calls.
+        `when`(rh.gs(InterfacesStrings.profile_carbs_per_unit)).thenReturn("g/U")
+        `when`(rh.gs(InterfacesStrings.profile_ins_units_per_hour)).thenReturn("U/h")
         `when`(rh.gs(anyInt(), anyString())).thenReturn("")
         `when`(activePlugin.activeAPS).thenReturn(aps)
     }

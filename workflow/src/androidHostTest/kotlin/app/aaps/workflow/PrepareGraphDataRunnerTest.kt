@@ -43,6 +43,7 @@ import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
+import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import kotlin.test.assertIs
@@ -275,7 +276,9 @@ class PrepareGraphDataRunnerTest : TestBaseWithProfile() {
         // The steps after it still ran
         verify(cache).updateIobGraph(any())
         verify(signals).emitProgress(eq(ProgressData.DRAW_FINAL), any())
-        verify(fabricPrivacy).logException(error)
+        // Twice: the bucketed-data step and the BG-data step both read the readings, and CalculationErrorReports
+        // keys its "once only" on the step name, so each step reports its own failure.
+        verify(fabricPrivacy, times(2)).logException(error)
     }
 
     @Test

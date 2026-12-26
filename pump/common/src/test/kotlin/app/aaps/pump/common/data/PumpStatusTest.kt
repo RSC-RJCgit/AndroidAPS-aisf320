@@ -62,12 +62,13 @@ internal class PumpStatusTest {
         assertThat(sut.currentTempBasalEstimatedEnd).isNull()
     }
 
-    @Test fun `recording a communication stamps both times and tells the fragment`() {
+    // `lastDataTime` was commented out in PumpStatus by the upstream Tandem merge, together with every
+    // write to it, so the connection time is the only stamp left.
+    @Test fun `recording a communication stamps the connection time and tells the fragment`() {
         val before = System.currentTimeMillis()
 
         sut.setLastCommunicationToNow()
 
-        assertThat(sut.lastDataTime).isAtLeast(before)
         assertThat(sut.lastConnection).isAtLeast(before)
         assertThat(sut.fragmentUpdates).isEqualTo(1)
     }

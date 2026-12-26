@@ -11,7 +11,10 @@ plugins {
 kotlin {
     android {
         namespace = "app.aaps.plugins.dexcomoneplus"
-        compileSdk = Versions.compileSdk
+        // The minor level matters: :core:interfaces and Compose 1.13 require 37.1, and a bare
+        // `compileSdk = 37` compiles against 37.0, which fails checkAndroidHostTestAarMetadata.
+        // Same form as the kmp-android-library convention plugin.
+        compileSdk { version = release(Versions.compileSdk) { minorApiLevel = Versions.compileSdkMinor } }
         minSdk = Versions.minSdk
         // Creates the androidHostTest compilation. isReturnDefaultValues and
         // isIncludeAndroidResources are restated from test-module-dependencies, which a

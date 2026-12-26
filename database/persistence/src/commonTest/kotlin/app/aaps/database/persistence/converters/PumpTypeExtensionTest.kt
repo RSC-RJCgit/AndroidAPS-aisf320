@@ -16,11 +16,22 @@ internal class PumpTypeExtensionTest {
 
     @Test
     fun `entity round trip is stable for every value`() {
-        // The two enums have the same 37 values and toDb() is injective, so the mapping is a clean
-        // bijection — every entity value round-trips too.
-        InterfaceIDs.PumpType.entries.forEach { original ->
-            assertEquals(original, original.fromDb().toDb())
-        }
+        // toDb() is injective, so every entity value that a domain value maps to round-trips. The
+        // exception is TANDEM_T_MOBI_BT, an older spelling the entity enum keeps "for compatibility":
+        // it reads back as the current value on purpose, so it cannot round-trip.
+        InterfaceIDs.PumpType.entries
+            .filterNot { it == InterfaceIDs.PumpType.TANDEM_T_MOBI_BT }
+            .forEach { original ->
+                assertEquals(original, original.fromDb().toDb())
+            }
+    }
+
+    @Test
+    fun `the old Tandem Mobi spelling is folded into the current one`() {
+        // A row written with the old name still reads as the Tandem Mobi BT pump, and is stored under
+        // the current name the next time it is written.
+        assertEquals(PumpType.TANDEM_MOBI_BT, InterfaceIDs.PumpType.TANDEM_T_MOBI_BT.fromDb())
+        assertEquals(InterfaceIDs.PumpType.TANDEM_MOBI_BT, InterfaceIDs.PumpType.TANDEM_T_MOBI_BT.fromDb().toDb())
     }
 
     @Test

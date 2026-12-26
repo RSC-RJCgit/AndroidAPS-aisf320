@@ -17,7 +17,11 @@ class TreatmentFractionalDurationTest {
             "created_at":"2026-10-27T12:00:00Z","identifier":"basal-id"}""".toNSTreatment() as NSTemporaryBasal
         assertThat(basal.duration).isEqualTo(75_000L)
         assertThat(basal.identifier).isEqualTo("basal-id")
-        assertThat((basal.convertToRemoteAndBack() as NSTemporaryBasal).duration).isEqualTo(75_000L)
+        // An inbound temp basal carries its rate in `rate` / `isAbsolute`; `absolute` and `percent` are
+        // filled only on the way out to Nightscout, which is what the mapper reads. So copy the rate in,
+        // the way the upload path does, before sending it back out.
+        val sent = basal.copy(absolute = basal.rate)
+        assertThat((sent.convertToRemoteAndBack() as NSTemporaryBasal).duration).isEqualTo(75_000L)
     }
 
     @Test

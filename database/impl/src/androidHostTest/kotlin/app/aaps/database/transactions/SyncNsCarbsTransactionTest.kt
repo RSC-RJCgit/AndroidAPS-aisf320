@@ -198,7 +198,9 @@ class SyncNsCarbsTransactionTest {
         assertThat(result.invalidated).hasSize(1)
         assertThat(result.updated).hasSize(1)
 
-        verify(carbsDao, times(2)).updateExistingEntry(existing)
+        // One write, not two: the transaction applies the invalidation and the shortening to the same
+        // object and saves it once, then reports it in both lists.
+        verify(carbsDao, times(1)).updateExistingEntry(existing)
     }
 
     @Test

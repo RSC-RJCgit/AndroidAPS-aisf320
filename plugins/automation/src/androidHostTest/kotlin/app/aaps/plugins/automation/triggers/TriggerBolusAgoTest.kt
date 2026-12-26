@@ -7,6 +7,7 @@ import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.test.runTest
 import org.json.JSONException
 import org.junit.jupiter.api.Test
+import org.mockito.kotlin.any
 import org.mockito.kotlin.whenever
 import org.skyscreamer.jsonassert.JSONAssert
 
@@ -14,15 +15,16 @@ class TriggerBolusAgoTest : TriggerTestBase() {
 
     @Test
     fun shouldRunTest() = runTest {
-        // Set last bolus time to now
-        whenever(persistenceLayer.getNewestBolusOfType(BS.Type.NORMAL)).thenReturn(
-            BS(
-                timestamp = now,
-                amount = 0.0,
-                type = BS.Type.NORMAL,
-                iCfg = someICfg
-            )
+        // Set last bolus time to now. The trigger reads the last 24 hours first and only falls back to the
+        // newest bolus, and it counts a real bolus only, so the amount has to be above zero.
+        val lastBolus = BS(
+            timestamp = now,
+            amount = 1.0,
+            type = BS.Type.NORMAL,
+            iCfg = someICfg
         )
+        whenever(persistenceLayer.getBolusesFromTimeToTime(any(), any(), any())).thenReturn(listOf(lastBolus))
+        whenever(persistenceLayer.getNewestBolusOfType(BS.Type.NORMAL)).thenReturn(lastBolus)
         whenever(dateUtil.now()).thenReturn(now + 10 * 60 * 1000) // set current time to now + 10 min
         var t = TriggerBolusAgo(triggerDeps).setValue(110).comparator(Comparator.Compare.IS_EQUAL)
         assertThat(t.minutesAgo.value).isEqualTo(110)
@@ -46,6 +48,7 @@ class TriggerBolusAgoTest : TriggerTestBase() {
         t = TriggerBolusAgo(triggerDeps).setValue(390).comparator(Comparator.Compare.IS_EQUAL_OR_LESSER)
         assertThat(t.shouldRun()).isTrue()
         // Set last bolus time to 0
+        whenever(persistenceLayer.getBolusesFromTimeToTime(any(), any(), any())).thenReturn(emptyList())
         whenever(persistenceLayer.getNewestBolusOfType(BS.Type.NORMAL)).thenReturn(
             BS(
                 timestamp = 0,
