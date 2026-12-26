@@ -2,6 +2,9 @@ package app.aaps.ui.compose.profileManagement.viewmodels
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.aaps.core.data.model.EPS
@@ -837,6 +840,20 @@ class ProfileManagementViewModel(
 
     private val _settingsExport = MutableStateFlow<SettingsExportState>(SettingsExportState.Idle)
     val settingsExport: StateFlow<SettingsExportState> = _settingsExport.asStateFlow()
+
+    /**
+     * Where the roles go back to, which can be a different rung from the one in force. The same state the
+     * overview keeps, read from the loop so the UI does not repeat the rules. Empty on a client, which has
+     * none of the saved state. Shown to read only (2026-12-26, per explicit request).
+     */
+    var reversionTierText by mutableStateOf("")
+        private set
+
+    fun refreshReversionTier() {
+        viewModelScope.launch {
+            reversionTierText = (activePlugin.activeAPS as? ProfileRoleSynchronizer)?.roleReversionText().orEmpty()
+        }
+    }
 
     /** Build missing tier profiles from Standard tier A. Already-set profiles wait for [confirmTierReplace]. */
     fun requestTierFill() {

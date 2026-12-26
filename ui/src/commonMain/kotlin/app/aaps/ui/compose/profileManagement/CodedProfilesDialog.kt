@@ -53,6 +53,7 @@ fun CodedProfilesDialog(
     initial: List<String>,
     fillNonce: Int,
     onFillTiers: () -> Unit,
+    reversionTierText: String,
     onSave: (List<String>) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -68,6 +69,12 @@ fun CodedProfilesDialog(
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(text = stringResource(UiStrings.coded_profiles), style = MaterialTheme.typography.titleLarge)
                 Text(text = stringResource(UiStrings.coded_profiles_help), style = MaterialTheme.typography.bodyMedium)
+                // Where the roles go back to, to read only (2026-12-26, per explicit request): the same line the List 1
+                // picker shows, so the two read the same. It says "none now" when nothing holds.
+                Text(
+                    text = if (reversionTierText.isEmpty()) "Reversion tier: none now" else "Reversion tier $reversionTierText",
+                    style = MaterialTheme.typography.bodyMedium
+                )
                 if (profileNames.isEmpty()) {
                     Text(text = stringResource(UiStrings.coded_profiles_empty), style = MaterialTheme.typography.bodyMedium)
                 }
