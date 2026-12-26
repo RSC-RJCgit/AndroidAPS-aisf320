@@ -231,9 +231,6 @@
     <string name="pref_title_sms_report_stale_data">Report missed BG readings via SMS</string>
     <string name="pref_summary_sms_report_stale_data">Send SMS notification when no BG reading came for the missed readings time. Sent again after the same time while readings are still missing.</string>
 
-    <!-- Virtual pump preferences -->
-    <string name="pref_title_virtual_pump_status_upload">Upload pump status to NS</string>
-
     <!-- NS Client preferences -->
     <string name="pref_title_bg_source_upload_to_ns">Upload BG data to NS</string>
     <string name="pref_title_ns_upload_data">Upload data to NS</string>
@@ -279,6 +276,7 @@
     <string name="pref_title_wear_pushed_watchface">Watchface installed on watch</string>
     <string name="wear_pushed_watchface_wfs" comment="Entry of a list setting: the built-in watchface made of AAPS complications">Complications watchface</string>
     <string name="wear_pushed_watchface_cwf" comment="Entry of a list setting: the watchface loaded from a custom watchface zip file">Custom watchface</string>
+    <string name="wear_pushed_watchface_overview" comment="Entry of a list setting: the built-in simple watchface that looks like the AAPS overview, with the BG circle, IOB and COB">Overview watchface</string>
     <string name="pref_title_wear_notify_on_smb">Notify on SMB</string>
     <string name="pref_summary_wear_notify_on_smb">Send notifications to watch when SMB is delivered.</string>
     <string name="pref_title_wear_broadcast_data">Broadcast data to watch</string>
@@ -452,6 +450,7 @@
     <string name="smscommunicator_otp_pin_summary">Additional digits that should be memorised and added at the end of each generated One Time Password</string>
 
     <!-- StringKey: Virtual pump preferences -->
+    <string name="pref_title_virtual_pump_status_upload">Upload pump status to NS</string>
     <string name="pref_title_virtual_pump_type">Pump type</string>
 
     <!-- StringKey: NS Client preferences -->

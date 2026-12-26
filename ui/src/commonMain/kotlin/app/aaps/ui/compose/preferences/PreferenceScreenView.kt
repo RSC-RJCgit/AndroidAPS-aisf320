@@ -35,6 +35,7 @@ import app.aaps.core.ui.compose.preference.LocalNavigateToCompose
 import app.aaps.core.ui.compose.preference.PreferenceSubScreenDef
 import app.aaps.core.ui.compose.preference.ProvidePreferenceTheme
 import app.aaps.core.ui.compose.preference.SectionLevel
+import app.aaps.core.ui.compose.preference.addPreferenceBanners
 import app.aaps.core.ui.compose.preference.addPreferenceContent
 import app.aaps.core.ui.compose.preference.rememberPreferenceSectionState
 import app.aaps.core.ui.compose.preference.verticalScrollIndicators
@@ -48,12 +49,15 @@ import kotlinx.coroutines.launch
  * @param screenDef The preference screen definition to display
  * @param highlightKey Optional preference key to highlight (for search navigation)
  * @param onBackClick Callback when back button is clicked
+ * @param onOpenSimpleMode opens the Simple mode switch from the Simple mode banner. Null when the
+ *   switch is on this screen.
  */
 @Composable
 fun PreferenceScreenView(
     screenDef: PreferenceSubScreenDef,
     highlightKey: String? = null,
-    onBackClick: () -> Unit
+    onBackClick: () -> Unit,
+    onOpenSimpleMode: (() -> Unit)? = null
 ) {
     // A screen built with titleResId = 0 has no title of its own and falls back to its key.
     val titleRef = screenDef.title
@@ -117,6 +121,7 @@ fun PreferenceScreenView(
                     state = listState
                 ) {
                     item { MasterOfflineBanner(editingEnabled = settingsEditingEnabled()) }
+                    addPreferenceBanners(screens = listOf(screenDef), onOpenSimpleMode = onOpenSimpleMode)
                     addPreferenceContent(
                         content = screenDef,
                         onShowMessage = onShowMessage,

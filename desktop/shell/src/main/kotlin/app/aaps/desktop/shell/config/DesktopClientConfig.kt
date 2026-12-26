@@ -49,7 +49,7 @@ class DesktopClientConfig(
         else -> "info.nightscout.aapsclient"
     }
 
-    override val SUPPORTED_NS_VERSION: Int = 150000
+    override val SUPPORTED_NS_VERSION: Int = 150009 // 15.0.9
 
     // No pump drivers on desktop. The clients are followers; client 0 is the Virtual master and runs the loop.
     override val APS: Boolean = client == 0

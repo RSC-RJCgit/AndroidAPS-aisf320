@@ -77,6 +77,7 @@ import app.aaps.core.interfaces.resources.TextResolver
 import app.aaps.core.interfaces.rx.bus.RxBus
 import app.aaps.core.interfaces.rx.events.EventAPSCalculationFinished
 import app.aaps.core.interfaces.maintenance.ImportExportPrefs
+import app.aaps.core.interfaces.maintenance.allSucceeded
 import app.aaps.core.interfaces.maintenance.Maintenance
 import app.aaps.core.interfaces.protection.ExportPasswordDataStore
 import app.aaps.core.interfaces.smsCommunicator.Sms
@@ -6934,7 +6935,7 @@ open class OpenAPSAutoISFPlugin(
             val (password, isExpired, _) = exportPasswordDataStore.getPasswordFromDataStore()
             if (password.isNotEmpty() && !isExpired) {
                 passwordWasValid = true
-                exported = importExportPrefs.exportSharedPreferencesNonInteractive(password)
+                exported = importExportPrefs.exportSharedPreferencesNonInteractive(password).allSucceeded
                 message = if (exported) "Settings exported" else "Settings export failed"
             } else {
                 // Says which, like the automation export (2026-11-18, per explicit request)

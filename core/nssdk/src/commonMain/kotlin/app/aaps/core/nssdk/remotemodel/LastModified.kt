@@ -20,7 +20,8 @@ data class LastModified(
         @SerialName("entries") @Serializable(with = EntryDateSerializer::class) var entries: Long = 0,
         @SerialName("profile") @Serializable(with = EntryDateSerializer::class) var profile: Long = 0,
         @SerialName("treatments") @Serializable(with = EntryDateSerializer::class) var treatments: Long = 0,
-        @SerialName("foods") @Serializable(with = EntryDateSerializer::class) var foods: Long = 0,
+        // Nightscout names this collection "food", not "foods". Read as "foods", its time was always 0 (#5675).
+        @SerialName("food") @Serializable(with = EntryDateSerializer::class) var food: Long = 0,
         @SerialName("settings") @Serializable(with = EntryDateSerializer::class) var settings: Long = 0
     )
 
@@ -30,7 +31,7 @@ data class LastModified(
             "entries"      -> collections.entries = value
             "profile"      -> collections.profile = value
             "treatments"   -> collections.treatments = value
-            "foods"        -> collections.foods = value
+            "food"         -> collections.food = value
             "settings"     -> collections.settings = value
         }
     }

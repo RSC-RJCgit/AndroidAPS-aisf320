@@ -37,6 +37,9 @@ conflict was solved.
    git config rerere.enabled true
    ```
    git then stores how each conflict was solved and solves the same conflict the same way in the next merge.
+   It stores the answer only when the merge is **committed**, not when the file is `git add`ed. A merge that is
+   restarted (`git merge --abort`, a new base) therefore repeats every conflict. Before redoing a merge from a new
+   base, save the resolved tree with `git diff HEAD > resolved.patch`, outside the repo.
 
 4. **Fallback tag**, and for a big merge a **trial branch**. No CI change is needed:
    ```bash
@@ -69,6 +72,16 @@ conflict was solved.
    - After the conflicts, look for what merged cleanly but no longer fits: names upstream renamed that our own
      code still uses (grep the old name), and `when` over a sealed type that must list a case only we added (for
      example our `ClientControlMessage.AutomationStateSet` in upstream's `requiredRole`).
+   - **A file the fork deleted is the dangerous one, not the one with the markers.** Where the fork removed a file
+     (`git status` shows `DU`, deleted by us) and upstream built on it, upstream's new code that merged *cleanly*
+     still calls into it. On 2026-12-26 the fork had deleted `OverviewHeader.kt`, `RunningModeRing.kt`,
+     `ChipLines.kt`, `SmbState.kt`, `TrendMark.kt` and two chip files; the Glance widget merged with no conflict
+     and then needed about 20 symbols from them. So after resolving the `DU` files, grep the merged tree for every
+     symbol those files held and check who calls it.
+   - **Stop when two rewrites meet.** Where both sides rewrote the same area (upstream's shared overview/chip/widget
+     drawing against the fork's own overview), the hunks cannot be combined file by file: which design the fork
+     carries is the user's call. Say so, keep the resolved part as a patch, and leave the merge in progress rather
+     than inventing UI.
 
 7. **Prove it.** Only when the user agrees: a local Gradle build locks Android Studio's files, and the user
    normally lets CI check the commit after pushing it. Use redirect, not a pipe, so the exit code is real.

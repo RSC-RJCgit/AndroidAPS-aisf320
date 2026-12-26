@@ -9,6 +9,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.CreationExtras
+import app.aaps.core.data.model.GlucoseUnit
 import app.aaps.core.data.model.RM
 import app.aaps.core.data.model.Scene
 import app.aaps.core.data.model.SceneAction
@@ -28,6 +29,7 @@ import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.objects.extensions.profileNames
 import app.aaps.core.objects.extensions.toScenes
 import app.aaps.ui.compose.scenes.SceneTemplate
+import app.aaps.ui.compose.tempTarget.targetInUnitsForDisplay
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
@@ -93,6 +95,8 @@ class SceneWizardViewModel(
         /** Steps a read-only client does not show: it cannot run these actions, and no master runs a chained scene. */
         val READ_ONLY_HIDDEN_STEPS = setOf(STEP_SMB, STEP_LOOP_MODE, STEP_CAREPORTAL, STEP_CHAIN)
         const val READ_ONLY_MIN_DURATION = 5
+        /** The target of a scene that had none yet, as a new temp target preset has */
+        const val DEFAULT_TT_MGDL = 100.0
     }
 
     /** What the step dots show: [step] of [total], 0-based, counted from the first step that has dots. */
@@ -123,7 +127,7 @@ class SceneWizardViewModel(
         val autoIsfEnabled: Boolean = false,
         // Action configs
         val profileAction: SceneAction.ProfileSwitch = SceneAction.ProfileSwitch(profileName = "", percentage = 100),
-        val ttAction: SceneAction.TempTarget? = null,
+        val ttAction: SceneAction.TempTarget = SceneAction.TempTarget(targetMgdl = DEFAULT_TT_MGDL),
         val smbAction: SceneAction.SmbToggle = SceneAction.SmbToggle(enabled = false),
         val runningModeAction: SceneAction.LoopModeChange = SceneAction.LoopModeChange(mode = RM.Mode.CLOSED_LOOP_LGS),
         val carePortalAction: SceneAction.CarePortalEvent = SceneAction.CarePortalEvent(type = TE.Type.EXERCISE),
@@ -166,7 +170,7 @@ class SceneWizardViewModel(
             autoIsfEnabled = autoIsfAction != null,
             autoIsfAction = autoIsfAction ?: SceneAction.AutoIsfSettings(),
             profileAction = profileAction ?: SceneAction.ProfileSwitch(profileName = "", percentage = 100),
-            ttAction = ttAction,
+            ttAction = ttAction ?: SceneAction.TempTarget(targetMgdl = DEFAULT_TT_MGDL),
             smbAction = smbAction ?: SceneAction.SmbToggle(enabled = false),
             runningModeAction = loopModeAction ?: SceneAction.LoopModeChange(mode = RM.Mode.CLOSED_LOOP_LGS),
             carePortalAction = carePortalAction ?: SceneAction.CarePortalEvent(type = TE.Type.EXERCISE),
@@ -190,11 +194,38 @@ class SceneWizardViewModel(
     val profileNames: List<String>
         get() = profileRepository.profileNames()
 
+    /** The presets whose target the editor can copy: the fixed ones first, then the user's by name */
     val ttPresets: List<TTPreset>
         get() = preferences.get(StringNonKey.TempTargetPresets).toTTPresets()
+            .sortedWith(compareBy<TTPreset> { it.isDeletable }.thenBy { it.name.orEmpty().lowercase() })
 
-    fun formatBgWithUnits(mgdl: Double): String =
-        profileUtil.fromMgdlToStringWithUnits(mgdl)
+    /** The units the target is entered in */
+    val units: GlucoseUnit
+        get() = profileUtil.units
+
+    /** A target in mg/dL in the user's units, without the unit */
+    fun formatBg(mgdl: Double): String =
+        profileUtil.fromMgdlToStringInUnits(mgdl)
+
+    /** A target in mg/dL as the editor shows it */
+    fun ttTargetInUnits(mgdl: Double): Double =
+        profileUtil.targetInUnitsForDisplay(mgdl, units)
+
+    /**
+     * The target entered in the editor, in [units]. The value the editor shows already is no change: a target copied
+     * from a preset stays the preset's exact mg/dL, and does not become the rounded mmol/L value converted back.
+     */
+    fun setTtTargetInUnits(value: Double) {
+        _state.update {
+            if (value == ttTargetInUnits(it.ttAction.targetMgdl)) it
+            else it.copy(ttAction = SceneAction.TempTarget(targetMgdl = profileUtil.convertToMgdl(value, units)))
+        }
+    }
+
+    /** Copies the target of [preset] once. The scene does not follow the preset after that. */
+    fun copyTtFromPreset(preset: TTPreset) {
+        _state.update { it.copy(ttAction = SceneAction.TempTarget(targetMgdl = preset.targetValue)) }
+    }
 
     fun translateEventType(type: TE.Type): String = translator.translate(type)
 
@@ -202,10 +233,9 @@ class SceneWizardViewModel(
         // KClass.isInstance rather than Class.isInstance: the same test, without JVM reflection.
         val hasAction = { cls: KClass<*> -> template.defaultActions.any { cls.isInstance(it) } }
 
-        // Determine default TT action: use user's preset matching the template reason, or null (no pre-selection)
-        val templateTt = template.defaultActions.filterIsInstance<SceneAction.TempTarget>().firstOrNull()
-        val matchingPreset = templateTt?.let { tt -> ttPresets.firstOrNull { it.reason == tt.reason } }
-        val ttAction = matchingPreset?.let { SceneAction.TempTarget(reason = it.reason, targetMgdl = it.targetValue) }
+        // The template's own target; the temp target step can copy the target of a preset
+        val ttAction = template.defaultActions.filterIsInstance<SceneAction.TempTarget>().firstOrNull()
+            ?: SceneAction.TempTarget(targetMgdl = DEFAULT_TT_MGDL)
 
         val carePortalAction = template.defaultActions.filterIsInstance<SceneAction.CarePortalEvent>().firstOrNull()
             ?: SceneAction.CarePortalEvent(type = TE.Type.EXERCISE)
@@ -283,10 +313,6 @@ class SceneWizardViewModel(
         if (action is SceneAction.ProfileSwitch) _state.update { it.copy(profileAction = action) }
     }
 
-    fun updateTtAction(action: SceneAction) {
-        if (action is SceneAction.TempTarget) _state.update { it.copy(ttAction = action) }
-    }
-
     fun setAutoIsfEnabled(enabled: Boolean) {
         _state.update { it.copy(autoIsfEnabled = enabled) }
     }
@@ -337,7 +363,7 @@ class SceneWizardViewModel(
         val readOnly = readOnlyClient
         val actions = buildList {
             if (s.profileEnabled) add(s.profileAction)
-            if (s.ttEnabled && s.ttAction != null) add(s.ttAction)
+            if (s.ttEnabled) add(s.ttAction)
             // A read-only client keeps only the temp target and the profile switch, which it can run
             if (readOnly) return@buildList
             if (s.smbEnabled) add(s.smbAction)

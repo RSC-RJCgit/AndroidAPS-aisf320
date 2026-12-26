@@ -32,7 +32,7 @@ class RestoreTierSuffixTest {
     }
 
     @Test
-    fun `nothing is shown without a reduction, a ladder or a tier`() {
+    fun `nothing is shown without a reduction or a ladder or a tier`() {
         assertEquals("", restoreTierSuffix("Low70", reductionRuns = false, role = role()))
         // In no ladder at all
         assertEquals("", restoreTierSuffix("Something else", reductionRuns = true, role = role()))

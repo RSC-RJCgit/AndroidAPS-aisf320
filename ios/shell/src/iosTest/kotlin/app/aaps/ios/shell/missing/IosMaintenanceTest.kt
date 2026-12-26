@@ -130,7 +130,7 @@ class IosMaintenanceTest {
 
         val result = sut.executeSendLogs()
 
-        assertTrue(result.localSuccess)
+        assertTrue(result.localSuccess == true)
         @Suppress("UNCHECKED_CAST")
         val copies = (manager.contentsOfDirectoryAtPath("$directory/logs", null) as? List<String>).orEmpty()
         assertTrue(copies.any { it.endsWith("_aaps.log") })

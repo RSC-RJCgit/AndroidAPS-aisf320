@@ -11,14 +11,14 @@ import kotlin.test.assertNull
 
 class ReadOnlySceneTest {
 
-    private val tt = SceneAction.TempTarget(TT.Reason.ACTIVITY, 140.0)
+    private val tt = SceneAction.TempTarget(140.0)
     private val ps = SceneAction.ProfileSwitch("Profile90", 80, 0)
 
     @Test fun temptargetAndProfileSwitchRunAsRecords() {
         val scene = Scene(id = "s", name = "Walk", defaultDurationMinutes = 60, actions = listOf(tt, ps))
         assertNull(readOnlySceneBlock(scene, null))
         assertEquals(
-            listOf(BatchAction.TempTarget(TT.Reason.ACTIVITY.text, 140.0, 140.0, 45, 0), BatchAction.ProfileSwitch(80, 0, 45, "Profile90")),
+            listOf(BatchAction.TempTarget(TT.Reason.CUSTOM.text, 140.0, 140.0, 45, 0), BatchAction.ProfileSwitch(80, 0, 45, "Profile90")),
             readOnlySceneBatch(scene, 45)
         )
     }

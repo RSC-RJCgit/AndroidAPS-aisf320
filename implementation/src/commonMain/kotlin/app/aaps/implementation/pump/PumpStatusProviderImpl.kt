@@ -95,8 +95,9 @@ class PumpStatusProviderImpl(
         val unavailable = buildJsonObject {
             if (virtual) putJsonObject("extended") { put("aapsVirtualPump", true) }
         }
+        val lastRead = pump.lastDataTime.value
         // do not send data older than 60 minutes
-        if (dateUtil.isOlderThan(date = pump.lastDataTime.value, minutes = 60)) return unavailable
+        if (dateUtil.isOlderThan(date = lastRead, minutes = 60)) return unavailable
         // Do not send any info if there is no running profile
         val profile = profileFunction.getProfile() ?: return unavailable
         val expectedPumpState = pumpSync.expectedPumpState()
@@ -119,13 +120,15 @@ class PumpStatusProviderImpl(
                     put("reservoir_display_override", "$maxReading+ U")
                 } else put("reservoir", reservoir.toInt())
             }
-            put("clock", dateUtil.toISOString(now))
+            // The time of the last pump read, as Loop and OpenAPS send it. Nightscout and the AAPS client show
+            // its age and warn when the pump data is old. With the upload time they always showed 0 min (#5795).
+            put("clock", dateUtil.toISOString(lastRead))
             putJsonObject("battery") {
                 putIfThereIsValue("percent", pump.batteryLevel.value)
             }
             putJsonObject("status") {
                 put("status", translator.translate(runningMode.mode))
-                put("timestamp", dateUtil.toISOString(pump.lastDataTime.value))
+                put("timestamp", dateUtil.toISOString(lastRead))
             }
             putJsonObject("extended") {
                 if (virtual) put("aapsVirtualPump", true)

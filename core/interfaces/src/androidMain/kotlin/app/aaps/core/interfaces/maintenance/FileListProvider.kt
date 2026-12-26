@@ -20,7 +20,14 @@ interface FileListProvider : PrefsFileInfo {
     /** True when [filename] is in the extra folder. Uses the saved folder, then the real file path. */
     fun extraFileExists(filename: String): Boolean
 
-    fun newPreferenceFile(): DocumentFile?
+    /**
+     * The name for a new settings file, for example `2026-12-20_103351_full.json`. Getting the name
+     * creates nothing: [newPreferenceFile] creates the file.
+     */
+    fun newPreferenceFileName(): String
+
+    /** Creates the empty settings file [name], from [newPreferenceFileName]. Null if the folder cannot be written. */
+    fun newPreferenceFile(name: String): DocumentFile?
     fun newExportCsvFile(): DocumentFile?
     fun newCwfFile(filename: String, withDate: Boolean = true): DocumentFile?
 
