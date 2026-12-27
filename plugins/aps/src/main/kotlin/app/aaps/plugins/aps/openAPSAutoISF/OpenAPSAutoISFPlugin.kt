@@ -194,6 +194,13 @@ private const val UAM_BOOST_FPU_FIRST_DELAY_MIN = 60
 /** EarlyDawnSlowRise / StuckRisingSlowly: most TTs per block in any rolling 30 minutes (2026-11-28, per explicit request). */
 private const val REARM_MAX = 3
 
+/**
+ * How long a reduction is left alone before the TT 5.7 reversal may end it (2026-12-27, per explicit request). Set50 and
+ * that reversal share a band of glucose and delta where both are true, so without this a 50% can be ended on the reading
+ * that started it. See the grace test in the reversal block.
+ */
+private const val REDUCTION_END_GRACE_MINUTES = 15
+
 /** How long after Shower12 the slow-rise blocks stay out (2026-12-17, per explicit request), the same 15 minutes the SMB cap uses. */
 private const val SHOWER_BLOCK_MINUTES = 15L
 
@@ -2401,6 +2408,18 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         if (profileFunction.isProfileChangePending()) return null
         val running = (profileFunction.getProfile() as? ProfileSealed.EPS)?.value ?: return null
         return running.originalPercentage.takeIf { it < 100 }
+    }
+
+    /**
+     * True when a reduction runs and started less than [minutes] ago, so a rule that ends reductions leaves it alone
+     * (2026-12-27, per explicit request). A switch that is still pending counts as young, because the rule must wait
+     * for it to land before it can judge it. No reduction at all is not young: there is nothing to protect.
+     */
+    private fun reductionYoungerThan(minutes: Int): Boolean {
+        if (profileFunction.isProfileChangePending()) return true
+        val running = (profileFunction.getProfile() as? ProfileSealed.EPS)?.value ?: return false
+        if (running.originalPercentage >= 100) return false
+        return dateUtil.now() - running.timestamp < minutes * 60_000L
     }
 
     // True when the running profile is not a plain permanent 100% switch, or a switch is still pending (see applyCurrentProfileAt100).
@@ -9545,6 +9564,13 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             // the night needs, and a temp target is incidental to the question they ask.
             val reducedPercent = runningReductionPercent()
             if (ttMgdl == null && reducedPercent == null) return@run
+            // 2026-12-27, per explicit request: a reduction that has only just started is not ended here. Set50 block 4 fires
+            // at 7.0 mmol or less with delta -0.20 or lower, and off2 stands down at 6.0 or more with delta -0.25 or higher,
+            // so between 6.0 and 7.0 with a delta of -0.20 to -0.25 both are true at the same reading. Live 27 Dec: Set50
+            // block 4 at 23:02 (g=6.8 d=-0.23) and off2 ended it at 23:03, so the 50% ran for one minute and the
+            // acceleration weight went 0.07 -> 0.50 -> 0.45 in three minutes. The grace applies only with no temp target,
+            // which is the case this block began to read today; a temp target keeps the behaviour it always had.
+            if (ttMgdl == null && reductionYoungerThan(REDUCTION_END_GRACE_MINUTES)) return@run
             // Guard: only act on the 5.7 mmol TT. Tolerance is 0.1mmol, which intentionally reaches
             // exactly to 5.8mmol (5.7 and 5.8 are 0.1mmol apart) — CarbsStopTT5.7's own cb3 branch
             // already treats them as the same TT, so TT5.8New1/2/3 below fold into this same guard.
