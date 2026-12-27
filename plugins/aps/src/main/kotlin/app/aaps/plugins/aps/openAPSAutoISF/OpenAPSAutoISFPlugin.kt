@@ -2280,10 +2280,13 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         return ok
     }
 
-    // LowBgTierAReset lookback: true if [series] (oldest-first timestamp→mg/dL) contains a continuous
-    // stretch of at least [sustainedMinutes] entirely below [maxMgdl], with no StepsCount sample in
-    // that same wall-clock window having steps60min > [maxSteps60]. Gaps wider than [maxGapMinutes]
-    // break a streak (missing data is never "sustained low").
+    // LowBgTierAReset lookback: the end time of the LATEST continuous stretch in [series] (oldest-first
+    // timestamp→mg/dL) of at least [sustainedMinutes] entirely below [maxMgdl], with no StepsCount sample in
+    // that same wall-clock window having steps60min > [maxSteps60]; null if there is no such stretch. Gaps
+    // wider than [maxGapMinutes] break a streak (missing data is never "sustained low").
+    //
+    // The latest, not the first (2026-12-27): the caller remembers the episode it has already acted on, so an
+    // older episode must never hide a newer one behind it.
     private fun sustainedLowEpisodeWithoutHighSteps(
         series: List<Pair<Long, Double>>,
         steps: List<SC>,
@@ -2292,12 +2295,13 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         maxSteps60: Int,
         maxGapMinutes: Int = 5,
         ignoreAt: (Long) -> Boolean = { false }
-    ): Boolean {
-        if (series.size < 2) return false
+    ): Long? {
+        if (series.size < 2) return null
         val needMs = T.mins(sustainedMinutes.toLong()).msecs()
         val maxGapMs = T.mins(maxGapMinutes.toLong()).msecs()
         var streakStart = -1L
         var prevTs = -1L
+        var lastEnd: Long? = null
         fun streakQualifies(endTs: Long): Boolean {
             if (streakStart < 0L || endTs - streakStart < needMs) return false
             if (useLiveStepsOnVirtual()) {
@@ -2309,19 +2313,20 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         }
         for ((ts, mgdl) in series) {
             if (prevTs >= 0L && ts - prevTs > maxGapMs) {
-                if (streakQualifies(prevTs)) return true
+                if (streakQualifies(prevTs)) lastEnd = prevTs
                 streakStart = -1L
             }
             // 2026-10-07: a reading at an ignored time (01:00-07:00) counts as not low, so it can neither start nor extend an episode.
             if (mgdl < maxMgdl && !ignoreAt(ts)) {
                 if (streakStart < 0L) streakStart = ts
             } else {
-                if (streakQualifies(prevTs)) return true
+                if (streakQualifies(prevTs)) lastEnd = prevTs
                 streakStart = -1L
             }
             prevTs = ts
         }
-        return prevTs >= 0L && streakQualifies(prevTs)
+        if (prevTs >= 0L && streakQualifies(prevTs)) lastEnd = prevTs
+        return lastEnd
     }
 
     // Added 2026-08-23. Classifies the CURRENTLY RUNNING profile against all eight coded roles (Standard/
@@ -11336,10 +11341,11 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         }
 
         // --- LowBgTierAReset: 2026-09-02. Lookback (not live latch): if in the last 12 hours there
-        // was a continuous stretch of >10 min with loop BGL < 4.0 OR UKF1 BGL < 4.0, and during that
-        // stretch no StepsCount sample had steps60 > 1000, hard-reset both ladders to TierA.
+        // was a continuous stretch of >10 min with loop BGL < 3.7 OR UKF1 BGL < 3.7, and during that
+        // stretch no StepsCount sample had steps60 > 500, hard-reset both ladders to TierA.
         // Fires even after BG has recovered; no-op if already on A. Scan throttled to 5 min (episode
         // stays visible for up to 12h); action throttle stays 30 min inside resetStandardAndLowTiersToA.
+        // 2026-12-27: one reset per episode, see ApsAutoIsfLowEpisodeHandledAt below.
         run {
             if (!readyToRun("LowBgTierAResetScan", 5)) return@run
             markRun("LowBgTierAResetScan")
@@ -11347,32 +11353,53 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             // 2026-11-28, per explicit request: a 3 hour lookback (was 12). With 12 hours one morning low kept resetting the roles to
             // Tier A every 30 min into the evening, undoing a Tier B Standard from SetRole 87 s later (Live 28 Nov 16:44 -> 16:45).
             val from = now - T.hours(3).msecs()
-            val below4 = 72.1 /* 4.0 mmol */
+            // 2026-12-27, per explicit request: the low must now reach 3.7 mmol (was 4.0), and 60 minute steps over 500
+            // (was 1000) during the low keep the reset off. A stretch between 3.7 and 4.0 is a mild low and no longer
+            // asks for a tier drop: on 27 Dec one that never went below 3.86 reset the roles twice. The step bar is a
+            // TRAILING hour on purpose -- a low that follows a walk is explained by the walk, not by too much insulin,
+            // so no profile tier needs to change; 500 counts ordinary moving about as enough to explain it.
+            val belowLow = 66.7 /* 3.7 mmol */
+            val maxStepsDuringLow = 500
             val steps = if (useLiveStepsOnVirtual()) emptyList() else persistenceLayer.getStepsCountFromTimeToTime(from, now)
             val loopSeries = persistenceLayer.getBgReadingsDataFromTimeToTime(from, now, ascending = true)
                 .map { it.timestamp to it.value }
             // UKF1 is still smoothed over 12 hours (the filter needs that history to settle); only its last 3 hours count
             val ukf1Series = ukf1RecentHistory(12 * 60L).asReversed().filter { it.first >= from }
-            val loopHit = sustainedLowEpisodeWithoutHighSteps(loopSeries, steps, sustainedMinutes = 10, maxMgdl = below4, maxSteps60 = 1000, ignoreAt = { inHypoIgnoreWindowAt(it) })
-            val ukf1Hit = sustainedLowEpisodeWithoutHighSteps(ukf1Series, steps, sustainedMinutes = 10, maxMgdl = below4, maxSteps60 = 1000, ignoreAt = { inHypoIgnoreWindowAt(it) })
+            val loopEnd = sustainedLowEpisodeWithoutHighSteps(loopSeries, steps, sustainedMinutes = 10, maxMgdl = belowLow, maxSteps60 = maxStepsDuringLow, ignoreAt = { inHypoIgnoreWindowAt(it) })
+            val ukf1End = sustainedLowEpisodeWithoutHighSteps(ukf1Series, steps, sustainedMinutes = 10, maxMgdl = belowLow, maxSteps60 = maxStepsDuringLow, ignoreAt = { inHypoIgnoreWindowAt(it) })
             // 2026-12-25, per explicit request: from 09:00 to 22:00 only the loop glucose may act. On 25 December the loop glucose
             // never went under 4.5 all morning, while UKF1 was below 4.0 from 07:15 to 07:27 (12 min, bottom 3.54), and the reset at
             // 09:34:46 took a manually chosen tier C off 107 seconds after it was set. UKF1 still counts outside those hours, where a
             // smoothed low is the better guard. The window is tested against the time of the reset, not the time of the low, so an
             // overnight UKF1 dip cannot reach into the day either. A true low later still resets the tier, as it should.
             val ukf1Counts = !isTimeBetween(9, 0, 22, 0)
-            if (loopHit || (ukf1Hit && ukf1Counts)) {
+            val loopHit = loopEnd != null
+            val ukf1Hit = ukf1End != null
+            // 2026-12-27, per explicit request: one reset per low episode. The scan is a lookback, so one low stays
+            // visible for the whole three hours, and a reset that changes nothing never spends its 30 minute throttle --
+            // the "roles are already Tier A" test in resetRolesToTierA comes before the throttle test. So an old low sat
+            // armed and struck down the next tier that appeared. Live 27 Dec: the low ended 09:46, the reset acted at
+            // 10:18, DayTierBFloor went on at 11:51, and the scan at 11:57 took it off again on that same 09:46 low.
+            // The end of an episode that has been dealt with is saved here, and a later scan skips any episode that ends
+            // at or before it. A newer low ends later, so it still resets the roles as before.
+            val episodeEnd = listOfNotNull(loopEnd, ukf1End?.takeIf { ukf1Counts }).maxOrNull()
+            if (episodeEnd != null && episodeEnd > preferences.get(LongKey.ApsAutoIsfLowEpisodeHandledAt)) {
                 val via = when {
                     loopHit && ukf1Hit && ukf1Counts -> "loop+UKF1"
                     loopHit -> "loop"
                     else -> "UKF1"
                 }
-                resetStandardAndLowTiersToA(
-                    reason = "LowBgTierAReset (<4.0mmol >10min in 3h, steps60<=1000 during low, via $via)",
+                // Read before the reset, because the reset marks the throttle itself. An episode held back by the
+                // throttle stays unhandled, so the next scan tries it again; one where the throttle was ready and
+                // nothing changed had nothing to change, and counts as handled.
+                val throttleWasReady = readyToRun("LowBgTierAReset", 30)
+                val acted = resetStandardAndLowTiersToA(
+                    reason = "LowBgTierAReset (<3.7mmol >10min in 3h, steps60<=500 during low, via $via)",
                     note = "TierARst",
                     throttleKey = "LowBgTierAReset",
                     throttleMinutes = 30
                 )
+                if (acted || throttleWasReady) preferences.put(LongKey.ApsAutoIsfLowEpisodeHandledAt, episodeEnd)
             }
         }
 
