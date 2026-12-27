@@ -6297,16 +6297,33 @@ open class OpenAPSAutoISFPlugin(
             if (switchPending) {
                 aapsLogger.debug(LTag.APS, "StuckRisingSlowly: a profile switch is pending - no profile write this cycle")
             } else {
+                // 2026-12-28, per explicit request: a Low role profile goes to Standard before the boost, the order
+                // PodChangeHighPP130 already uses. The lift above runs only while a 50% is recent, so on 28 December at 09:05 the
+                // 3426 app boosted Profile70 itself: Low at 130% had ISF 5.56 and IC 5.31, against Standard's own 5.20 and 4.50 at
+                // 100%, so a block that asked for more insulin gave less than a plain switch would have. HighPP130Off moved it at
+                // 09:11, six minutes later, and only because its third exit catches any boost that has no temp target. The switch
+                // itself refuses while a reduction runs (see reductionHolds in switchToRoleAtSharedTier), so no reduction is cut
+                // short here. The name it lands on is carried into the percent write, for the reason
+                // switchToStandardAtSharedTierName gives.
+                var boostName = ""
                 if (statesOn && store.inState("LowBG", "50recent")) {
                     val liftName = set50StandardName(now, minuteOfDay) ?: restorationProfileName()
                     if (!writeNamedPercent(now, liftName, 100, 0, "AutoISF: SRSl off 50", endsReduction = true)) {
                         aapsLogger.debug(LTag.APS, "StuckRisingSlowly did not write the 100% profile switch")
                     }
                     if (store.hasStateValues("LowBG")) store.setState("LowBG", "NO50rec")
+                } else if (runningOnLowLadder(
+                        profileFunction.getOriginalProfileName(),
+                        preferences.get(StringKey.ApsAutoIsfLowProfileName).trim(),
+                        lowLadderNames(),
+                    )
+                ) {
+                    boostName = switchToStandardAtSharedTierName(now, automation = "StuckRisingSlowly")
+                    if (boostName.isNotBlank() && store.hasStateValues("LowBG")) store.setState("LowBG", "NO50rec")
                 }
-                if (writeProfilePercent(SLOW_RISE_PERCENT, SLOW_RISE_PERCENT_MINUTES, "StuckRisingSlowly")) {
-                    carePortalNote("SR130")
-                }
+                val boosted = if (boostName.isBlank()) writeProfilePercent(SLOW_RISE_PERCENT, SLOW_RISE_PERCENT_MINUTES, "StuckRisingSlowly")
+                else writeNamedPercent(now, boostName, SLOW_RISE_PERCENT, SLOW_RISE_PERCENT_MINUTES, "AutoISF: StuckRisingSlowly")
+                if (boosted) carePortalNote("SR130")
             }
             sendAutoSms("StuckRisingSlowly Acce", noteTag = true)
             carePortalNote("SRSl", smsText = lastSmsText)
@@ -7502,10 +7519,18 @@ open class OpenAPSAutoISFPlugin(
     // alone. [evenOnSteroid] is for the deliberate ones: StepsSteroidsOff (it ends steroids), the MJ buttons and the Standard/Low codes.
     // 2026-12-25, per explicit request: it now reports whether the switch was allowed to go ahead, so a caller can tell that it
     // refused. `basalUpMorningShouldFire`'s caller wrote its note and burnt its four hour mark on a morning with no switch at all.
-    private suspend fun switchToStandardAtSharedTier(now: Long, minutes: Int = 0, evenOnSteroid: Boolean = false, automation: String): Boolean {
+    private suspend fun switchToStandardAtSharedTier(now: Long, minutes: Int = 0, evenOnSteroid: Boolean = false, automation: String): Boolean =
+        switchToStandardAtSharedTierName(now, minutes, evenOnSteroid, automation).isNotBlank()
+
+    /**
+     * The Standard name the switch landed on, or "" when nothing was switched. A caller needs the name when it writes a timed
+     * percent straight after: `profileFunction.getOriginalProfileName()` reads the EFFECTIVE profile switch, which still names
+     * the old profile at that instant, so an unnamed write would put the old profile back over the switch just made.
+     */
+    private suspend fun switchToStandardAtSharedTierName(now: Long, minutes: Int = 0, evenOnSteroid: Boolean = false, automation: String): String {
         if (!evenOnSteroid && steroidManaged()) {
             aapsLogger.debug(LTag.APS, "switchToStandardAtSharedTier: Steroid profile ${profileFunction.getOriginalProfileName()} runs - left as it is")
-            return false
+            return ""
         }
         return switchToRoleAtSharedTier(now, toLow = false, note = "AutoISF: $automation", minutes = minutes)
     }
@@ -7719,19 +7744,19 @@ open class OpenAPSAutoISFPlugin(
             states().inState("Steroids", "SteroidsON")
     }
 
-    private suspend fun switchToRoleAtSharedTier(now: Long, toLow: Boolean, note: String, minutes: Int = 0): Boolean {
-        if (reductionHolds(false, note)) return false
+    private suspend fun switchToRoleAtSharedTier(now: Long, toLow: Boolean, note: String, minutes: Int = 0): String {
+        if (reductionHolds(false, note)) return ""
         val lowRungs = lowLadderNames()
         val standardRungs = standardLadderNames()
         val lowCurrent = preferences.get(StringKey.ApsAutoIsfLowProfileName).trim()
         val standardCurrent = preferences.get(StringKey.ApsAutoIsfStandardProfileName).trim()
         val running = profileFunction.getOriginalProfileName()
         val index = sourceRoleRung(standardCurrent, lowCurrent, roleRunningName(running), standardRungs, lowRungs)
-        if (index < 0) return false
+        if (index < 0) return ""
         val (newLow, newStandard) = sharedRungNames(index, lowRungs, standardRungs, lowCurrent,
-            preferences.get(StringKey.ApsAutoIsfStandardTierAProfileName).trim(), standardCurrent) ?: return false
-        val store = profileRepository.profile.value ?: return false
-        if (store.getSpecificProfile(newLow) == null || store.getSpecificProfile(newStandard) == null) return false
+            preferences.get(StringKey.ApsAutoIsfStandardTierAProfileName).trim(), standardCurrent) ?: return ""
+        val store = profileRepository.profile.value ?: return ""
+        if (store.getSpecificProfile(newLow) == null || store.getSpecificProfile(newStandard) == null) return ""
         val target = if (toLow) newLow else newStandard
         // The same base name may still be at 50/120% or have a pending expiry; those still switch. When it already runs permanently at
         // 100% it switches only if the role names change, since the effective-profile event writes them (2026-11-22).
@@ -7739,7 +7764,7 @@ open class OpenAPSAutoISFPlugin(
         // 2026-12-15: a switch to MJ's Standard tier A profile goes back to the usual one when MJ ends in the day (see mjEndedSwitchBack)
         if (switched && !toLow && index == 0 && minutes == 0 && mjTierLimitOn())
             preferences.put(LongNonKey.ApsAutoIsfMjStandardSwitchAt, now)
-        return switched
+        return if (switched) target else ""
     }
 
     /**
@@ -7756,7 +7781,7 @@ open class OpenAPSAutoISFPlugin(
         if (running.profileName != mjTierA || abs(running.timestamp - switchAt) > 60_000L) return
         applyMjStandardTierA()   // MJ is off now: Standard tier A goes back to the usual profile
         if (preferences.get(StringKey.ApsAutoIsfStandardTierAProfileName).trim() == mjTierA) return
-        if (switchToRoleAtSharedTier(now, toLow = false, note = "AutoISF: $automation back to Standard tier A"))
+        if (switchToRoleAtSharedTier(now, toLow = false, note = "AutoISF: $automation back to Standard tier A").isNotBlank())
             aapsLogger.info(LTag.APS, "$automation: back to Standard tier A")
     }
 
@@ -7968,7 +7993,7 @@ open class OpenAPSAutoISFPlugin(
             if (prevLow.isNotBlank() && store.getSpecificProfile(prevLow) != null) preferences.put(StringKey.ApsAutoIsfLowProfileName, prevLow)
             preferences.put(StringKey.ApsAutoIsfStandardProfileName, prevStandard)
             steroidRunning || switchToStandardFor(prevStandard, 0, now, "AutoISF: activity off", reassertSame = true)
-        } else steroidRunning || switchToRoleAtSharedTier(now, toLow = false, note = "AutoISF: activity off")
+        } else steroidRunning || switchToRoleAtSharedTier(now, toLow = false, note = "AutoISF: activity off").isNotBlank()
         if (!restored) return
         preferences.put(StringNonKey.ApsAutoIsfActivityPrevRung, "")
         preferences.put(StringNonKey.ApsAutoIsfActivityPrevLowRole, "")
