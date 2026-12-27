@@ -171,6 +171,7 @@ autoisf_loop_every_minute|BooleanKey|true
 autoisf_low70_profile_name|StringKey|true
 autoisf_low80_profile_name|StringKey|true
 autoisf_low90_profile_name|StringKey|true
+autoisf_low_episode_handled_at|LongNonKey|false
 autoisf_low_profile_name|StringKey|true
 autoisf_low_rebound_guard_enabled|BooleanKey|true
 autoisf_meal_bolus_in_smb_cap|BooleanKey|true
