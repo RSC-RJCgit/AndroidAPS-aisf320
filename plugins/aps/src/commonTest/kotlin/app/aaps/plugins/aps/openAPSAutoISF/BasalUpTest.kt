@@ -138,6 +138,17 @@ class BasalUpTest {
         assertTrue(morning())
     }
 
+    /**
+     * 2026-12-26: the gate needs HP1 at or above the SMB target offset, not the old fixed 6.0 mmol/L, so the
+     * same HP1 opens it under one target and not under another. No run yet (0.0) keeps it closed.
+     */
+    @Test
+    fun morningFollowsTheTargetOffset() {
+        assertTrue(morning(hp1 = 6.4, targetBgOffsetMmol = 6.0))
+        assertFalse(morning(hp1 = 6.4, targetBgOffsetMmol = 6.5))
+        assertFalse(morning(hp1 = 6.4, targetBgOffsetMmol = 0.0))
+    }
+
     @Test
     fun morningPathStaysClosedWhenItIsNotNeededOrNotSafe() {
         assertFalse(morning(mjGateOpen = true))             // normal BasalUp decides

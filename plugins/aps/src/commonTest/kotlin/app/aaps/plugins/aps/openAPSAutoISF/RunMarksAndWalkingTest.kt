@@ -79,6 +79,34 @@ class RunMarksAndWalkingTest {
         assertEquals(2.0, stillFull.microBolus, 0.001)
     }
 
+    /**
+     * 2026-12-26: the cut compares the prediction with the SMB target offset, not the old fixed 6.5 mmol/L.
+     * A prediction of 6.0 was always cut before; now it depends on where the loop is aiming.
+     */
+    @Test
+    fun littleWalkingFollowsTheTargetOffset() {
+        val underOffset = littleWalkingSmbCut(
+            1.0, 2.0, hour = 12, steps5 = 11, steps15 = 0, steps30 = 0, steps60 = 0,
+            hypoPrediction2 = 6.0, targetBgOffsetMmol = 6.5
+        )
+        val overOffset = littleWalkingSmbCut(
+            1.0, 2.0, hour = 12, steps5 = 11, steps15 = 0, steps30 = 0, steps60 = 0,
+            hypoPrediction2 = 6.0, targetBgOffsetMmol = 5.5
+        )
+        assertEquals(0.75, underOffset.microBolus, 0.001)
+        assertEquals(1.0, overOffset.microBolus, 0.001)
+    }
+
+    /** No run yet after a restart means no offset, which keeps the cut off rather than cutting everything. */
+    @Test
+    fun littleWalkingStaysOffWithNoOffsetYet() {
+        val noOffset = littleWalkingSmbCut(
+            1.0, 2.0, hour = 12, steps5 = 11, steps15 = 0, steps30 = 0, steps60 = 0,
+            hypoPrediction2 = 4.0, targetBgOffsetMmol = 0.0
+        )
+        assertEquals(1.0, noOffset.microBolus, 0.001)
+    }
+
     @Test
     fun aRecentBoostPutsTheUncappedSmbBack() {
         val result = fastRiseBoostRestore(

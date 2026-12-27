@@ -579,6 +579,15 @@ internal fun walkingRiseScale(bgMgdl: Double, deltaMgdl: Double, shortDeltaMgdl:
 
 internal fun hp2BlocksSmb(hp2Mmol: Double, limitMmol: Double): Boolean = limitMmol > 0.0 && hp2Mmol < limitMmol
 
+/**
+ * The limit Rule A compares HP2 against (2026-12-26, per explicit request). The preference is only an on and off
+ * switch now: 0 or less keeps Rule A off, as it always did, and any other value arms the rule with the TRUE TARGET
+ * as the limit. Rule A blocks the SMB outright, so it asks whether the prediction is under the target itself, not
+ * under the SMB target offset, which is only what an SMB has to clear.
+ */
+internal fun hp2NoSmbLimitMmol(preferenceMmol: Double, trueTargetMmol: Double): Double =
+    if (preferenceMmol > 0.0) trueTargetMmol else 0.0
+
 internal fun hypoPrediction2Mmol(bg: Double, shortDelta: Double, rawDelta5: Double, iob: Double, cob: Double): Double {
     val mmol = 18.0182
     return (bg / mmol - iob) +
@@ -2147,9 +2156,7 @@ class DetermineBasalAutoISF(
         val targetBgOffsetMmol = offset.targetBgOffset / 18.0182
         // Read back by the plugin for the BsUpAM gate, which runs outside this function.
         lastTargetBgOffsetMgdl = offset.targetBgOffset
-        // Rule A keeps its preference as an on and off switch only: any value above 0 arms the rule, and the limit itself
-        // is the true target. A preference of 0 still turns Rule A off, as it always did.
-        val hp2LimitMmol = if (hp2NoSmbBelowMmol > 0.0) trueTargetMmol else 0.0
+        val hp2LimitMmol = hp2NoSmbLimitMmol(hp2NoSmbBelowMmol, trueTargetMmol)
         val ruleARiseExempt = ruleARiseAllowed && bg >= 108.1 /* 6.0 mmol */ &&
             glucose_status.delta >= 5.4 /* 0.3 mmol */ && glucose_status.shortAvgDelta >= 5.4 &&
             glucose_status.longAvgDelta >= 3.6 /* 0.2 mmol */ && minGuardBG >= 90.1 /* 5.0 mmol */

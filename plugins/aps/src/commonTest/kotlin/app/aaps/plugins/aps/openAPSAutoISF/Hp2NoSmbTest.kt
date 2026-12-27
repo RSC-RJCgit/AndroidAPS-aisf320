@@ -1,6 +1,7 @@
 package app.aaps.plugins.aps.openAPSAutoISF
 
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -23,5 +24,24 @@ class Hp2NoSmbTest {
     @Test
     fun zeroTurnsItOff() {
         assertFalse(hp2BlocksSmb(2.0, 0.0))
+    }
+
+    /**
+     * 2026-12-26: the preference no longer sets the limit, it only switches the rule on. The limit is the true
+     * target, so the same prediction can be blocked under one target and allowed under another.
+     */
+    @Test
+    fun theLimitIsTheTrueTargetWhileTheRuleIsOn() {
+        assertEquals(5.4, hp2NoSmbLimitMmol(5.0, 5.4), 0.001)
+        assertEquals(5.0, hp2NoSmbLimitMmol(0.1, 5.0), 0.001)
+        assertTrue(hp2BlocksSmb(5.2, hp2NoSmbLimitMmol(5.0, 5.4)))
+        assertFalse(hp2BlocksSmb(5.2, hp2NoSmbLimitMmol(5.0, 5.0)))
+    }
+
+    /** A preference of 0 still turns Rule A off, whatever the target is. */
+    @Test
+    fun aPreferenceOfZeroStillTurnsTheRuleOff() {
+        assertEquals(0.0, hp2NoSmbLimitMmol(0.0, 5.4), 0.001)
+        assertFalse(hp2BlocksSmb(2.0, hp2NoSmbLimitMmol(0.0, 5.4)))
     }
 }
