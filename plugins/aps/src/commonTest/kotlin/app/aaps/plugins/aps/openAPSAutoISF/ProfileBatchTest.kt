@@ -13,23 +13,35 @@ class ProfileBatchTest {
     fun tenMinutesUnder4Qualifies() {
         val start = 0L
         val series = (0..12).map { start + it * 60_000L to 70.0 }
-        assertTrue(sustainedLowEpisode(series, emptyList(), sustainedMinutes = 10, maxMgdl = 72.1, maxSteps60 = 1000))
+        // The end of the episode, which is the last reading in it (2026-12-27).
+        assertEquals(12 * 60_000L, sustainedLowEpisode(series, emptyList(), sustainedMinutes = 10, maxMgdl = 72.1, maxSteps60 = 1000))
+    }
+
+    @Test
+    fun theLatestEpisodeIsTheOneReported() {
+        // Two episodes of 12 minutes each, 0-12 min and 40-52 min, with normal glucose between them. The caller
+        // remembers the episode it has acted on, so the later one must win or a new low would hide behind an old one.
+        val series = (0..60).map { minute ->
+            val low = minute <= 12 || minute in 40..52
+            minute * 60_000L to if (low) 70.0 else 110.0
+        }
+        assertEquals(52 * 60_000L, sustainedLowEpisode(series, emptyList(), sustainedMinutes = 10, maxMgdl = 72.1, maxSteps60 = 1000))
     }
 
     @Test
     fun ignoredTimesNeverFormAnEpisode() {
         val series = (0..12).map { it * 60_000L to 70.0 }
-        assertFalse(sustainedLowEpisode(series, emptyList(), sustainedMinutes = 10, maxMgdl = 72.1, maxSteps60 = 1000, ignoreAt = { true }))
+        assertNull(sustainedLowEpisode(series, emptyList(), sustainedMinutes = 10, maxMgdl = 72.1, maxSteps60 = 1000, ignoreAt = { true }))
         // A daytime episode after an ignored overnight stretch still counts.
         val mixed = (0..30).map { it * 60_000L to 70.0 }
-        assertTrue(sustainedLowEpisode(mixed, emptyList(), sustainedMinutes = 10, maxMgdl = 72.1, maxSteps60 = 1000, ignoreAt = { it < 10 * 60_000L }))
+        assertEquals(30 * 60_000L, sustainedLowEpisode(mixed, emptyList(), sustainedMinutes = 10, maxMgdl = 72.1, maxSteps60 = 1000, ignoreAt = { it < 10 * 60_000L }))
     }
 
     @Test
     fun highStepsBlockTheLowEpisode() {
         val series = (0..12).map { it * 60_000L to 70.0 }
         val steps = listOf(6 * 60_000L to 1500)
-        assertFalse(sustainedLowEpisode(series, steps, sustainedMinutes = 10, maxMgdl = 72.1, maxSteps60 = 1000))
+        assertNull(sustainedLowEpisode(series, steps, sustainedMinutes = 10, maxMgdl = 72.1, maxSteps60 = 1000))
     }
 
     @Test

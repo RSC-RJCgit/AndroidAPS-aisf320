@@ -2,8 +2,12 @@ package app.aaps.plugins.aps.openAPSAutoISF
 
 import app.aaps.core.data.configuration.Constants
 
-// True when [series] (oldest first) stays under [maxMgdl] for [sustainedMinutes]
-// with no gap over [maxGapMinutes], and no step sample in that stretch is over [maxSteps60].
+// The end time of the LATEST stretch in [series] (oldest first) that stays under [maxMgdl] for
+// [sustainedMinutes] with no gap over [maxGapMinutes], and where no step sample in that stretch is over
+// [maxSteps60]; null when there is no such stretch.
+//
+// The latest, not the first (2026-12-27): the caller remembers the episode it has already acted on, so an
+// older episode must never hide a newer one behind it.
 internal fun sustainedLowEpisode(
     series: List<Pair<Long, Double>>,
     steps60At: List<Pair<Long, Int>>,
@@ -12,31 +16,33 @@ internal fun sustainedLowEpisode(
     maxSteps60: Int,
     maxGapMinutes: Int = 5,
     ignoreAt: (Long) -> Boolean = { false },
-): Boolean {
-    if (series.size < 2) return false
+): Long? {
+    if (series.size < 2) return null
     val needMs = sustainedMinutes * 60_000L
     val maxGapMs = maxGapMinutes * 60_000L
     var streakStart = -1L
     var previous = -1L
+    var lastEnd: Long? = null
     fun qualifies(end: Long): Boolean {
         if (streakStart < 0L || end - streakStart < needMs) return false
         return steps60At.none { it.first in streakStart..end && it.second > maxSteps60 }
     }
     for ((ts, mgdl) in series) {
         if (previous >= 0L && ts - previous > maxGapMs) {
-            if (qualifies(previous)) return true
+            if (qualifies(previous)) lastEnd = previous
             streakStart = -1L
         }
         // A reading at an ignored time counts as not low, so it can neither start nor extend an episode.
         if (mgdl < maxMgdl && !ignoreAt(ts)) {
             if (streakStart < 0L) streakStart = ts
         } else {
-            if (qualifies(previous)) return true
+            if (qualifies(previous)) lastEnd = previous
             streakStart = -1L
         }
         previous = ts
     }
-    return previous >= 0L && qualifies(previous)
+    if (previous >= 0L && qualifies(previous)) lastEnd = previous
+    return lastEnd
 }
 
 internal enum class ProfileBatchSlot { LOW_A, LOW_B, LOW_C, STD_A, STD_B, STD_C, OTHER }

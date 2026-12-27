@@ -165,7 +165,7 @@ private const val COMPRESSION_RELEASE_MGDL = 77.5 /* 4.3 mmol */
 
 private const val MEAL_BOOST_CAP_MINUTES = 45
 
-/** How far back LowBgTierAReset looks for a low of more than 10 min below 4.0 (2026-11-28, per explicit request: 3 h, was 12 h). */
+/** How far back LowBgTierAReset looks for a low of more than 10 min below 3.7 (2026-11-28, per explicit request: 3 h, was 12 h). */
 private const val LOW_BG_TIER_A_LOOKBACK_MS = 3 * 3_600_000L
 
 /** How long after Shower12 the slow-rise blocks stay out (2026-12-17, per explicit request), the same 15 minutes the SMB cap uses. */
@@ -3810,12 +3810,17 @@ open class OpenAPSAutoISFPlugin(
         val loopSeries = persistenceLayer.getBgReadingsDataFromTimeToTime(from, now, ascending = true)
             .map { it.timestamp to it.value }
         // 2026-10-07: readings between 01:00 and 07:00 do not count toward an episode, so an overnight compression low
-        // cannot trigger this reset later in the lookback. Episodes with 60 minute steps over 1000 are already skipped.
+        // cannot trigger this reset later in the lookback. Episodes with 60 minute steps over 500 are already skipped.
         val zone = AppTimeZone.current()
         val overnight = { ts: Long -> Instant.fromEpochMilliseconds(ts).toLocalDateTime(zone).let { inHypoIgnoreWindow(it.hour * 60 + it.minute) } }
-        val loopHit = sustainedLowEpisode(loopSeries, steps, sustainedMinutes = 10, maxMgdl = 72.1, maxSteps60 = 1000, ignoreAt = overnight)
+        // 2026-12-27, per explicit request: the low must now reach 3.7 mmol (was 4.0), and 60 minute steps over 500
+        // (was 1000) during the low keep the reset off. A stretch between 3.7 and 4.0 is a mild low and no longer asks
+        // for a tier drop: on 27 Dec one that never went below 3.86 reset the roles twice. The step bar is a TRAILING
+        // hour on purpose -- a low that follows a walk is explained by the walk, not by too much insulin, so no profile
+        // tier needs to change; 500 counts ordinary moving about as enough to explain it.
+        val loopEnd = sustainedLowEpisode(loopSeries, steps, sustainedMinutes = 10, maxMgdl = 66.7, maxSteps60 = 500, ignoreAt = overnight)
         // UKF1 is still smoothed over 12 hours (the filter needs that history to settle); only its last 3 hours count here
-        val ukfHit = sustainedLowEpisode(ukf1Series(now).filter { it.first >= from }, steps, sustainedMinutes = 10, maxMgdl = 72.1, maxSteps60 = 1000, ignoreAt = overnight)
+        val ukfEnd = sustainedLowEpisode(ukf1Series(now).filter { it.first >= from }, steps, sustainedMinutes = 10, maxMgdl = 66.7, maxSteps60 = 500, ignoreAt = overnight)
         // 2026-12-25, per explicit request: from 09:00 to 22:00 only the loop glucose may act. On 25 December the loop glucose never
         // went under 4.5 all morning, while UKF1 was below 4.0 from 07:15 to 07:27 (12 min, bottom 3.54), and the reset at 09:34:46
         // took a manually chosen tier C off 107 seconds after it was set. UKF1 still counts outside those hours, where a smoothed low
@@ -3823,9 +3828,26 @@ open class OpenAPSAutoISFPlugin(
         // cannot reach into the day either. A true low later still resets the tier, as it should.
         val minuteNow = Instant.fromEpochMilliseconds(now).toLocalDateTime(zone).let { it.hour * 60 + it.minute }
         val ukfCounts = minuteNow < 9 * 60 || minuteNow >= 22 * 60
-        if ((loopHit || (ukfHit && ukfCounts)) && resetToRung(now, 0, runMarks.ready(RunMark.LOW_BG_TIER_A, 30, now), "LowBgTierAReset")) {
-            runMarks.mark(RunMark.LOW_BG_TIER_A, now)
-            aapsLogger.debug(LTag.APS, "Low BG tier A reset loop=$loopHit ukf=$ukfHit")
+        val loopHit = loopEnd != null
+        val ukfHit = ukfEnd != null
+        // 2026-12-27, per explicit request: one reset per low episode. The scan is a lookback, so one low stays visible for
+        // the whole three hours, and a reset that changes nothing never spends its 30 minute throttle -- the "roles are
+        // already Tier A" test comes before the throttle test. So an old low sat armed and struck down the next tier that
+        // appeared. Live 27 Dec: the low ended 09:46, the reset acted at 10:18, DayTierBFloor went on at 11:51, and the scan
+        // at 11:57 took it off again on that same 09:46 low. The end of an episode that has been dealt with is saved here,
+        // and a later scan skips any episode that ends at or before it. A newer low ends later, so it still acts.
+        val episodeEnd = listOfNotNull(loopEnd, ukfEnd?.takeIf { ukfCounts }).maxOrNull()
+        if (episodeEnd != null && episodeEnd > preferences.get(LongNonKey.ApsAutoIsfLowEpisodeHandledAt)) {
+            // Read before the reset, because the reset spends the throttle. An episode held back by the throttle stays
+            // unhandled, so the next scan tries it again; one where the throttle was ready and nothing changed had nothing
+            // to change, and counts as handled.
+            val throttleWasReady = runMarks.ready(RunMark.LOW_BG_TIER_A, 30, now)
+            val acted = resetToRung(now, 0, throttleWasReady, "LowBgTierAReset")
+            if (acted) {
+                runMarks.mark(RunMark.LOW_BG_TIER_A, now)
+                aapsLogger.debug(LTag.APS, "Low BG tier A reset loop=$loopHit ukf=$ukfHit")
+            }
+            if (acted || throttleWasReady) preferences.put(LongNonKey.ApsAutoIsfLowEpisodeHandledAt, episodeEnd)
         }
     }
 

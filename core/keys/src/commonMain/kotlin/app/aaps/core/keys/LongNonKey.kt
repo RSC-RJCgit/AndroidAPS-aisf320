@@ -126,6 +126,10 @@ enum class LongNonKey(
     // Hypo-alarm time the alarm role revert has already acted on. Local only.
     ApsAutoIsfAlarmRevertHandledAt("autoisf_alarm_revert_handled_at", 0L, exportable = false),
 
+    // 2026-12-27: end time of the low episode LowBgTierAReset has already acted on, so it resets once per episode and
+    // cannot strike down a tier set later on the strength of a low it has already dealt with. Local only.
+    ApsAutoIsfLowEpisodeHandledAt("autoisf_low_episode_handled_at", 0L, exportable = false),
+
     // 2026-10-08: time of the last "compression suspected" note (sharp, clean fall in the raw readings) and of the last
     // "compression confirmed" note (a sharp rebound after it). Notes only; nothing in dosing reads them. Local only.
     // 2026-10-08: set once, the first time the loop is seen running at 1-minute intervals; the one-time revert of the
