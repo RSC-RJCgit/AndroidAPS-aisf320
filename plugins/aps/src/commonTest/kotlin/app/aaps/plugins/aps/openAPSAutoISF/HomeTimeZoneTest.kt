@@ -1,7 +1,5 @@
 package app.aaps.plugins.aps.openAPSAutoISF
 
-import kotlinx.datetime.DayOfWeek
-import kotlinx.datetime.isoDayNumber
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -57,15 +55,6 @@ class HomeTimeZoneTest {
     fun aTripToAnotherZoneIsStillAway() {
         // Perth keeps one offset all year, so neither Adelaide offset is among them
         assertFalse(inHomeZone(listOf(PERTH, PERTH), ADELAIDE_WINTER))
-    }
-
-    @Test
-    fun mondayToThursdayOnly() {
-        assertTrue(isMondayToThursday(DayOfWeek.MONDAY.isoDayNumber))
-        assertTrue(isMondayToThursday(DayOfWeek.THURSDAY.isoDayNumber))
-        assertFalse(isMondayToThursday(DayOfWeek.FRIDAY.isoDayNumber))
-        assertFalse(isMondayToThursday(DayOfWeek.SATURDAY.isoDayNumber))
-        assertFalse(isMondayToThursday(DayOfWeek.SUNDAY.isoDayNumber))
     }
 
     @Test

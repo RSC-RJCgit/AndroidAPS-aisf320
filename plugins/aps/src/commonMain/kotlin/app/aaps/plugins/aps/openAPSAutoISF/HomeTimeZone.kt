@@ -40,9 +40,3 @@ internal const val HOME_ZONE_SAMPLE_AHEAD_DAYS = 182L
  */
 internal fun inHomeZone(zoneOffsetsMs: List<Long>, homeOffsetMs: Long?): Boolean =
     homeOffsetMs == null || homeOffsetMs in zoneOffsetsMs
-
-/**
- * True Monday to Thursday. [isoDayOfWeek] is the ISO number, Monday 1 to Sunday 7, as `kotlinx.datetime.DayOfWeek`
- * gives it. The 3426 app counts days the Calendar way instead (Sunday 1), so the two versions of this check differ.
- */
-internal fun isMondayToThursday(isoDayOfWeek: Int): Boolean = isoDayOfWeek in 1..4

@@ -25,6 +25,7 @@ class ExitsTest {
         assertEquals("off2", tt57FullExit(
             ready = true,
             ttMgdl = 5.7 * 18.0182,
+            reducedPercent = null,
             bg = 110.0,
             delta = 0.0,
             shortDelta = 0.0,
@@ -41,7 +42,7 @@ class ExitsTest {
     @Test
     fun tt57Off3NeedsBg5() {
         fun off3At(bg: Double) = tt57FullExit(
-            ready = true, ttMgdl = 5.7 * 18.0182, bg = bg, delta = 2.0, shortDelta = 0.0,
+            ready = true, ttMgdl = 5.7 * 18.0182, reducedPercent = null, bg = bg, delta = 2.0, shortDelta = 0.0,
             longDelta = 0.0, iob = 0.5, cob = 0.0, ukfDelta5 = 2.0, steps15 = 0, steps30 = 0, steps60 = 0,
         )
         assertNull(off3At(4.8 * 18.0182))
@@ -51,10 +52,26 @@ class ExitsTest {
     @Test
     fun tt57LightExitWhenTheFullOnesMiss() {
         assertNull(tt57FullExit(
-            ready = true, ttMgdl = 5.7 * 18.0182, bg = 150.0, delta = -20.0, shortDelta = -20.0,
+            ready = true, ttMgdl = 5.7 * 18.0182, reducedPercent = null, bg = 150.0, delta = -20.0, shortDelta = -20.0,
             longDelta = 0.0, iob = 1.0, cob = 0.0, ukfDelta5 = -9999.0, steps15 = 0, steps30 = 0, steps60 = 0,
         ))
         assertEquals("N2", tt57LightExit(ready = true, ttMgdl = 5.7 * 18.0182, bg = 150.0, iob = 1.0, cob = 0.0, mildConfirmed = false))
+    }
+
+    @Test
+    fun theFullExitAlsoRunsOnAReductionWithNoTarget() {
+        fun exitAt(ttMgdl: Double?, reducedPercent: Int?) = tt57FullExit(
+            ready = true, ttMgdl = ttMgdl, reducedPercent = reducedPercent, bg = 110.0, delta = 0.0, shortDelta = 0.0,
+            longDelta = 0.0, iob = 1.0, cob = 0.0, ukfDelta5 = -9999.0, steps15 = 0, steps30 = 0, steps60 = 0,
+        )
+        // A 50% running with no temp target is what Set50 leaves behind, and off2 must be read
+        assertEquals("off2", exitAt(ttMgdl = null, reducedPercent = 50))
+        // No target and no reduction: nothing to end
+        assertNull(exitAt(ttMgdl = null, reducedPercent = null))
+        // A boost is never a reduction, so the caller passes null and the exit stays shut
+        assertNull(exitAt(ttMgdl = null, reducedPercent = null))
+        // A target at another value keeps the exit shut, even with a reduction running
+        assertNull(exitAt(ttMgdl = 6.5 * 18.0182, reducedPercent = 50))
     }
 
     @Test

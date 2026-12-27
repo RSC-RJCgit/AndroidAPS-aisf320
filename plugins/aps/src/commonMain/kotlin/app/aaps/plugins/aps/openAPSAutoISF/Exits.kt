@@ -18,11 +18,16 @@ internal fun ttNear(ttMgdl: Double, targetMmol: Double, toleranceMmol: Double): 
 internal fun batteryOver1ShouldFire(ready: Boolean, running: String, safetyName: String, batteryPercent: Int?): Boolean =
     ready && safetyName.isNotBlank() && running == safetyName && batteryPercent != null && batteryPercent > 1
 
-// Full recovery from the 5.7 mmol temp target. off2 is checked first.
+// Full recovery from the 5.7 mmol temp target, or from a reduction below 100% with no temp target at all (2026-12-27, per
+// explicit request). Set50 sets no temp target, so this exit used to return at once on every cycle of a Set50 night and not one
+// of off1-off5 was ever read, while Usual2forTH, the 50%'s own reversion, is daytime only. These are the recovery tests the
+// night needs, and a temp target is incidental to the question they ask. See the 3426 copy for the live case.
+// [reducedPercent] is the percentage of a reduction that runs now, or null when none does. off2 is checked first.
 // A missing UKF delta must be passed as -9999 so off3 stays closed.
 internal fun tt57FullExit(
     ready: Boolean,
     ttMgdl: Double?,
+    reducedPercent: Int?,
     bg: Double,
     delta: Double,
     shortDelta: Double,
@@ -34,7 +39,10 @@ internal fun tt57FullExit(
     steps30: Int,
     steps60: Int,
 ): String? {
-    if (!ready || ttMgdl == null || !ttNear(ttMgdl, 5.7, 0.1)) return null
+    if (!ready) return null
+    // A temp target at another value keeps this exit closed, even with a reduction running: that target has its own job.
+    if (ttMgdl != null && !ttNear(ttMgdl, 5.7, 0.1)) return null
+    if (ttMgdl == null && reducedPercent == null) return null
     val off2 = bg >= 108.1 && delta >= -4.50 && shortDelta >= -4.50
     // 2026-11-22, per explicit request: floor 5.0 mmol (90.1, was 4.5). Live's 183 off3 resets since Aug: 136 at BG 4.5-5.0, after which
     // BG fell below 4.5 within an hour 12.5% of the time and Set50 fired again within 30 min 27 times (the overnight 50% <-> 100% flip-flop).

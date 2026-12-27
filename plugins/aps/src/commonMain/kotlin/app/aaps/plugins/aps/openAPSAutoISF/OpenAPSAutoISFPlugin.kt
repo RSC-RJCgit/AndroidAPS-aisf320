@@ -128,7 +128,6 @@ import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
-import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import app.aaps.core.interfaces.rx.events.EventAutoIsfDirectTtCode
@@ -3173,10 +3172,9 @@ open class OpenAPSAutoISFPlugin(
         val ukf = ukfRawNow(now)
         val hp = ukf.delta5?.let { hypoPrediction2Mmol(bg, shortDelta, it, iob, cob) }
         val stuckHighReady = runMarks.ready(RunMark.STUCK_HIGH, 30, now)
-        // 2026-12-17, per explicit request (same as 3426): only on a home routine day, Monday to Thursday in the home time zone.
-        val homeRoutine = isMondayToThursday(
-            Instant.fromEpochMilliseconds(now).toLocalDateTime(AppTimeZone.current()).dayOfWeek.isoDayNumber
-        ) && inHomeZoneNow(now)
+        // Only in the home time zone (same as 3426). 2026-12-27, per explicit request: the Monday to Thursday half is gone,
+        // because glucose does not know it is a weekend. See the 3426 copy for the live case that showed it.
+        val homeRoutine = inHomeZoneNow(now)
         val branch = stuckHighBranch(
             ready = stuckHighReady,
             bg = bg,
@@ -3983,9 +3981,15 @@ open class OpenAPSAutoISFPlugin(
         }
         suspend fun ttMgdl(): Double? = persistenceLayer.getTemporaryTargetActiveAt(now)?.lowTarget
         val ukfDelta5 = ukfRawNow(now).delta5 ?: -9999.0
+        val ttNow = ttMgdl()
+        // 2026-12-27, per explicit request: the 5.7 exit also runs with no temp target, while a reduction below 100% runs (see
+        // tt57FullExit). A boost above 100% is not a reduction, and a pending switch counts as none, so the rule waits for it to
+        // land instead of acting twice.
+        val reducedPercent = profilePercent.takeIf { it < 100 && !profileFunction.isProfileChangePending() }
         val full = tt57FullExit(
             ready = runMarks.ready(RunMark.TT57_REVERSAL, 5, now),
-            ttMgdl = ttMgdl(),
+            ttMgdl = ttNow,
+            reducedPercent = reducedPercent,
             bg = bg,
             delta = delta,
             shortDelta = shortDelta,
@@ -3998,12 +4002,20 @@ open class OpenAPSAutoISFPlugin(
             steps60 = steps60(now),
         )
         if (full != null) {
-            cancel("AutoISF: TT 5.7 $full")
+            // What this cycle ends, for the note and the SMS: the temp target when one runs, else the reduction.
+            val endedLabel = if (ttNow != null) "TT 5.7" else "${reducedPercent ?: 100}% profile"
+            if (ttNow != null) cancel("AutoISF: TT 5.7 $full")
             preferences.put(DoubleKey.ApsAutoIsfBgAccelWeight, 0.50)
-            writeProfilePercent(100, 0, "AutoISF: TToff-$full")
+            // 2026-12-27, per explicit request: the rung comes off with the percentage, the same choice PP50.Off and Usual2forTH
+            // make, so set50StandardName decides the profile. It gives the Standard role from 06:00 to 22:00 and null overnight,
+            // where restorationProfileName keeps the running role and the mark, so the first daytime restore brings Standard back.
+            val liftName = set50StandardName(now, minuteOfDay) ?: restorationProfileName()
+            if (!writeNamedPercent(now, liftName, 100, 0, "AutoISF: TToff-$full", endsReduction = true)) {
+                aapsLogger.debug(LTag.APS, "TToff did not write the 100% profile switch")
+            }
             noRecent50()
             runMarks.mark(RunMark.TT57_REVERSAL, now)
-            sendAutoSms("TT 5.7 ended [$full]: g=${decimals(bg / 18.016, 1)} d=${decimals(delta / 18.016, 2)}", noteTag = true)
+            sendAutoSms("$endedLabel ended [$full]: g=${decimals(bg / 18.016, 1)} d=${decimals(delta / 18.016, 2)}", noteTag = true)
             carePortalNote("TToff-$full", smsText = lastSmsText)
         } else {
             val lowName = preferences.get(StringKey.ApsAutoIsfLowProfileName)
