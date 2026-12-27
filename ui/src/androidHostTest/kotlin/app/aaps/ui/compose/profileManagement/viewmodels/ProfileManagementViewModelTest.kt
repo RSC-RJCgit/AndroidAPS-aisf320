@@ -114,6 +114,11 @@ internal class ProfileManagementViewModelTest {
         whenever(nsClient.masterOrPairedClientFlow).thenReturn(MutableStateFlow(true))
         whenever(nsClient.masterReachable).thenReturn(MutableStateFlow(true))
         whenever(nsClient.clientRole).thenReturn(MutableStateFlow(ClientRole.Admin))
+        // Every coded role name, so the Standard and Low rung lists hold no nulls (2026-12-27). An
+        // unstubbed Mockito `get` gives back null, Kotlin declares the return as String, and the null
+        // then reaches `isBlank()` in `partnerCurrentRole` as a NullPointerException. A real
+        // Preferences never gives null here. A test that needs a name stubs its own key.
+        whenever(preferences.get(any<StringKey>())).thenReturn("")
         sut = ProfileManagementViewModel(
             profileRepository, profileFunction, rh, dateUtil, aapsLogger, activePlugin,
             profileUtil, decimalFormatter, persistenceLayer, insulinManager, preferences, config,

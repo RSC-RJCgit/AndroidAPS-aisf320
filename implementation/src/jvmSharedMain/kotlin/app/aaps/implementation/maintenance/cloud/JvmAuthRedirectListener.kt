@@ -8,6 +8,7 @@ import dev.zacsweers.metro.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.SocketTimeoutException
 
@@ -32,7 +33,13 @@ class JvmAuthRedirectListener(private val aapsLogger: AAPSLogger) : AuthRedirect
     override fun start(port: Int): Boolean {
         stop()
         return try {
-            server = ServerSocket(port, BACKLOG, InetAddress.getByName(LOOPBACK)).apply {
+            // Unbound first, so that SO_REUSEADDR can be set: it only has an effect before the bind
+            // (2026-12-27). The ServerSocket(port, ...) constructor binds at once, so a port that the
+            // sign in before has only just released is still in TIME_WAIT and the bind fails. For the
+            // user that is a second sign in in one session which never starts.
+            server = ServerSocket().apply {
+                reuseAddress = true
+                bind(InetSocketAddress(InetAddress.getByName(LOOPBACK), port), BACKLOG)
                 soTimeout = ACCEPT_TIMEOUT_MS
             }
             aapsLogger.debug(LTag.CORE, "$TAG listening on $LOOPBACK:$port")
