@@ -2576,7 +2576,20 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     // startProfile130For60 — all identical apart from percentage/duration/profileName.
     // Default to the ORIGINAL (base) profile name, not getProfileName() — see applyCurrentProfileAt100:
     // the customized/decorated name (e.g. "... (50%)") can't be resolved by createProfileSwitch.
-    private fun startProfilePercentFor(percentage: Int, durationMinutes: Int, profileName: String = profileFunction.getOriginalProfileName(), automation: String) {
+    /**
+     * The profile a timed percent goes on when the caller names none (2026-12-28, per explicit request): the name of the profile
+     * switch that was ASKED for, and only the effective one when nothing is waiting. getOriginalProfileName() reads the effective
+     * switch alone, which still names the old profile for a moment after a switch, so a block that switches and then boosts wrote
+     * the old profile back at that percent and undid its own switch. StuckHighRescue escalated both roles to Tier C, switched the
+     * running profile, and then put the pre-escalation profile back at 130% for 30 minutes, which also left the roles saying Tier C
+     * while an older profile ran. PodChangeHighPP130 did the same over 60 minutes with its switch to Standard. Reading the asked-for
+     * name also means a boost no longer writes over a switch another rule made in the same cycle, which is the 25 December incident.
+     */
+    private fun requestedProfileName(): String =
+        profileFunction.getRequestedProfile()?.profileName?.trim()?.takeIf { it.isNotBlank() }
+            ?: profileFunction.getOriginalProfileName()
+
+    private fun startProfilePercentFor(percentage: Int, durationMinutes: Int, profileName: String = requestedProfileName(), automation: String) {
         val profileStore = activePlugin.activeProfileSource.profile ?: return
         // Stash which role (if any) [profileName] currently belongs to, so applyCurrentProfileAt100()
         // can re-resolve that role's CURRENT target when this reduction is later cancelled, rather
@@ -11096,21 +11109,15 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                     // HighPP130Off moved it to Standard at 09:11, six minutes later, and only because its third exit catches any
                     // boost that has no temp target. That is a side effect of a pod change rule, not something this block intends.
                     //
-                    // The name is passed on to startProfilePercentFor. getOriginalProfileName() reads the EFFECTIVE switch, which
-                    // still names the Low profile at this instant, so the default would write Low at 130% over the switch just made.
-                    var boostProfile = profileFunction.getOriginalProfileName()
+                    // The boost itself names no profile: startProfilePercentFor now reads the switch that was asked for, so it
+                    // lands on whatever the lift or the switch below put there, and not on the profile they replaced.
                     if (reductionStillRuns()) {
                         applyCurrentProfileAt100("SRSl", set50Standard = true)
                         setAutomationState("LowBG", "NO50rec")
-                    } else if (runningOnLowLadder()) {
-                        val rung = sourceRoleRung()
-                        val standard = if (rung >= 0) preferences.get(standardRoleLadder[rung]).trim() else ""
-                        if (standard.isNotBlank() && switchToStandardAtSharedTier(automation = "StuckRisingSlowly")) {
-                            boostProfile = standard
-                            setAutomationState("LowBG", "NO50rec")
-                        }
+                    } else if (runningOnLowLadder() && switchToStandardAtSharedTier(automation = "StuckRisingSlowly")) {
+                        setAutomationState("LowBG", "NO50rec")
                     }
-                    startProfilePercentFor(SLOW_RISE_PERCENT, SLOW_RISE_PERCENT_MINUTES, profileName = boostProfile, automation = "StuckRisingSlowly")
+                    startProfilePercentFor(SLOW_RISE_PERCENT, SLOW_RISE_PERCENT_MINUTES, automation = "StuckRisingSlowly")
                 }
                 sendSms("StuckRisingSlowly Acce${if (!wideBands) " (gentle)" else ""}", noteTag = true)
                 addCarePortalNote("SRSl", smsText = lastSmsText)
