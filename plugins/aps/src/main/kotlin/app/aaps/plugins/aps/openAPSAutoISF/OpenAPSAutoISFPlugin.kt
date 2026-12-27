@@ -2387,6 +2387,17 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         return running.originalDuration != 0L
     }
 
+    /**
+     * The percentage of a reduction that runs now, or null when none does (2026-12-27, per explicit request). A reduction is a
+     * profile switch below 100%, so a boost above 100% is not one and is never ended by a rule that reads this. A switch that
+     * is still pending counts as none, so a rule waits for it to land instead of acting twice.
+     */
+    private fun runningReductionPercent(): Int? {
+        if (profileFunction.isProfileChangePending()) return null
+        val running = (profileFunction.getProfile() as? ProfileSealed.EPS)?.value ?: return null
+        return running.originalPercentage.takeIf { it < 100 }
+    }
+
     // True when the running profile is not a plain permanent 100% switch, or a switch is still pending (see applyCurrentProfileAt100).
     private fun reductionStillRuns(): Boolean {
         if (profileFunction.isProfileChangePending()) return true
@@ -2395,8 +2406,9 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     }
 
     // End a temporary percentage switch at 100%, using a role explicitly identified at onset or by the actual base name.
-    // [set50Standard] (2026-11-27): only PP50.Off and Usual2forTH pass true; the hypo-risk callers (Skittles, Extra50 ...) never
-    // go back to Standard here and leave the Set50 mark as it is.
+    // [set50Standard] (2026-11-27): PP50.Off, Usual2forTH and TToff pass true; the other hypo-risk callers (Skittles, Extra50 ...)
+    // never go back to Standard here and leave the Set50 mark as it is. TToff was added 2026-12-27, per explicit request: its own
+    // tests say the hypo risk has passed, so the percentage and the rung should come off together.
     private fun applyCurrentProfileAt100(automation: String, set50Standard: Boolean = false, steroidDropRestore: Boolean = false) {
         val profileStore = activePlugin.activeProfileSource.profile ?: return
         val originalName = roleRunningName()
@@ -8211,10 +8223,12 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             // IOB 3.75, S60 581 -- a low HP2 there is the fall itself, not a "falsely reassured" model.
             val notFalling = glucoseStatus.delta > 0.0 && glucoseStatus.shortAvgDelta >= 0.0
             val walking = recentSteps5Minutes > 20 || recentSteps30Minutes > 100 || recentSteps60Minutes > 300
-            // 2026-12-17, per explicit request: Monday to Thursday only, and only in the home time zone (HomeTimeZone.kt).
-            // This rescue is built on home routine, so a travel day or a weekend should not get it. The steps test above is
-            // unchanged. An unknown home offset counts as home, so a fresh install still gets the rescue.
-            val homeRoutine = isMondayToThursday(AppTimeZone.calendar().get(Calendar.DAY_OF_WEEK)) && inHomeZoneNow()
+            // Only in the home time zone (HomeTimeZone.kt). An unknown home offset counts as home, so a fresh install still
+            // gets the rescue. The steps test above is unchanged.
+            // 2026-12-27, per explicit request: the Monday to Thursday half is gone. Glucose does not know it is a weekend, and
+            // the day of the week was blocking the rescue for no clinical reason. 27 Dec Live 03:03: every other test passed
+            // (g=8.5 iob=1.93 d=0.06 S30=0 S60=0) and it was blocked as "away" because 26 December was a Saturday.
+            val homeRoutine = inHomeZoneNow()
             val eligible = highEnough && iobRoomLeft && hp != null && notFalling && !walking && homeRoutine
             if (highEnough && hp != null && !eligible && readyToRun("StuckHighRescueBlockNote", 30)) {
                 val why = when {
@@ -9510,17 +9524,27 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         // TT5.8New1/2/3 — screenshotted as "TT=5.8mmol" but ported here against the same 5.7 mmol
         // guard per user confirmation (nothing in this file ever sets a 5.8 mmol TT; CarbsStopTT5.7's
         // own cb3 branch already treats 102.7-104.5 mg/dL, i.e. 5.7-5.8 mmol, as the same TT). ---
-        // Primary guard: activeTtMgdl() must be ~5.7 mmol/L. Once TT is cancelled the guard fails,
-        // so these conditions self-prevent re-firing without needing readyToRun() throttle.
+        // Primary guard: a ~5.7 mmol/L temp target, OR (2026-12-27) a reduction below 100% with no temp target at all.
+        // Both self-prevent re-firing: once the TT is cancelled, or the reduction is lifted, the guard fails. readyToRun()
+        // is only a floor on top of that.
         // All glucose/delta thresholds in mg/dL; originals in mmol/L in comments.
         // 5-min floor throttle added on top of the TT-existence self-guard (see readyToRun() usage note).
         run {
             if (!readyToRun("TT57Reversal", 5)) return@run
-            val ttMgdl = activeTtMgdl() ?: return@run
+            val ttMgdl = activeTtMgdl()
+            // 2026-12-27, per explicit request: the block also runs with NO temp target, while a reduction below 100% runs.
+            // Set50 sets no temp target, so until now the block returned on its own first line on every cycle of a Set50
+            // night and not one of off1-off5 was ever read. 27 Dec Live: temptargetSet=false on all 240 cycles of a 50% that
+            // ran 22:22-04:22 while glucose went to 10.0. Usual2forTH, the 50%'s own reversion, is daytime only on all three
+            // of its blocks, so between 20:00 and 05:00 there was no reversion at all. The tests below are the recovery tests
+            // the night needs, and a temp target is incidental to the question they ask.
+            val reducedPercent = runningReductionPercent()
+            if (ttMgdl == null && reducedPercent == null) return@run
             // Guard: only act on the 5.7 mmol TT. Tolerance is 0.1mmol, which intentionally reaches
             // exactly to 5.8mmol (5.7 and 5.8 are 0.1mmol apart) — CarbsStopTT5.7's own cb3 branch
             // already treats them as the same TT, so TT5.8New1/2/3 below fold into this same guard.
-            if (kotlin.math.abs(ttMgdl - mmolToMgdl(5.7)) > mmolToMgdl(0.1)) return@run
+            // A different temp target keeps the block off, even with a reduction running: that target has its own job.
+            if (ttMgdl != null && kotlin.math.abs(ttMgdl - mmolToMgdl(5.7)) > mmolToMgdl(0.1)) return@run
 
             val g   = glucoseStatus.glucose
             val d   = glucoseStatus.delta
@@ -9603,22 +9627,28 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 !(g < 135.1 && mildIobChange5 > 0.8) // mirrors mild's own new sub-7.5mmol rate ceiling above
 
             val which = when { off2 -> "off2"; off3 -> "off3"; off4 -> "off4"; off5 -> "off5"; off1 -> "off1"; else -> null }
+            // What this cycle ends, for the note and the SMS: the temp target when one runs, else the reduction (2026-12-27).
+            val endedLabel = if (ttMgdl != null) "TT 5.7" else "${reducedPercent ?: 100}% profile"
             if (which != null) {
-                cancelCurrentTempTarget()
+                if (ttMgdl != null) cancelCurrentTempTarget()
                 setBgAccelIsfWeight(0.50)
-                applyCurrentProfileAt100("TToff")
+                // 2026-12-27, per explicit request: set50Standard = true, so the percentage and the Low rung come off together.
+                // Before this the reversion took the percentage off and left the rung, and a profile back at 100% still sat on Low.
+                applyCurrentProfileAt100("TToff", set50Standard = true)
                 setAutomationState("LowBG", "NO50rec")
-                sendSms("TT 5.7 ended [$which]: g=${String.format("%.1f", g / 18.016)} d=${String.format("%.2f", d / 18.016)}", noteTag = true)
+                sendSms("$endedLabel ended [$which]: g=${String.format("%.1f", g / 18.016)} d=${String.format("%.2f", d / 18.016)}", noteTag = true)
                 addCarePortalNote("TToff-$which", smsText = lastSmsText)
-                aapsLogger.debug(LTag.APS, "TT reversal [$which]: g=${String.format("%.1f", g / 18.016)}mmol d=${String.format("%.2f", d / 18.016)} sd=${String.format("%.2f", sd / 18.016)} iob=${String.format("%.2f", iob)} cob=${cob.toInt()}")
+                aapsLogger.debug(LTag.APS, "$endedLabel reversal [$which]: g=${String.format("%.1f", g / 18.016)}mmol d=${String.format("%.2f", d / 18.016)} sd=${String.format("%.2f", sd / 18.016)} iob=${String.format("%.2f", iob)} cob=${cob.toInt()}")
                 markRun("TT57Reversal")
             } else {
                 // TT5.8New1/2/3's original action lists were just "Send SMS" + "Stop temp target" —
                 // no acce/profile/state reset, no CarePortal note. Kept minimal to match exactly.
                 // MildConfirmed reuses this same minimal style — it isn't a "hypo recovered" event like
                 // off1-off5, just clearing the way for Mild's own (separately gated) boost to run.
+                // These three only ever cancelled the temp target, so they stay on the temp target path (2026-12-27). With no
+                // temp target there is nothing for them to end, and without this guard they would send a note every 5 minutes.
                 val whichNew = when { new2 -> "TT5.8New2"; new3 -> "TT5.8New3"; mildConfirmed -> "TT5.7MildOff"; else -> null }
-                if (whichNew != null) {
+                if (whichNew != null && ttMgdl != null) {
                     cancelCurrentTempTarget()
                     sendSms(whichNew, noteTag = true)
                     addCarePortalNote("TToff-${if (new2) "N2" else if (new3) "N3" else "Mld"}", smsText = lastSmsText)   // careportal note (SMS-only before, so no careportal trail): logs the 5.7 TT reversal

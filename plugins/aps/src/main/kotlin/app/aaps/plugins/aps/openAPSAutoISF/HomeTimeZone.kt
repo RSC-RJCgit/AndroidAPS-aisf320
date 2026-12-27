@@ -40,9 +40,3 @@ internal const val HOME_ZONE_SAMPLE_AHEAD_DAYS = 182L
  */
 internal fun inHomeZone(zoneOffsetsMs: List<Long>, homeOffsetMs: Long?): Boolean =
     homeOffsetMs == null || homeOffsetMs in zoneOffsetsMs
-
-/**
- * True Monday to Thursday. [dayOfWeek] follows the Calendar convention, Sunday 1 to Saturday 7, which `java.util.Calendar` and
- * `android.icu.util.Calendar` share, so a DAY_OF_WEEK from either fits.
- */
-internal fun isMondayToThursday(dayOfWeek: Int): Boolean = dayOfWeek in 2..5
