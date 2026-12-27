@@ -4008,10 +4008,17 @@ open class OpenAPSAutoISFPlugin(
         // tt57FullExit). A boost above 100% is not a reduction, and a pending switch counts as none, so the rule waits for it to
         // land instead of acting twice.
         val reducedPercent = profilePercent.takeIf { it < 100 && !profileFunction.isProfileChangePending() }
+        // How long that reduction has run, for the grace test in tt57FullExit. A switch still pending reports zero, so the
+        // exit waits for it to land rather than judging a reduction it cannot see yet.
+        val reductionAgeMinutes = reducedPercent?.let {
+            val startedAt = (profileFunction.getProfile() as? ProfileSealed.EPS)?.value?.timestamp ?: now
+            ((now - startedAt) / 60_000L).toInt()
+        }
         val full = tt57FullExit(
             ready = runMarks.ready(RunMark.TT57_REVERSAL, 5, now),
             ttMgdl = ttNow,
             reducedPercent = reducedPercent,
+            reductionAgeMinutes = reductionAgeMinutes,
             bg = bg,
             delta = delta,
             shortDelta = shortDelta,

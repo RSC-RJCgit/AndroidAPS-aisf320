@@ -9,6 +9,12 @@ private const val MMOL_TO_MGDL = Constants.MMOLL_TO_MGDL
 // 3426 client (or a KMP client, which sends at 18.0) therefore matched nothing here. Both scales are accepted (2026-10-08).
 private const val MMOL_TO_MGDL_3426 = 18.0
 
+/**
+ * How long a reduction is left alone before the 5.7 exit may end it (2026-12-27, per explicit request). The same 15 minutes
+ * the 3426 app uses. See [tt57FullExit] for the band where Set50 and this exit are both true.
+ */
+internal const val REDUCTION_END_GRACE_MINUTES = 15
+
 internal fun ttNear(ttMgdl: Double, targetMmol: Double, toleranceMmol: Double): Boolean =
     abs(ttMgdl - targetMmol * MMOL_TO_MGDL) <= toleranceMmol * MMOL_TO_MGDL ||
         abs(ttMgdl - targetMmol * MMOL_TO_MGDL_3426) <= toleranceMmol * MMOL_TO_MGDL_3426
@@ -24,10 +30,17 @@ internal fun batteryOver1ShouldFire(ready: Boolean, running: String, safetyName:
 // night needs, and a temp target is incidental to the question they ask. See the 3426 copy for the live case.
 // [reducedPercent] is the percentage of a reduction that runs now, or null when none does. off2 is checked first.
 // A missing UKF delta must be passed as -9999 so off3 stays closed.
+// [reductionAgeMinutes] is how long that reduction has run, or null when none does: a reduction younger than
+// REDUCTION_END_GRACE_MINUTES is left alone, because Set50 and this exit share a band of glucose and delta where both are
+// true at the same reading. Set50 block 4 fires at 7.0 mmol or less with delta -0.20 or lower, off2 stands down at 6.0 or
+// more with delta -0.25 or higher, so from 6.0 to 7.0 with a delta of -0.20 to -0.25 a 50% can be ended on the reading that
+// started it. Live 27 Dec: Set50 at 23:02 (g=6.8 d=-0.23), off2 at 23:03. The grace applies only with no temp target, which
+// is the case this exit began to read today; a temp target keeps the behaviour it always had.
 internal fun tt57FullExit(
     ready: Boolean,
     ttMgdl: Double?,
     reducedPercent: Int?,
+    reductionAgeMinutes: Int?,
     bg: Double,
     delta: Double,
     shortDelta: Double,
@@ -43,6 +56,7 @@ internal fun tt57FullExit(
     // A temp target at another value keeps this exit closed, even with a reduction running: that target has its own job.
     if (ttMgdl != null && !ttNear(ttMgdl, 5.7, 0.1)) return null
     if (ttMgdl == null && reducedPercent == null) return null
+    if (ttMgdl == null && reductionAgeMinutes != null && reductionAgeMinutes < REDUCTION_END_GRACE_MINUTES) return null
     val off2 = bg >= 108.1 && delta >= -4.50 && shortDelta >= -4.50
     // 2026-11-22, per explicit request: floor 5.0 mmol (90.1, was 4.5). Live's 183 off3 resets since Aug: 136 at BG 4.5-5.0, after which
     // BG fell below 4.5 within an hour 12.5% of the time and Set50 fired again within 30 min 27 times (the overnight 50% <-> 100% flip-flop).

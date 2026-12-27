@@ -26,6 +26,7 @@ class ExitsTest {
             ready = true,
             ttMgdl = 5.7 * 18.0182,
             reducedPercent = null,
+            reductionAgeMinutes = null,
             bg = 110.0,
             delta = 0.0,
             shortDelta = 0.0,
@@ -42,7 +43,7 @@ class ExitsTest {
     @Test
     fun tt57Off3NeedsBg5() {
         fun off3At(bg: Double) = tt57FullExit(
-            ready = true, ttMgdl = 5.7 * 18.0182, reducedPercent = null, bg = bg, delta = 2.0, shortDelta = 0.0,
+            ready = true, ttMgdl = 5.7 * 18.0182, reducedPercent = null, reductionAgeMinutes = null, bg = bg, delta = 2.0, shortDelta = 0.0,
             longDelta = 0.0, iob = 0.5, cob = 0.0, ukfDelta5 = 2.0, steps15 = 0, steps30 = 0, steps60 = 0,
         )
         assertNull(off3At(4.8 * 18.0182))
@@ -52,7 +53,7 @@ class ExitsTest {
     @Test
     fun tt57LightExitWhenTheFullOnesMiss() {
         assertNull(tt57FullExit(
-            ready = true, ttMgdl = 5.7 * 18.0182, reducedPercent = null, bg = 150.0, delta = -20.0, shortDelta = -20.0,
+            ready = true, ttMgdl = 5.7 * 18.0182, reducedPercent = null, reductionAgeMinutes = null, bg = 150.0, delta = -20.0, shortDelta = -20.0,
             longDelta = 0.0, iob = 1.0, cob = 0.0, ukfDelta5 = -9999.0, steps15 = 0, steps30 = 0, steps60 = 0,
         ))
         assertEquals("N2", tt57LightExit(ready = true, ttMgdl = 5.7 * 18.0182, bg = 150.0, iob = 1.0, cob = 0.0, mildConfirmed = false))
@@ -61,7 +62,8 @@ class ExitsTest {
     @Test
     fun theFullExitAlsoRunsOnAReductionWithNoTarget() {
         fun exitAt(ttMgdl: Double?, reducedPercent: Int?) = tt57FullExit(
-            ready = true, ttMgdl = ttMgdl, reducedPercent = reducedPercent, bg = 110.0, delta = 0.0, shortDelta = 0.0,
+            ready = true, ttMgdl = ttMgdl, reducedPercent = reducedPercent, reductionAgeMinutes = reducedPercent?.let { 60 },
+            bg = 110.0, delta = 0.0, shortDelta = 0.0,
             longDelta = 0.0, iob = 1.0, cob = 0.0, ukfDelta5 = -9999.0, steps15 = 0, steps30 = 0, steps60 = 0,
         )
         // A 50% running with no temp target is what Set50 leaves behind, and off2 must be read
@@ -72,6 +74,26 @@ class ExitsTest {
         assertNull(exitAt(ttMgdl = null, reducedPercent = null))
         // A target at another value keeps the exit shut, even with a reduction running
         assertNull(exitAt(ttMgdl = 6.5 * 18.0182, reducedPercent = 50))
+    }
+
+    @Test
+    fun aFreshReductionIsNotEndedOnTheReadingThatStartedIt() {
+        // 27 Dec live: Set50 block 4 fired at 6.8 mmol with delta -0.23, and off2 ended it one minute later on the same
+        // reading. Both are true from 6.0 to 7.0 mmol with a delta of -0.20 to -0.25, so the young reduction is held.
+        fun exitAt(ageMinutes: Int?) = tt57FullExit(
+            ready = true, ttMgdl = null, reducedPercent = 50, reductionAgeMinutes = ageMinutes,
+            bg = 6.8 * 18.0182, delta = -0.23 * 18.0182, shortDelta = -0.15 * 18.0182,
+            longDelta = 0.0, iob = 1.0, cob = 0.0, ukfDelta5 = -9999.0, steps15 = 0, steps30 = 0, steps60 = 0,
+        )
+        assertNull(exitAt(1))
+        assertNull(exitAt(REDUCTION_END_GRACE_MINUTES - 1))
+        assertEquals("off2", exitAt(REDUCTION_END_GRACE_MINUTES))
+        // A temp target keeps the behaviour it always had, so the grace never reads an age it was not given
+        assertEquals("off2", tt57FullExit(
+            ready = true, ttMgdl = 5.7 * 18.0182, reducedPercent = 50, reductionAgeMinutes = 1,
+            bg = 6.8 * 18.0182, delta = -0.23 * 18.0182, shortDelta = -0.15 * 18.0182,
+            longDelta = 0.0, iob = 1.0, cob = 0.0, ukfDelta5 = -9999.0, steps15 = 0, steps30 = 0, steps60 = 0,
+        ))
     }
 
     @Test
