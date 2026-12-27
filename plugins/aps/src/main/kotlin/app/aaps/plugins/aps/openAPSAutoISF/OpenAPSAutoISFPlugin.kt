@@ -11089,11 +11089,28 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 if (switchPending) {
                     aapsLogger.debug(LTag.APS, "StuckRisingSlowly: a profile switch is pending - no profile write this cycle")
                 } else {
+                    // 2026-12-28, per explicit request: a Low role profile at a plain 100% goes to Standard before the boost, the
+                    // order PodChangeHighPP130 already uses. The lift above runs only while a reduction runs, so on 28 December at
+                    // 09:05 the boost went onto Profile70 itself: Low at 130% had ISF 5.56 and IC 5.31, against Standard's own 5.20
+                    // and 4.50 at 100%, so a block that asked for more insulin gave less than a plain switch would have.
+                    // HighPP130Off moved it to Standard at 09:11, six minutes later, and only because its third exit catches any
+                    // boost that has no temp target. That is a side effect of a pod change rule, not something this block intends.
+                    //
+                    // The name is passed on to startProfilePercentFor. getOriginalProfileName() reads the EFFECTIVE switch, which
+                    // still names the Low profile at this instant, so the default would write Low at 130% over the switch just made.
+                    var boostProfile = profileFunction.getOriginalProfileName()
                     if (reductionStillRuns()) {
                         applyCurrentProfileAt100("SRSl", set50Standard = true)
                         setAutomationState("LowBG", "NO50rec")
+                    } else if (runningOnLowLadder()) {
+                        val rung = sourceRoleRung()
+                        val standard = if (rung >= 0) preferences.get(standardRoleLadder[rung]).trim() else ""
+                        if (standard.isNotBlank() && switchToStandardAtSharedTier(automation = "StuckRisingSlowly")) {
+                            boostProfile = standard
+                            setAutomationState("LowBG", "NO50rec")
+                        }
                     }
-                    startProfilePercentFor(SLOW_RISE_PERCENT, SLOW_RISE_PERCENT_MINUTES, automation = "StuckRisingSlowly")
+                    startProfilePercentFor(SLOW_RISE_PERCENT, SLOW_RISE_PERCENT_MINUTES, profileName = boostProfile, automation = "StuckRisingSlowly")
                 }
                 sendSms("StuckRisingSlowly Acce${if (!wideBands) " (gentle)" else ""}", noteTag = true)
                 addCarePortalNote("SRSl", smsText = lastSmsText)

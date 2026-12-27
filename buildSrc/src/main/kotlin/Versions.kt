@@ -5,7 +5,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 object Versions{
 
     // On change edit aaps-ci.yml
-    const val appVersion = "3426+ai321_1744"
+    const val appVersion = "3426+ai321_1745"
     const val versionCode = 1500
 
     const val compileSdk = 36
