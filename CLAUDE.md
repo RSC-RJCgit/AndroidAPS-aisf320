@@ -34,10 +34,18 @@
 - Run Gradle from the root of the checkout you work in. The shell already starts there. A git
   worktree has its own root, so a fixed path such as `E:\GitHub\AndroidAPS` would build the main
   checkout instead of the worktree you are editing.
-- The compile task depends on the module type, and a wrong name fails with "task not found":
+- The compile task depends on the module type, and a wrong name fails with "task not found" or,
+  worse, with "task is ambiguous" and a list of candidates:
     - `:app`, `:wear` and `:wear:watchfacepush` have flavours: `:app:compileFullDebugKotlin`
     - an Android library: `:<lib>:compileDebugKotlin`
     - a Kotlin Multiplatform module: `:<kmp>:compileAndroidMain`
+- **In the 3426 app (the v3 checkout) almost every module has flavours, libraries included.** There
+  `compileDebugKotlin` and `testDebugUnitTest` are ambiguous, not missing, so the build fails in
+  seconds and it reads like a code error until you look. Use the `Full` names everywhere:
+    - compile: `:plugins:aps:compileFullDebugKotlin`, `:ui:compileFullDebugKotlin`,
+      `:plugins:main:compileFullDebugKotlin`
+    - test: `:plugins:aps:testFullDebugUnitTest`
+  (Learned twice on 2026-12-28, once per task name, each costing a build round.)
 - Write the output to a log and grep it; see "Suppress verbose Bash output" below for why a pipe
   hides a failure. `*.log` in the root is ignored by git.
   ```
@@ -153,6 +161,12 @@ reported `NO-SOURCE`. That was wrong by the time anyone read it, and it caused w
   ```
   ./gradlew.bat --console=plain --no-daemon --continue \
     testFullDebugUnitTest testDebugUnitTest jvmTest testAndroidHostTest :desktop:shell:test
+  ```
+  **That command is for this repo only.** The 3426 app has none of those tasks but the first, and
+  `testDebugUnitTest` there is ambiguous, so the run stops before a single test executes. Its whole
+  suite is:
+  ```
+  ./gradlew.bat --console=plain --no-daemon --continue testFullDebugUnitTest
   ```
   Add `--continue` yourself. Without it gradle stops scheduling after the first failing module, so
   you fix one thing, push, and CI goes red on the next one. (Learned the slow way on 2026-10-13:
