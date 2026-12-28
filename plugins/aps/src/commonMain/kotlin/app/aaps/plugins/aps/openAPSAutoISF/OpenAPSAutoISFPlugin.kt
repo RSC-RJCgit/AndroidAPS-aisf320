@@ -5146,6 +5146,7 @@ open class OpenAPSAutoISFPlugin(
         StringKey.ApsAutoIsfLowTierAProfileName,
         StringKey.ApsAutoIsfLowTierBProfileName,
         StringKey.ApsAutoIsfLowTierCProfileName,
+        StringKey.ApsAutoIsfMjTierAProfileName,
         // 2026-10-08: the six Steroid roles, as in 3426's setRoleNoteKeys. A client's role picker can name them, and this app ignored
         // those notes before.
         StringKey.ApsAutoIsfSteroid100ProfileName,
@@ -8725,30 +8726,52 @@ open class OpenAPSAutoISFPlugin(
     }
 
     /**
-     * 2026-12-04, per explicit request: while MJ is "MJ active", "MJ2" or "MJ3", Standard tier A uses the Low tier C profile. When MJ
-     * leaves those states (or the automation states are switched off), Standard tier A goes back to the profile it had before.
-     * Only the role changes: the tier B and C copies made from Standard tier A are not remade. Runs once a loop.
+     * 2026-12-04, per explicit request: while MJ runs, Standard tier A uses another profile. When MJ leaves those states (or
+     * the automation states are switched off), Standard tier A goes back to the profile it had before. Only the role changes:
+     * the tier B and C copies made from Standard tier A are not remade. Runs once a loop.
+     *
+     * 2026-12-28, per explicit request: the profile is now the MJ tier A role, picked in the coded profiles popup, and the
+     * window is "MJ active" and "MJ2" only. MJ3 comes a night after MJ2 and ends the cycle, so the role goes back for it. An
+     * MJ role left empty keeps the Low tier C profile this rule used before, so nothing changes until one is picked.
      */
     private fun applyMjStandardTierA() {
-        val store = states()
-        val mjOn = mjTierLimitOn()
         val tierA = preferences.get(StringKey.ApsAutoIsfStandardTierAProfileName).trim()
-        val lowC = preferences.get(StringKey.ApsAutoIsfLowTierCProfileName).trim()
-        val own = preferences.get(StringNonKey.ApsAutoIsfStandardTierAOwnName)
-        if (mjOn) {
-            if (tierA.isEmpty() || lowC.isEmpty() || tierA == lowC) return
-            preferences.put(StringNonKey.ApsAutoIsfStandardTierAOwnName, tierA)
-            preferences.put(StringKey.ApsAutoIsfStandardTierAProfileName, lowC)
-            aapsLogger.info(LTag.APS, "MJ ${store.getState("MJ")}: Standard tier A set to the Low tier C profile '$lowC' (was '$tierA')")
-        } else if (own.isNotEmpty()) {
-            // Only if MJ's choice is still there: a profile the user picked meanwhile stays
-            if (tierA == lowC) {
-                preferences.put(StringKey.ApsAutoIsfStandardTierAProfileName, own)
-                aapsLogger.info(LTag.APS, "MJ ended: Standard tier A back to '$own'")
+        val wanted = mjTierAProfileName()
+        val saved = preferences.get(StringNonKey.ApsAutoIsfStandardTierAOwnName)
+        when (val step = mjTierAStep(mjTierAHoldOn(), wanted, tierA, saved)) {
+            is MjTierAStep.None    -> Unit
+
+            is MjTierAStep.Hold    -> {
+                preferences.put(StringNonKey.ApsAutoIsfStandardTierAOwnName, MJ_TIER_A_MARK + step.own)
+                preferences.put(StringKey.ApsAutoIsfStandardTierAProfileName, step.use)
+                aapsLogger.info(LTag.APS, "MJ ${states().getState("MJ")}: Standard tier A set to '${step.use}' (was '${step.own}')")
             }
-            preferences.put(StringNonKey.ApsAutoIsfStandardTierAOwnName, "")
+
+            is MjTierAStep.Release -> {
+                step.own?.let {
+                    preferences.put(StringKey.ApsAutoIsfStandardTierAProfileName, it)
+                    aapsLogger.info(LTag.APS, "MJ ended: Standard tier A back to '$it'")
+                }
+                preferences.put(StringNonKey.ApsAutoIsfStandardTierAOwnName, "")
+            }
         }
     }
+
+    /**
+     * True while MJ holds Standard tier A: the "MJ active" and "MJ2" states. MJ3 is the tail of the cycle, a night after
+     * MJ2, so the role goes back for it. Deliberately narrower than [mjTierLimitOn], which still blocks a step up to tier B
+     * or C for all three states.
+     */
+    private fun mjTierAHoldOn(): Boolean {
+        if (!preferences.get(BooleanKey.AutomationStatesEnabled)) return false
+        val store = states()
+        return store.inState("MJ", "MJ active") || store.inState("MJ", "MJ2")
+    }
+
+    /** The profile MJ asks for on Standard tier A: its own role, or the Low tier C profile while that role is empty. */
+    private fun mjTierAProfileName(): String =
+        preferences.get(StringKey.ApsAutoIsfMjTierAProfileName).trim()
+            .ifEmpty { preferences.get(StringKey.ApsAutoIsfLowTierCProfileName).trim() }
 
     /** True while MJ is "MJ active", "MJ2" or "MJ3" (automation states on). */
     private fun mjTierLimitOn(): Boolean {

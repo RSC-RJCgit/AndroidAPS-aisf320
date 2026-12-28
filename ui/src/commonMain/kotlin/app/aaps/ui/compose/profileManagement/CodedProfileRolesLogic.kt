@@ -29,6 +29,7 @@ fun stringKeyForCodedRole(key: String): StringKey = when (key) {
     StringKey.ApsAutoIsfLowTierAProfileName.key -> StringKey.ApsAutoIsfLowTierAProfileName
     StringKey.ApsAutoIsfLowTierBProfileName.key -> StringKey.ApsAutoIsfLowTierBProfileName
     StringKey.ApsAutoIsfLowTierCProfileName.key -> StringKey.ApsAutoIsfLowTierCProfileName
+    StringKey.ApsAutoIsfMjTierAProfileName.key -> StringKey.ApsAutoIsfMjTierAProfileName
     StringKey.ApsAutoIsfSteroid100ProfileName.key -> StringKey.ApsAutoIsfSteroid100ProfileName
     StringKey.ApsAutoIsfSteroid110ProfileName.key -> StringKey.ApsAutoIsfSteroid110ProfileName
     StringKey.ApsAutoIsfSteroid130ProfileName.key -> StringKey.ApsAutoIsfSteroid130ProfileName
@@ -48,6 +49,9 @@ fun codedProfileSlots(): List<CodedProfileSlot> = listOf(
     CodedProfileSlot("autoisf_low70_profile_name", optional = true, steroidsOff = true),
     CodedProfileSlot("autoisf_low80_profile_name", optional = true, steroidsOff = true),
     CodedProfileSlot("autoisf_low90_profile_name", optional = true, steroidsOff = true),
+    // steroidsOff stays false: this slot holds a plain name, and marking steroids off every time it is edited would be a
+    // side effect nobody asked for. See CodedProfileSlot.
+    CodedProfileSlot("autoisf_mj_tier_a_profile_name", optional = true, steroidsOff = false),
     CodedProfileSlot("autoisf_steroid_100_profile_name", optional = false, steroidsOff = false),
     CodedProfileSlot("autoisf_steroid_110_profile_name", optional = false, steroidsOff = false),
     CodedProfileSlot("autoisf_steroid_130_profile_name", optional = false, steroidsOff = false),

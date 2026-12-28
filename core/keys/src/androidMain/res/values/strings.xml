@@ -200,6 +200,7 @@
     <string name="pref_title_aps_low70_profile_name">Low tier A profile name</string>
     <string name="pref_title_aps_low80_profile_name">Low tier B profile name</string>
     <string name="pref_title_aps_low90_profile_name">Low tier C profile name</string>
+    <string name="pref_title_aps_mj_tier_a_profile_name">MJ tier A profile name</string>
     <string name="pref_title_aps_steroid_100_profile_name">Steroid tier A profile name</string>
     <string name="pref_title_aps_steroid_110_profile_name">Steroid tier B profile name</string>
     <string name="pref_title_aps_steroid_130_profile_name">Steroid tier C profile name</string>

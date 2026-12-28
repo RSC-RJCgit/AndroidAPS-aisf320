@@ -27,6 +27,7 @@ internal val autoIsfProfileRoleKeys = listOf(
     StringKey.ApsAutoIsfStandardProfileName,
     StringKey.ApsAutoIsfLowProfileName,
 ) + standardTierRoleKeys + lowTierRoleKeys + listOf(
+    StringKey.ApsAutoIsfMjTierAProfileName,
     StringKey.ApsAutoIsfSteroid100ProfileName,
     StringKey.ApsAutoIsfSteroid110ProfileName,
     StringKey.ApsAutoIsfSteroid130ProfileName,

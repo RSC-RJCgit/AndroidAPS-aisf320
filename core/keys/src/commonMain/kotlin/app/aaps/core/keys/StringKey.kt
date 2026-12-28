@@ -487,6 +487,18 @@ enum class StringKey(
         defaultedBySM = true,
         sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
     ),
+    /**
+     * The profile Standard tier A uses while MJ runs (2026-12-28, per explicit request). Picked in the coded profiles
+     * popup like every other role. Empty keeps the Low tier C profile this rule used before, so nothing changes until a
+     * profile is picked. See applyMjStandardTierA() in OpenAPSAutoISFPlugin.kt.
+     */
+    ApsAutoIsfMjTierAProfileName(
+        key = "autoisf_mj_tier_a_profile_name",
+        defaultValue = "",
+        title = KeysStrings.pref_title_aps_mj_tier_a_profile_name,
+        defaultedBySM = true,
+        sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
+    ),
     ApsAutoIsfSteroid100ProfileName(
         key = "autoisf_steroid_100_profile_name",
         defaultValue = "",

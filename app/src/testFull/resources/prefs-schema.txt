@@ -181,6 +181,7 @@ autoisf_mild_offset_zero_active|BooleanNonKey|false
 autoisf_mj_active_note_at|LongNonKey|false
 autoisf_mj_kotlin_buttons|BooleanKey|true
 autoisf_mj_standard_switch_at|LongNonKey|false
+autoisf_mj_tier_a_profile_name|StringKey|true
 autoisf_more_mj_mj3_at|LongNonKey|false
 autoisf_morning_roleswap_change_streak|IntNonKey|true
 autoisf_night_floor_from|StringNonKey|false
