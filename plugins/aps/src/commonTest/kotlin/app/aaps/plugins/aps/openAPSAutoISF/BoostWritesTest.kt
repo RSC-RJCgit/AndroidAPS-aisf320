@@ -59,4 +59,44 @@ class BoostWritesTest {
         assertEquals("ActF.5", activityFactorNote(0.5))
         assertEquals("ActF0", activityFactorNote(0.0))
     }
+
+    /**
+     * Switch then boost: a block switches the profile and writes a percent in the same cycle. The switch is asked for at once,
+     * but the effective switch still names the profile it replaced, so the boost must read the asked-for name.
+     *
+     * 28 Dec Live 09:05: StuckRisingSlowly boosted Profile70, the Low role, instead of the Standard role it should have gone to.
+     */
+    @Test
+    fun aBoostAfterASwitchGoesOnTheProfileTheSwitchAskedFor() {
+        // StuckRisingSlowly / pod change: a switch from the Low role to Standard, then 130%
+        assertEquals("Profile110", percentProfileName(requestedName = "Profile110", effectiveName = "Profile70"))
+        // StuckHighRescue: the Tier C escalation switched the running profile, then 130% for 30 minutes
+        assertEquals("Profile130", percentProfileName(requestedName = "Profile130", effectiveName = "Profile110"))
+    }
+
+    /**
+     * No switch is waiting, so the asked-for and the effective profile are the same one and the boost stays where it is. This is
+     * High6PP, RecentPod and every other block that boosts without switching first.
+     */
+    @Test
+    fun aBoostWithNoSwitchWaitingStaysOnTheRunningProfile() {
+        assertEquals("Profile110", percentProfileName(requestedName = "Profile110", effectiveName = "Profile110"))
+    }
+
+    /**
+     * The effective name is the fallback. A missing or blank asked-for name must never make the boost nameless, which would
+     * leave the percent with no profile to go on at all.
+     */
+    @Test
+    fun theEffectiveProfileIsTheFallback() {
+        assertEquals("Profile70", percentProfileName(requestedName = null, effectiveName = "Profile70"))
+        assertEquals("Profile70", percentProfileName(requestedName = "", effectiveName = "Profile70"))
+        assertEquals("Profile70", percentProfileName(requestedName = "   ", effectiveName = "Profile70"))
+    }
+
+    /** A stored name is used as it is written, but surrounding space from a preference does not become part of it. */
+    @Test
+    fun theAskedForNameIsTrimmed() {
+        assertEquals("Profile110", percentProfileName(requestedName = " Profile110 ", effectiveName = "Profile70"))
+    }
 }

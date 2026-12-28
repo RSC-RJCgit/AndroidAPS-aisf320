@@ -7338,17 +7338,12 @@ open class OpenAPSAutoISFPlugin(
     }
 
     /**
-     * The profile a timed percent goes on when the caller names none (2026-12-28, per explicit request): the name of the profile
-     * switch that was ASKED for, and only the effective one when nothing is waiting. getOriginalProfileName() reads the effective
-     * switch alone, which still names the old profile for a moment after a switch, so a block that switches and then boosts wrote
-     * the old profile back at that percent and undid its own switch. StuckHighRescue escalates both roles to Tier C and switches
-     * the running profile before its 130% for 30 minutes; the pod change block switches to Standard before its 130% for 60 minutes.
-     * Reading the asked-for name also keeps a boost from writing over a switch another rule made in the same cycle, which is the
-     * 25 December incident.
+     * The profile a timed percent goes on when the caller names none: see [percentProfileName] for why it is the asked-for switch
+     * and not the effective one. Reading the asked-for name also keeps a boost from writing over a switch another rule made in the
+     * same cycle, which is the 25 December incident.
      */
     private suspend fun requestedProfileName(): String =
-        profileFunction.getRequestedProfile()?.profileName?.trim()?.takeIf { it.isNotBlank() }
-            ?: profileFunction.getOriginalProfileName()
+        percentProfileName(profileFunction.getRequestedProfile()?.profileName, profileFunction.getOriginalProfileName())
 
     /**
      * A boost (any percent but 100) goes on the asked-for profile, through [writeNamedPercent]. A write back to 100% keeps the

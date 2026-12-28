@@ -73,3 +73,16 @@ internal fun activityFactorNote(factor: Double): String? = when {
     factor <= 0.0 -> "ActF0"
     else -> "ActF.5"
 }
+
+/**
+ * The profile a timed percent goes on when the caller names none (2026-12-28, per explicit request): the profile switch that
+ * was ASKED for, and the effective one only when nothing is waiting.
+ *
+ * [requestedName] comes from the newest profile switch, which is written at once. [effectiveName] comes from the effective
+ * switch, which only catches up when the switch takes effect, so it still names the OLD profile for a moment after a switch.
+ * A block that switches and then boosts read the effective name, so it wrote the old profile back at that percent and undid
+ * its own switch: StuckHighRescue escalates both roles to Tier C and switches the running profile before its 130% for 30
+ * minutes, and the pod change block switches to Standard before its 130% for 60 minutes.
+ */
+internal fun percentProfileName(requestedName: String?, effectiveName: String): String =
+    requestedName?.trim()?.takeIf { it.isNotBlank() } ?: effectiveName
