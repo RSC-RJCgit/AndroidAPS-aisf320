@@ -1500,6 +1500,19 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         StringKey.ApsAutoIsfLowTierCProfileName
     )
 
+    /**
+     * How old a SetRole Note may be and still be applied. Long enough for the slow secondary Nightscout path, which
+     * takes 40 to 70 minutes, short enough that a stale assignment does not fire after a restart.
+     */
+    private val SET_ROLE_NOTE_MAX_AGE_HOURS = 6L
+
+    /**
+     * When a Note reached this phone: its own arrival time, or the time written on it when the row has no arrival
+     * time. The SetRole receiver counts by this, not by the written time, because a relayed Note arrives long after
+     * it was written. See the SetRole Note block for the incident.
+     */
+    private fun setRoleNoteArrivedAt(note: TE): Long = maxOf(note.dateCreated, note.timestamp)
+
     private fun setRoleKeyForIndex(oneBasedIndex: Int): StringKey? = setRoleKeysInOrder.getOrNull(oneBasedIndex - 1)
     private fun setRoleKeyForToken(prefKeyToken: String): StringKey? = setRoleNoteKeys.firstOrNull { it.key == prefKeyToken }
 
@@ -6971,13 +6984,26 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         // devices so they don't needlessly re-scan the same window every cycle; they just never apply.
         run {
             if (!isRealLoopPhone()) return@run
+            // 2026-12-28, per explicit request: the cursor follows when a Note REACHED this phone, not the time
+            // written on it. A client's SetRole Note comes in through LoadSecondaryBolusCarbsWorker 40 to 70 minutes
+            // late but keeps the time it was written, while this fork writes its own careportal Notes every cycle,
+            // so the old cursor sat at "now" and every late Note was older than it and was dropped without a trace.
+            // Five rounds of Standard tier assignments were lost that way on 27 and 28 December (three tier Notes a
+            // round, no RoleSet in reply to any of them). dateCreated is the row's own arrival time; timestamp is the
+            // fallback for a row that has none.
+            val now = dateUtil.now()
             val handledAt = preferences.get(LongKey.ApsAutoIsfSetRoleNoteHandledAt)
-            val searchFrom = if (handledAt > 0L) handledAt + 1L else dateUtil.now() - T.days(2).msecs()
-            val notes = persistenceLayer.getTherapyEventDataFromTime(searchFrom, TE.Type.NOTE, true)
-                .filter { it.isValid && it.timestamp > handledAt }
+            val notes = persistenceLayer.getTherapyEventDataFromTime(now - T.days(2).msecs(), TE.Type.NOTE, true)
+                .filter { it.isValid && setRoleNoteArrivedAt(it) > handledAt }
             for (te in notes) {
                 val n = te.note.orEmpty()
                 if (!n.startsWith("SetRole ")) continue
+                // A Note older than this was either already acted on or is too stale to act on now: a role the user
+                // asked for yesterday should not land on today's profile set.
+                if (now - te.timestamp > T.hours(SET_ROLE_NOTE_MAX_AGE_HOURS).msecs()) {
+                    aapsLogger.debug(LTag.APS, "SetRole note too old to apply: $n")
+                    continue
+                }
                 val body = n.removePrefix("SetRole ").trim()
                 val eq = body.indexOf('=')
                 if (eq <= 0) continue
@@ -6986,12 +7012,17 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 if (roleKey != null && applySetRole(roleKey, profileName)) {
                     sendSms("SetRole(note): ${roleKey.key} -> $profileName", noteTag = true)
                     addCarePortalNote("RoleSet", smsText = lastSmsText)
+                } else {
+                    // applySetRole refuses a profile this phone does not have and a Steroid name on a Standard or Low
+                    // role. Both used to fail in silence, which is how the dropped Notes above stayed hidden.
+                    aapsLogger.debug(LTag.APS, "SetRole note not applied: $n")
                 }
             }
-            // Advance the cursor to the newest Note in the window regardless of match, so a phone that
-            // never receives a SetRole Note doesn't re-scan the same 2-day window every cycle. This fork
-            // writes careportal Notes continuously, so the cursor tracks forward from the first invoke.
-            notes.lastOrNull()?.let { preferences.put(LongKey.ApsAutoIsfSetRoleNoteHandledAt, it.timestamp) }
+            // Advance past every Note in the window, matched or not, so a phone that never receives a SetRole Note
+            // does not re-scan the same 2 days every cycle.
+            notes.maxOfOrNull { setRoleNoteArrivedAt(it) }?.let {
+                preferences.put(LongKey.ApsAutoIsfSetRoleNoteHandledAt, it.coerceAtMost(now))
+            }
         }
 
         // --- List-code note copy (Note channel), 2026-10-08, per explicit request: a client sends each List 1 / List 2 code twice, as the
