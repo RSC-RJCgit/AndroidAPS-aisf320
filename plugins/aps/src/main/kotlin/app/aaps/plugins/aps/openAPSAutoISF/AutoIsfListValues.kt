@@ -108,6 +108,7 @@ internal fun autoIsfListValues(preferences: Preferences, runningProfile: String)
         StringKey.ApsAutoIsfLowTierAProfileName,
         StringKey.ApsAutoIsfLowTierBProfileName,
         StringKey.ApsAutoIsfLowTierCProfileName,
+        StringKey.ApsAutoIsfMjTierAProfileName,
         StringKey.ApsAutoIsfSteroid100ProfileName,
         StringKey.ApsAutoIsfSteroid110ProfileName,
         StringKey.ApsAutoIsfSteroid130ProfileName,

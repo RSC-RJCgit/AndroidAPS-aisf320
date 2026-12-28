@@ -259,6 +259,7 @@ class ProfileSwitchDialog : DialogFragmentWithDate() {
         RoleOption("LowTierA", StringKey.ApsAutoIsfLowTierAProfileName, 55),
         RoleOption("LowTierB", StringKey.ApsAutoIsfLowTierBProfileName, 56),
         RoleOption("LowTierC", StringKey.ApsAutoIsfLowTierCProfileName, 57),
+        RoleOption("MJ tier A (Note)", StringKey.ApsAutoIsfMjTierAProfileName),
         RoleOption("SteroidTierA (Note)", StringKey.ApsAutoIsfSteroid100ProfileName),
         RoleOption("SteroidTierB (Note)", StringKey.ApsAutoIsfSteroid110ProfileName),
         RoleOption("SteroidTierC (Note)", StringKey.ApsAutoIsfSteroid130ProfileName),

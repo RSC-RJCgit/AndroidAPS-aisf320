@@ -128,6 +128,10 @@ enum class StringKey(
     ApsAutoIsfLowTierAProfileName("autoisf_low70_profile_name", ""),
     ApsAutoIsfLowTierBProfileName("autoisf_low80_profile_name", ""),
     ApsAutoIsfLowTierCProfileName("autoisf_low90_profile_name", ""),
+    // Added 2026-12-28 at explicit request: the profile Standard tier A uses while MJ runs ("MJ active" and "MJ2"). Picked
+    // in the coded profiles popup like every other role. Empty keeps the Low tier C profile this rule used before, so
+    // nothing changes until a profile is picked. See applyMjStandardTierA() in OpenAPSAutoISFPlugin.kt.
+    ApsAutoIsfMjTierAProfileName("autoisf_mj_tier_a_profile_name", ""),
     // Added 2026-09-13 for StuckHighTierC (OpenAPSAutoISFPlugin.kt): the Standard/Low ROLE ASSIGNMENTS
     // (ApsAutoIsfStandardProfileName / ApsAutoIsfLowProfileName themselves, not just the one profile
     // that happened to be running) as they stood the moment StuckHighRescue/PoorResponseRescueStage2
