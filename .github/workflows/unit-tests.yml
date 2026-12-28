@@ -25,6 +25,16 @@ on:
       - master
       # The 4.1 integration branch (dev, ios, Carelevo and Eversense): long-lived, so it needs its own run.
       - dev41
+      # 2026-12-28, per explicit request: the working branch of this fork. Before this the suite ran on the
+      # development Mac, where it blocks every other Gradle build for half an hour and where 38 of its failures
+      # are the machine, not the code: the bundled SQLite has no macOS x86_64 binary, and DateUtilImplOldTest
+      # reads a half-hour time zone. A Linux runner has the binary and keeps UTC, so the result is a plain
+      # pass or fail. Costs nothing: this fork is public, so GitHub-hosted runners are free.
+      - merge-dev-20261211
+    # A push that changes only text starts no run. The suite takes 15 to 30 minutes and no test reads these.
+    paths-ignore:
+      - '**.md'
+      - 'LICENSE'
   pull_request:
     branches:
       - dev
