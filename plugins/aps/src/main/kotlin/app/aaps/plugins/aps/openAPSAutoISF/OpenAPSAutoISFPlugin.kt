@@ -4596,10 +4596,16 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     private fun mjTierAHoldOn(): Boolean =
         checkAutomationState("MJ", "MJ active") || checkAutomationState("MJ", "MJ2")
 
-    /** The profile MJ asks for on Standard tier A: its own role, or the Low tier C profile while that role is empty. */
+    /**
+     * The profile MJ asks for on Standard tier A, or empty while that role is not set.
+     *
+     * 2026-12-29, per explicit request: an empty role used to borrow the Low tier C profile. That did not mean "MJ does
+     * nothing to tier A", it meant tier A became a Low profile, so every later escalation to Standard tier A put a reduction
+     * on while the note and the log still said Standard. `mjTierAStep` already answers None on an empty name, so the caller
+     * only has to stop filling the blank in.
+     */
     private fun mjTierAProfileName(): String =
         preferences.get(StringKey.ApsAutoIsfMjTierAProfileName).trim()
-            .ifEmpty { resolveTieredProfileName(StringKey.ApsAutoIsfLowTierCProfileName, StringKey.ApsAutoIsfLowProfileName).trim() }
 
     private fun applyMjStandardTierA() {
         val tierA = preferences.get(StringKey.ApsAutoIsfStandardTierAProfileName).trim()
@@ -9096,10 +9102,24 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             val d  = glucoseStatus.delta
             val sd = glucoseStatus.shortAvgDelta
             val ld = glucoseStatus.longAvgDelta
-            val baseOk = isTimeBetween(2, 0, 7, 0) && g > 117.1 /* 6.5 mmol */
+            // 2026-12-29, per explicit request: from 00:00, was 02:00. The other night guards start at midnight or 01:00
+            // (NightIobCeiling 00:00-06:00, NightAcce 01:00-06:00), so a real high between midnight and 02:00 had no rule at
+            // all. The clock is not what protects here: the glucose floor with all three deltas positive is a confirmed,
+            // sustained rise, which cannot answer sensor noise or a recovery from a low. The 6.5 mmol floor is deliberately
+            // left alone - this is a high rule, and a climb from 5.0 after a hypo belongs to the Low rung rules instead.
+            val baseOk = isTimeBetween(0, 0, 7, 0) && g > 117.1 /* 6.5 mmol */
                 && d >= 1.8 /* 0.1 mmol */ && sd >= 1.8 /* 0.1 mmol */ && ld >= 1.8 /* 0.1 mmol */
             if (baseOk) {
-                switchToStandardAtSharedTier(30)
+                // 2026-12-29, per explicit request: 60 minutes, to match this block's own re-arm window. At 30 the switch
+                // ended half an hour before the block could fire again, so every hour held a guaranteed gap back on Low.
+                // 29 Dec Live: this block fired at 02:21:49, the switch ended at 02:51:49 and the next run was not due
+                // until 03:21:49 - glucose went 7.8 to 10.0 across that gap on the Low tier C profile. Five minutes more than
+                // the throttle, so the next switch lands before this one ends: at exactly 60 the two would meet, and the loop
+                // runs about once a minute, so a cycle could fall on the reverted profile in between. A duration is kept
+                // rather than dropped (the function's own default is a switch with no end): nothing re-reads the glucose
+                // after this fires, so a switch with no end would hold a raised profile overnight through a rise that had
+                // already turned over. Ending on the hour, and firing again while the rise goes on, keeps both.
+                switchToStandardAtSharedTier(65)
                 setAutomationState("Profile", "HnAM")
                 sendSms("HighNight00AM: g=${String.format(Locale.getDefault(), "%.1f", g / 18.016)} d=${String.format(Locale.getDefault(), "%.2f", d / 18.016)} sd=${String.format(Locale.getDefault(), "%.2f", sd / 18.016)} ld=${String.format(Locale.getDefault(), "%.2f", ld / 18.016)}", noteTag = true)
                 addCarePortalNote("HnAM", smsText = lastSmsText)
@@ -9616,25 +9636,36 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             if (!readyToRun("TT57Reversal", 5)) return@run
             val ttMgdl = activeTtMgdl()
             // 2026-12-27, per explicit request: the block also runs with NO temp target, while a reduction below 100% runs.
-            // Set50 sets no temp target, so until now the block returned on its own first line on every cycle of a Set50
+            // Set50 sets no temp target, so until then the block returned on its own first line on every cycle of a Set50
             // night and not one of off1-off5 was ever read. 27 Dec Live: temptargetSet=false on all 240 cycles of a 50% that
             // ran 22:22-04:22 while glucose went to 10.0. Usual2forTH, the 50%'s own reversion, is daytime only on all three
             // of its blocks, so between 20:00 and 05:00 there was no reversion at all. The tests below are the recovery tests
             // the night needs, and a temp target is incidental to the question they ask.
+            //
+            // 2026-12-29, per explicit request: the two jobs are now asked apart, and the reduction leg never reads the temp
+            // target. Before this a target that was not 5.7 returned out of the whole block, so a 50% could not be ended while
+            // any other target ran. On the night of 28-29 December a 6.8 mmol target was set at 00:41 for 150 minutes, which
+            // would have covered to 03:11 - and overnight this block is the only thing that can end a reduction, because
+            // Usual2forTH stops at 20:00 and BasalUp at 00:00. "No temp target" was never a criterion for ending a 50%; it
+            // belongs to the 5.7 reversal alone.
             val reducedPercent = runningReductionPercent()
-            if (ttMgdl == null && reducedPercent == null) return@run
-            // 2026-12-27, per explicit request: a reduction that has only just started is not ended here. Set50 block 4 fires
-            // at 7.0 mmol or less with delta -0.20 or lower, and off2 stands down at 6.0 or more with delta -0.25 or higher,
-            // so between 6.0 and 7.0 with a delta of -0.20 to -0.25 both are true at the same reading. Live 27 Dec: Set50
-            // block 4 at 23:02 (g=6.8 d=-0.23) and off2 ended it at 23:03, so the 50% ran for one minute and the
-            // acceleration weight went 0.07 -> 0.50 -> 0.45 in three minutes. The grace applies only with no temp target,
-            // which is the case this block began to read today; a temp target keeps the behaviour it always had.
-            if (ttMgdl == null && reductionYoungerThan(REDUCTION_END_GRACE_MINUTES)) return@run
-            // Guard: only act on the 5.7 mmol TT. Tolerance is 0.1mmol, which intentionally reaches
-            // exactly to 5.8mmol (5.7 and 5.8 are 0.1mmol apart) — CarbsStopTT5.7's own cb3 branch
-            // already treats them as the same TT, so TT5.8New1/2/3 below fold into this same guard.
-            // A different temp target keeps the block off, even with a reduction running: that target has its own job.
-            if (ttMgdl != null && kotlin.math.abs(ttMgdl - mmolToMgdl(5.7)) > mmolToMgdl(0.1)) return@run
+            // The 5.7 target this block may cancel. Tolerance is 0.1mmol, which intentionally reaches exactly to 5.8mmol
+            // (5.7 and 5.8 are 0.1mmol apart): CarbsStopTT5.7's own cb3 branch already treats them as the same TT, so
+            // TT5.8New1/2/3 below fold into this same guard. Any other target is simply not this block's target, and now
+            // leaves the reduction leg alone instead of ending the block.
+            val ttEligible = ttMgdl != null && kotlin.math.abs(ttMgdl - mmolToMgdl(5.7)) <= mmolToMgdl(0.1)
+            // The reduction this block may end. A reduction that has only just started is left alone, see
+            // REDUCTION_END_GRACE_MINUTES: Set50 block 4 fires at 7.0 mmol or less with delta -0.20 or lower, and off2 stands
+            // down at 6.0 or more with delta -0.25 or higher, so between 6.0 and 7.0 with a delta of -0.20 to -0.25 both are
+            // true at the same reading. Live 27 Dec: Set50 block 4 at 23:02 (g=6.8 d=-0.23) and off2 ended it at 23:03, so the
+            // 50% ran for one minute and the acceleration weight went 0.07 -> 0.50 -> 0.45 in three minutes. The grace is what
+            // lets the reduction leg open the block, which is the case that produced the flap: 27 Dec had no target at all.
+            // It does not keep a young reduction that a 5.7 target has already opened the block for, because
+            // applyCurrentProfileAt100 below still runs on every fire. That needs the 50%'s own 5.7 target (see the
+            // 50pcMakes5.7 block) to be up inside the first 15 minutes, and it is not quick: 28 Dec Live, Set50 at 21:36:48
+            // and its target only at 22:59:44, 83 minutes later. Left as found rather than guarded for a case not yet seen.
+            val reductionEligible = reducedPercent != null && !reductionYoungerThan(REDUCTION_END_GRACE_MINUTES)
+            if (!ttEligible && !reductionEligible) return@run
 
             val g   = glucoseStatus.glucose
             val d   = glucoseStatus.delta
@@ -9717,10 +9748,10 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 !(g < 135.1 && mildIobChange5 > 0.8) // mirrors mild's own new sub-7.5mmol rate ceiling above
 
             val which = when { off2 -> "off2"; off3 -> "off3"; off4 -> "off4"; off5 -> "off5"; off1 -> "off1"; else -> null }
-            // What this cycle ends, for the note and the SMS: the temp target when one runs, else the reduction (2026-12-27).
-            val endedLabel = if (ttMgdl != null) "TT 5.7" else "${reducedPercent ?: 100}% profile"
+            // What this cycle ends, for the note and the SMS: the 5.7 target when one runs, else the reduction (2026-12-27).
+            val endedLabel = if (ttEligible) "TT 5.7" else "${reducedPercent ?: 100}% profile"
             if (which != null) {
-                if (ttMgdl != null) cancelCurrentTempTarget()
+                if (ttEligible) cancelCurrentTempTarget()
                 setBgAccelIsfWeight(0.50)
                 // 2026-12-27, per explicit request: set50Standard = true, so the percentage and the Low rung come off together.
                 // Before this the reversion took the percentage off and left the rung, and a profile back at 100% still sat on Low.
@@ -9738,7 +9769,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 // These three only ever cancelled the temp target, so they stay on the temp target path (2026-12-27). With no
                 // temp target there is nothing for them to end, and without this guard they would send a note every 5 minutes.
                 val whichNew = when { new2 -> "TT5.8New2"; new3 -> "TT5.8New3"; mildConfirmed -> "TT5.7MildOff"; else -> null }
-                if (whichNew != null && ttMgdl != null) {
+                if (whichNew != null && ttEligible) {
                     cancelCurrentTempTarget()
                     sendSms(whichNew, noteTag = true)
                     addCarePortalNote("TToff-${if (new2) "N2" else if (new3) "N3" else "Mld"}", smsText = lastSmsText)   // careportal note (SMS-only before, so no careportal trail): logs the 5.7 TT reversal
@@ -10646,7 +10677,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         // protection was unreachable, which is why this block deliberately has NO BGL condition at all.
         // Starting at 00:00 rather than 01:00 also closes the midnight-to-01:00 gap.
         //
-        // HighNight00AM (currently 02:00-07:00, 60-min throttle) no longer touches iobTH/acce at all as
+        // HighNight00AM (currently 00:00-07:00, 60-min throttle) no longer touches iobTH/acce at all as
         // of its 2026-09-16 redesign -- it only does a Standard-vs-Low profile switch -- so it does NOT
         // conflict with this block's iobTH/acce cap the way the pre-16-Sep design once did. Kept for
         // history: the OLD HnAM raised iobTH to 51 and would have been pulled straight back to 22 (or 35)
