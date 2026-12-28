@@ -32,22 +32,35 @@ class JvmAuthRedirectListener(private val aapsLogger: AAPSLogger) : AuthRedirect
 
     override fun start(port: Int): Boolean {
         stop()
-        return try {
-            // Unbound first, so that SO_REUSEADDR can be set: it only has an effect before the bind
-            // (2026-12-27). The ServerSocket(port, ...) constructor binds at once, so a port that the
-            // sign in before has only just released is still in TIME_WAIT and the bind fails. For the
-            // user that is a second sign in in one session which never starts.
-            server = ServerSocket().apply {
-                reuseAddress = true
-                bind(InetSocketAddress(InetAddress.getByName(LOOPBACK), port), BACKLOG)
-                soTimeout = ACCEPT_TIMEOUT_MS
+        // Closing does not always free the port at once (2026-12-28). A thread already inside accept()
+        // holds the socket bound on Linux until that accept comes back, which is up to
+        // ACCEPT_TIMEOUT_MS later; macOS frees it on close. A second sign in in one session binds the
+        // same port straight after closing it, so the bind can lose that race, and for the user that
+        // is a second click which never opens. Trying again over a little more than one accept timeout
+        // costs nothing on the first sign in, where the first bind works.
+        val deadline = System.currentTimeMillis() + BIND_RETRY_MS
+        var lastError: Exception? = null
+        while (true) {
+            try {
+                // Unbound first, so that SO_REUSEADDR can be set: it only has an effect before the bind
+                // (2026-12-27). The ServerSocket(port, ...) constructor binds at once, so a port that the
+                // sign in before has only just released is still in TIME_WAIT and the bind fails. That
+                // covers a closed socket; the wait below covers one that is still closing.
+                server = ServerSocket().apply {
+                    reuseAddress = true
+                    bind(InetSocketAddress(InetAddress.getByName(LOOPBACK), port), BACKLOG)
+                    soTimeout = ACCEPT_TIMEOUT_MS
+                }
+                aapsLogger.debug(LTag.CORE, "$TAG listening on $LOOPBACK:$port")
+                return true
+            } catch (e: Exception) {
+                lastError = e
+                if (System.currentTimeMillis() >= deadline) break
+                runCatching { Thread.sleep(BIND_RETRY_STEP_MS) }
             }
-            aapsLogger.debug(LTag.CORE, "$TAG listening on $LOOPBACK:$port")
-            true
-        } catch (e: Exception) {
-            aapsLogger.error(LTag.CORE, "$TAG could not bind port $port, it may still be held by an earlier sign in: ${e.message}")
-            false
         }
+        aapsLogger.error(LTag.CORE, "$TAG could not bind port $port, it may still be held by an earlier sign in: ${lastError?.message}")
+        return false
     }
 
     override suspend fun awaitCallback(expectedState: String, timeoutMs: Long): OAuthCallback.Result? =
@@ -110,6 +123,10 @@ class JvmAuthRedirectListener(private val aapsLogger: AAPSLogger) : AuthRedirect
         private const val BACKLOG = 8
         private const val ACCEPT_TIMEOUT_MS = 250
         private const val READ_TIMEOUT_MS = 2_000
+
+        /** How long a bind may keep failing before the sign in gives up. See [start] for the race it waits out. */
+        private const val BIND_RETRY_MS = 2L * ACCEPT_TIMEOUT_MS
+        private const val BIND_RETRY_STEP_MS = 25L
 
         // Shown in the browser rather than in AAPS, so not translated with the app's strings.
         private const val SIGNED_IN = "AAPS is signed in. You can close this page."
