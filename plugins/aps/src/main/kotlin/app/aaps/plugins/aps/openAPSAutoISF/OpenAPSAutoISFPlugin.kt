@@ -2577,17 +2577,12 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     // Default to the ORIGINAL (base) profile name, not getProfileName() — see applyCurrentProfileAt100:
     // the customized/decorated name (e.g. "... (50%)") can't be resolved by createProfileSwitch.
     /**
-     * The profile a timed percent goes on when the caller names none (2026-12-28, per explicit request): the name of the profile
-     * switch that was ASKED for, and only the effective one when nothing is waiting. getOriginalProfileName() reads the effective
-     * switch alone, which still names the old profile for a moment after a switch, so a block that switches and then boosts wrote
-     * the old profile back at that percent and undid its own switch. StuckHighRescue escalated both roles to Tier C, switched the
-     * running profile, and then put the pre-escalation profile back at 130% for 30 minutes, which also left the roles saying Tier C
-     * while an older profile ran. PodChangeHighPP130 did the same over 60 minutes with its switch to Standard. Reading the asked-for
-     * name also means a boost no longer writes over a switch another rule made in the same cycle, which is the 25 December incident.
+     * The profile a timed percent goes on when the caller names none: see [percentProfileName] for why it is the asked-for switch
+     * and not the effective one. Reading the asked-for name also means a boost no longer writes over a switch another rule made in
+     * the same cycle, which is the 25 December incident.
      */
     private fun requestedProfileName(): String =
-        profileFunction.getRequestedProfile()?.profileName?.trim()?.takeIf { it.isNotBlank() }
-            ?: profileFunction.getOriginalProfileName()
+        percentProfileName(profileFunction.getRequestedProfile()?.profileName, profileFunction.getOriginalProfileName())
 
     private fun startProfilePercentFor(percentage: Int, durationMinutes: Int, profileName: String = requestedProfileName(), automation: String) {
         val profileStore = activePlugin.activeProfileSource.profile ?: return

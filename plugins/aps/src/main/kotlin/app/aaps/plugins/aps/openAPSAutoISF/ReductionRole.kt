@@ -21,3 +21,16 @@ internal fun plainPermanent100(percentage: Int, timeshiftMs: Long, durationMs: L
  * resumes something.
  */
 internal fun set50ResumeName(liveStandard: String?, savedProfile: String?): String? = savedProfile ?: liveStandard
+
+/**
+ * The profile a timed percent goes on when the caller names none (2026-12-28, per explicit request): the profile switch that
+ * was ASKED for, and the effective one only when nothing is waiting.
+ *
+ * [requestedName] comes from the newest profile switch, which is written at once. [effectiveName] comes from the effective
+ * switch, which only catches up when the switch takes effect, so it still names the OLD profile for a moment after a switch.
+ * A block that switches and then boosts read the effective name, so it wrote the old profile back at that percent and undid
+ * its own switch: StuckHighRescue escalated both roles to Tier C, switched the running profile, then put the pre-escalation
+ * profile back at 130% for 30 minutes; PodChangeHighPP130 did the same over 60 minutes with its switch to Standard.
+ */
+internal fun percentProfileName(requestedName: String?, effectiveName: String): String =
+    requestedName?.trim()?.takeIf { it.isNotBlank() } ?: effectiveName
