@@ -26,6 +26,7 @@ import app.aaps.plugins.aps.autotune.data.ATProfile
 import app.aaps.plugins.aps.autotune.data.PreppedGlucose
 import app.aaps.shared.tests.TestBaseWithProfile
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import kotlinx.datetime.offsetAt
 import org.json.JSONArray
 import org.json.JSONObject
@@ -86,16 +87,36 @@ class AutotunePrepTest : TestBaseWithProfile() {
         whenever(preferences.get(BooleanKey.AutotuneCategorizeUamAsBasal)).thenReturn(false)
         val aapsPreppedGlucose = autotunePrep.categorizeBGDatums(inputProfile, inputProfile.iCfg, false)!!
         // compare all categorization calculated by aaps plugin (aapsPreppedGlucose) with categorization calculated by OpenAPS (oapsPreppedGlucose)
+        // 2026-12-29: the loop below walks the AAPS list and reads the OpenAPS one at the same
+        // index, so a longer AAPS list threw ArrayIndexOutOfBoundsException and said nothing about
+        // what differed. This names both counts instead.
+        assertWithMessage("crData entry count")
+            .that(aapsPreppedGlucose.crData.size).isEqualTo(oapsPreppedGlucose.crData.size)
         for (i in aapsPreppedGlucose.crData.indices)
             assertThat(oapsPreppedGlucose.crData[i].equals(aapsPreppedGlucose.crData[i])).isTrue()
+        // 2026-12-29: the loop below walks the AAPS list and reads the OpenAPS one at the same
+        // index, so a longer AAPS list threw ArrayIndexOutOfBoundsException and said nothing about
+        // what differed. This names both counts instead.
+        assertWithMessage("csfGlucoseData entry count")
+            .that(aapsPreppedGlucose.csfGlucoseData.size).isEqualTo(oapsPreppedGlucose.csfGlucoseData.size)
         for (i in aapsPreppedGlucose.csfGlucoseData.indices)
             assertThat(oapsPreppedGlucose.csfGlucoseData[i].equals(aapsPreppedGlucose.csfGlucoseData[i])).isTrue()
         oapsPreppedGlucose.isfGlucoseData = oapsPreppedGlucose.isfGlucoseData.sortedBy { it.date }
         aapsPreppedGlucose.isfGlucoseData = aapsPreppedGlucose.isfGlucoseData.sortedBy { it.date }
+        // 2026-12-29: the loop below walks the AAPS list and reads the OpenAPS one at the same
+        // index, so a longer AAPS list threw ArrayIndexOutOfBoundsException and said nothing about
+        // what differed. This names both counts instead.
+        assertWithMessage("isfGlucoseData entry count")
+            .that(aapsPreppedGlucose.isfGlucoseData.size).isEqualTo(oapsPreppedGlucose.isfGlucoseData.size)
         for (i in aapsPreppedGlucose.isfGlucoseData.indices)
             assertThat(oapsPreppedGlucose.isfGlucoseData[i].equals(aapsPreppedGlucose.isfGlucoseData[i])).isTrue()
         oapsPreppedGlucose.basalGlucoseData = oapsPreppedGlucose.basalGlucoseData.sortedBy { it.date }
         aapsPreppedGlucose.basalGlucoseData = aapsPreppedGlucose.basalGlucoseData.sortedBy { it.date }
+        // 2026-12-29: the loop below walks the AAPS list and reads the OpenAPS one at the same
+        // index, so a longer AAPS list threw ArrayIndexOutOfBoundsException and said nothing about
+        // what differed. This names both counts instead.
+        assertWithMessage("basalGlucoseData entry count")
+            .that(aapsPreppedGlucose.basalGlucoseData.size).isEqualTo(oapsPreppedGlucose.basalGlucoseData.size)
         for (i in aapsPreppedGlucose.basalGlucoseData.indices)
             assertThat(oapsPreppedGlucose.basalGlucoseData[i].equals(aapsPreppedGlucose.basalGlucoseData[i])).isTrue()
     }
@@ -119,16 +140,36 @@ class AutotunePrepTest : TestBaseWithProfile() {
         whenever(preferences.get(BooleanKey.AutotuneCategorizeUamAsBasal)).thenReturn(false)           // CategorizeUAM as Basal = False
         val aapsPreppedGlucose = autotunePrep.categorizeBGDatums(inputProfile, inputProfile.iCfg, false)!!
         // compare all categorization calculated by aaps plugin (aapsPreppedGlucose) with categorization calculated by OpenAPS (oapsPreppedGlucose)
+        // 2026-12-29: the loop below walks the AAPS list and reads the OpenAPS one at the same
+        // index, so a longer AAPS list threw ArrayIndexOutOfBoundsException and said nothing about
+        // what differed. This names both counts instead.
+        assertWithMessage("crData entry count")
+            .that(aapsPreppedGlucose.crData.size).isEqualTo(oapsPreppedGlucose.crData.size)
         for (i in aapsPreppedGlucose.crData.indices)
             assertThat(oapsPreppedGlucose.crData[i].equals(aapsPreppedGlucose.crData[i])).isTrue()
+        // 2026-12-29: the loop below walks the AAPS list and reads the OpenAPS one at the same
+        // index, so a longer AAPS list threw ArrayIndexOutOfBoundsException and said nothing about
+        // what differed. This names both counts instead.
+        assertWithMessage("csfGlucoseData entry count")
+            .that(aapsPreppedGlucose.csfGlucoseData.size).isEqualTo(oapsPreppedGlucose.csfGlucoseData.size)
         for (i in aapsPreppedGlucose.csfGlucoseData.indices)
             assertThat(oapsPreppedGlucose.csfGlucoseData[i].equals(aapsPreppedGlucose.csfGlucoseData[i])).isTrue()
         oapsPreppedGlucose.isfGlucoseData = oapsPreppedGlucose.isfGlucoseData.sortedBy { it.date }
         aapsPreppedGlucose.isfGlucoseData = aapsPreppedGlucose.isfGlucoseData.sortedBy { it.date }
+        // 2026-12-29: the loop below walks the AAPS list and reads the OpenAPS one at the same
+        // index, so a longer AAPS list threw ArrayIndexOutOfBoundsException and said nothing about
+        // what differed. This names both counts instead.
+        assertWithMessage("isfGlucoseData entry count")
+            .that(aapsPreppedGlucose.isfGlucoseData.size).isEqualTo(oapsPreppedGlucose.isfGlucoseData.size)
         for (i in aapsPreppedGlucose.isfGlucoseData.indices)
             assertThat(oapsPreppedGlucose.isfGlucoseData[i].equals(aapsPreppedGlucose.isfGlucoseData[i])).isTrue()
         oapsPreppedGlucose.basalGlucoseData = oapsPreppedGlucose.basalGlucoseData.sortedBy { it.date }
         aapsPreppedGlucose.basalGlucoseData = aapsPreppedGlucose.basalGlucoseData.sortedBy { it.date }
+        // 2026-12-29: the loop below walks the AAPS list and reads the OpenAPS one at the same
+        // index, so a longer AAPS list threw ArrayIndexOutOfBoundsException and said nothing about
+        // what differed. This names both counts instead.
+        assertWithMessage("basalGlucoseData entry count")
+            .that(aapsPreppedGlucose.basalGlucoseData.size).isEqualTo(oapsPreppedGlucose.basalGlucoseData.size)
         for (i in aapsPreppedGlucose.basalGlucoseData.indices)
             assertThat(oapsPreppedGlucose.basalGlucoseData[i].equals(aapsPreppedGlucose.basalGlucoseData[i])).isTrue()
     }
@@ -152,16 +193,36 @@ class AutotunePrepTest : TestBaseWithProfile() {
         whenever(preferences.get(BooleanKey.AutotuneCategorizeUamAsBasal)).thenReturn(true)           // CategorizeUAM as Basal = True
         val aapsPreppedGlucose = autotunePrep.categorizeBGDatums(inputProfile, inputProfile.iCfg, false)!!
         // compare all categorization calculated by aaps plugin (aapsPreppedGlucose) with categorization calculated by OpenAPS (oapsPreppedGlucose)
+        // 2026-12-29: the loop below walks the AAPS list and reads the OpenAPS one at the same
+        // index, so a longer AAPS list threw ArrayIndexOutOfBoundsException and said nothing about
+        // what differed. This names both counts instead.
+        assertWithMessage("crData entry count")
+            .that(aapsPreppedGlucose.crData.size).isEqualTo(oapsPreppedGlucose.crData.size)
         for (i in aapsPreppedGlucose.crData.indices)
             assertThat(oapsPreppedGlucose.crData[i].equals(aapsPreppedGlucose.crData[i])).isTrue()
+        // 2026-12-29: the loop below walks the AAPS list and reads the OpenAPS one at the same
+        // index, so a longer AAPS list threw ArrayIndexOutOfBoundsException and said nothing about
+        // what differed. This names both counts instead.
+        assertWithMessage("csfGlucoseData entry count")
+            .that(aapsPreppedGlucose.csfGlucoseData.size).isEqualTo(oapsPreppedGlucose.csfGlucoseData.size)
         for (i in aapsPreppedGlucose.csfGlucoseData.indices)
             assertThat(oapsPreppedGlucose.csfGlucoseData[i].equals(aapsPreppedGlucose.csfGlucoseData[i])).isTrue()
         oapsPreppedGlucose.isfGlucoseData = oapsPreppedGlucose.isfGlucoseData.sortedBy { it.date }
         aapsPreppedGlucose.isfGlucoseData = aapsPreppedGlucose.isfGlucoseData.sortedBy { it.date }
+        // 2026-12-29: the loop below walks the AAPS list and reads the OpenAPS one at the same
+        // index, so a longer AAPS list threw ArrayIndexOutOfBoundsException and said nothing about
+        // what differed. This names both counts instead.
+        assertWithMessage("isfGlucoseData entry count")
+            .that(aapsPreppedGlucose.isfGlucoseData.size).isEqualTo(oapsPreppedGlucose.isfGlucoseData.size)
         for (i in aapsPreppedGlucose.isfGlucoseData.indices)
             assertThat(oapsPreppedGlucose.isfGlucoseData[i].equals(aapsPreppedGlucose.isfGlucoseData[i])).isTrue()
         oapsPreppedGlucose.basalGlucoseData = oapsPreppedGlucose.basalGlucoseData.sortedBy { it.date }
         aapsPreppedGlucose.basalGlucoseData = aapsPreppedGlucose.basalGlucoseData.sortedBy { it.date }
+        // 2026-12-29: the loop below walks the AAPS list and reads the OpenAPS one at the same
+        // index, so a longer AAPS list threw ArrayIndexOutOfBoundsException and said nothing about
+        // what differed. This names both counts instead.
+        assertWithMessage("basalGlucoseData entry count")
+            .that(aapsPreppedGlucose.basalGlucoseData.size).isEqualTo(oapsPreppedGlucose.basalGlucoseData.size)
         for (i in aapsPreppedGlucose.basalGlucoseData.indices)
             assertThat(oapsPreppedGlucose.basalGlucoseData[i].equals(aapsPreppedGlucose.basalGlucoseData[i])).isTrue()
     }
