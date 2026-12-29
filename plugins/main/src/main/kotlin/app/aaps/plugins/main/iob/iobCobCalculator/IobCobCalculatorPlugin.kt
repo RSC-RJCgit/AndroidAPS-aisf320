@@ -129,6 +129,15 @@ class IobCobCalculatorPlugin @Inject constructor(
 
     private var lastScheduleZone: ZoneId? = null
 
+    /**
+     * The graph range the last real range change used.
+     *
+     * `OverviewFragment.onResume` sends an `EventPreferenceChange` for
+     * `IntNonKey.RangeToDisplay` on every screen-on, with no setting changed, so that the graph
+     * gets fresh data. Null until the first such event arrives.
+     */
+    private var lastRangeToDisplay: Int? = null
+
     override fun onStart() {
         super.onStart()
         lastScheduleZone = AppTimeZone.current()
@@ -189,7 +198,17 @@ class IobCobCalculatorPlugin @Inject constructor(
                                if (event.isChanged(IntNonKey.RangeToDisplay.key)) {
                                    overviewData.initRange()
                                    calculationWorkflow.runOnScaleChanged(this, overviewData)
-                                   rxBus.send(EventNewHistoryData(0, false))
+                                   // 2026-12-29: the screen turning on sends this event with no setting changed, so
+                                   // that the graph shows fresh data. EventNewHistoryData(0) cleared the whole IOB/COB
+                                   // cache back to 1970 and built it again, which removed 2,800 to 8,400 cached entries
+                                   // each time and ran up to twelve times in one hour. The two calls above are what
+                                   // refresh the graph. A full rebuild is only needed when the window really changed,
+                                   // so compare the value first.
+                                   val rangeToDisplay = preferences.get(IntNonKey.RangeToDisplay)
+                                   if (rangeToDisplay != lastRangeToDisplay) {
+                                       lastRangeToDisplay = rangeToDisplay
+                                       rxBus.send(EventNewHistoryData(0, false))
+                                   }
                                }
                            }
                        }, fabricPrivacy::logException)
