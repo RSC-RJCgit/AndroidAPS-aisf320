@@ -72,8 +72,65 @@ class ExitsTest {
         assertNull(exitAt(ttMgdl = null, reducedPercent = null))
         // A boost is never a reduction, so the caller passes null and the exit stays shut
         assertNull(exitAt(ttMgdl = null, reducedPercent = null))
-        // A target at another value keeps the exit shut, even with a reduction running
-        assertNull(exitAt(ttMgdl = 6.5 * 18.0182, reducedPercent = 50))
+    }
+
+    @Test
+    fun aTargetAtAnotherValueLeavesTheReductionLegFree() {
+        // 2026-12-29: on the night of 28-29 December a 6.8 mmol target set at 00:41 for 150 minutes held a 50% reduction
+        // until 03:11, because any target that was not 5.7 closed the whole exit. The two legs are now asked apart.
+        fun exitAt(ttMgdl: Double?, reducedPercent: Int?, ageMinutes: Int?) = tt57FullExit(
+            ready = true, ttMgdl = ttMgdl, reducedPercent = reducedPercent, reductionAgeMinutes = ageMinutes,
+            bg = 110.0, delta = 0.0, shortDelta = 0.0,
+            longDelta = 0.0, iob = 1.0, cob = 0.0, ukfDelta5 = -9999.0, steps15 = 0, steps30 = 0, steps60 = 0,
+        )
+        // A 6.8 target with an older reduction: the reduction leg opens the exit
+        assertEquals("off2", exitAt(ttMgdl = 6.8 * 18.0182, reducedPercent = 50, ageMinutes = 60))
+        // The same target with no reduction: the target leg is shut, so nothing fires
+        assertNull(exitAt(ttMgdl = 6.8 * 18.0182, reducedPercent = null, ageMinutes = null))
+        // The same target with a young reduction: the grace holds the reduction leg
+        assertNull(exitAt(ttMgdl = 6.8 * 18.0182, reducedPercent = 50, ageMinutes = 1))
+        // A 5.7 target opens the target leg with no reduction at all
+        assertEquals("off2", exitAt(ttMgdl = 5.7 * 18.0182, reducedPercent = null, ageMinutes = null))
+    }
+
+    @Test
+    fun eachFullExitLegHasItsOwnConditions() {
+        fun exitAt(
+            bg: Double, delta: Double, shortDelta: Double, longDelta: Double = 0.0, iob: Double = 1.0, cob: Double = 0.0,
+            ukfDelta5: Double = -9999.0, steps15: Int = 0, steps30: Int = 0, steps60: Int = 0,
+        ) = tt57FullExit(
+            ready = true, ttMgdl = 5.7 * 18.0182, reducedPercent = null, reductionAgeMinutes = null,
+            bg = bg, delta = delta, shortDelta = shortDelta, longDelta = longDelta, iob = iob, cob = cob,
+            ukfDelta5 = ukfDelta5, steps15 = steps15, steps30 = steps30, steps60 = steps60,
+        )
+        // off2: 6.0 mmol or more and neither delta falling faster than -0.25 mmol
+        assertEquals("off2", exitAt(bg = 110.0, delta = -4.0, shortDelta = -4.0))
+        // off3: 5.0 mmol or more, low IOB and COB, and both the UKF and the AAPS delta rising
+        assertEquals("off3", exitAt(bg = 95.0, delta = 2.0, shortDelta = 0.0, iob = 0.5, ukfDelta5 = 2.0))
+        // off4 (a fast rise above 6.0 mmol while not walking) and off5 (a capped rise above 6.0 mmol) are both narrower than
+        // off2, and off2 is checked first, so a reading that answers either is named off2. This is how the 3426 app reads it
+        // too, and the name only goes in the note and the SMS. Kept as a test so a change to the order is noticed.
+        assertEquals("off2", exitAt(bg = 110.0, delta = 6.0, shortDelta = 4.0, steps30 = 100))
+        assertEquals("off2", exitAt(bg = 110.0, delta = 2.0, shortDelta = 2.0))
+        // off1: an early catch at 5.5 mmol or less, rising fast, not walking
+        assertEquals("off1", exitAt(bg = 95.0, delta = 10.0, shortDelta = 5.0, longDelta = 5.0))
+        // The same early catch while walking stays shut
+        assertNull(exitAt(bg = 95.0, delta = 10.0, shortDelta = 5.0, longDelta = 5.0, steps15 = 150))
+        // Nothing at all: a flat low with no rise
+        assertNull(exitAt(bg = 85.0, delta = 0.0, shortDelta = 0.0))
+    }
+
+    @Test
+    fun theLightExitNamesNew2AndNew3() {
+        val tt = 5.7 * 18.0182
+        // new2: 8.2 mmol or more with IOB under 1.6
+        assertEquals("N2", tt57LightExit(ready = true, ttMgdl = tt, bg = 150.0, iob = 1.5, cob = 0.0, mildConfirmed = false))
+        // new3: 6.5 mmol or more with IOB under 0.8. new2 is shut because glucose is below 8.2 mmol.
+        assertEquals("N3", tt57LightExit(ready = true, ttMgdl = tt, bg = 120.0, iob = 0.5, cob = 0.0, mildConfirmed = false))
+        // A target at another value never opens the light exit: it only ever cancels the 5.7 target
+        assertNull(tt57LightExit(ready = true, ttMgdl = 6.8 * 18.0182, bg = 150.0, iob = 1.0, cob = 0.0, mildConfirmed = false))
+        // No target at all: there is nothing for it to end
+        assertNull(tt57LightExit(ready = true, ttMgdl = null, bg = 150.0, iob = 1.0, cob = 0.0, mildConfirmed = false))
     }
 
     @Test

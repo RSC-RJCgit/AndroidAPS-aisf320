@@ -34,8 +34,20 @@ internal fun batteryOver1ShouldFire(ready: Boolean, running: String, safetyName:
 // REDUCTION_END_GRACE_MINUTES is left alone, because Set50 and this exit share a band of glucose and delta where both are
 // true at the same reading. Set50 block 4 fires at 7.0 mmol or less with delta -0.20 or lower, off2 stands down at 6.0 or
 // more with delta -0.25 or higher, so from 6.0 to 7.0 with a delta of -0.20 to -0.25 a 50% can be ended on the reading that
-// started it. Live 27 Dec: Set50 at 23:02 (g=6.8 d=-0.23), off2 at 23:03. The grace applies only with no temp target, which
-// is the case this exit began to read today; a temp target keeps the behaviour it always had.
+// started it. Live 27 Dec: Set50 at 23:02 (g=6.8 d=-0.23), off2 at 23:03.
+//
+// 2026-12-29, per explicit request: the exit asks two separate questions, and the reduction leg never reads the temp target.
+// [ttEligible] is "a 5.7 mmol target runs that this exit may cancel". [reductionEligible] is "a reduction below 100% runs
+// that is older than the grace and may be ended". Either one opens the exit. Before this a target at any other value closed
+// the whole exit, so a reduction could not be ended while another target ran: on the night of 28-29 December a 6.8 mmol
+// target was set at 00:41 for 150 minutes, which would have held the 50% until 03:11. Overnight this exit is the only thing
+// that can end a reduction, because Usual2forTH stops at 20:00 and BasalUp does not start until 07:00. "No temp target" was
+// never a test for ending a reduction; it belongs to the 5.7 reversal alone.
+//
+// The grace now guards the reduction leg at all times, not only with no temp target. It does not hold a young reduction that
+// a 5.7 target has already opened the exit for, because the caller still writes the 100% switch on every fire. That needs the
+// 50%'s own 5.7 target (see fiftyPcMakes57ShouldFire) to be up inside the first 15 minutes, and it is not quick: 28 Dec Live,
+// Set50 at 21:36:48 and its target only at 22:59:44, 83 minutes later. Left as found rather than guarded for a case not yet seen.
 internal fun tt57FullExit(
     ready: Boolean,
     ttMgdl: Double?,
@@ -53,10 +65,13 @@ internal fun tt57FullExit(
     steps60: Int,
 ): String? {
     if (!ready) return null
-    // A temp target at another value keeps this exit closed, even with a reduction running: that target has its own job.
-    if (ttMgdl != null && !ttNear(ttMgdl, 5.7, 0.1)) return null
-    if (ttMgdl == null && reducedPercent == null) return null
-    if (ttMgdl == null && reductionAgeMinutes != null && reductionAgeMinutes < REDUCTION_END_GRACE_MINUTES) return null
+    // The 5.7 target this exit may cancel. A target at any other value is simply not this exit's target: it leaves the
+    // target leg shut and the reduction leg alone.
+    val ttEligible = ttMgdl != null && ttNear(ttMgdl, 5.7, 0.1)
+    // The reduction this exit may end. A reduction that has only just started is left alone (see the grace note above).
+    val reductionEligible = reducedPercent != null && reductionAgeMinutes != null &&
+        reductionAgeMinutes >= REDUCTION_END_GRACE_MINUTES
+    if (!ttEligible && !reductionEligible) return null
     val off2 = bg >= 108.1 && delta >= -4.50 && shortDelta >= -4.50
     // 2026-11-22, per explicit request: floor 5.0 mmol (90.1, was 4.5). Live's 183 off3 resets since Aug: 136 at BG 4.5-5.0, after which
     // BG fell below 4.5 within an hour 12.5% of the time and Set50 fired again within 30 min 27 times (the overnight 50% <-> 100% flip-flop).

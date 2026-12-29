@@ -4036,9 +4036,12 @@ open class OpenAPSAutoISFPlugin(
             steps60 = steps60(now),
         )
         if (full != null) {
-            // What this cycle ends, for the note and the SMS: the temp target when one runs, else the reduction.
-            val endedLabel = if (ttNow != null) "TT 5.7" else "${reducedPercent ?: 100}% profile"
-            if (ttNow != null) cancel("AutoISF: TT 5.7 $full")
+            // What this cycle ends, for the note and the SMS: the 5.7 target when one runs, else the reduction.
+            // 2026-12-29, per explicit request: the test is the 5.7 target, not any target. The exit can now also open on the
+            // reduction leg while another target runs (see tt57FullExit), and that target is not this exit's to cancel.
+            val ttEligible = ttNow != null && ttNear(ttNow, 5.7, 0.1)
+            val endedLabel = if (ttEligible) "TT 5.7" else "${reducedPercent ?: 100}% profile"
+            if (ttEligible) cancel("AutoISF: TT 5.7 $full")
             preferences.put(DoubleKey.ApsAutoIsfBgAccelWeight, 0.50)
             // 2026-12-27, per explicit request: the rung comes off with the percentage, the same choice PP50.Off and Usual2forTH
             // make, so set50StandardName decides the profile. It gives the Standard role from 06:00 to 22:00 and null overnight,
