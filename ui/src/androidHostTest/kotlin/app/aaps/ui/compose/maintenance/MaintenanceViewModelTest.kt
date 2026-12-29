@@ -106,7 +106,11 @@ internal class MaintenanceViewModelTest {
         activePlugin, persistenceLayer, fabricPrivacy, uel, dataSyncSelectorXdrip, pumpSync,
         iobCobCalculator, overviewData, overviewDataCache, nsClient, dateUtil,
         preferences, config, passwordHasher, builtInSettingsApplier
-    )
+    ).also {
+        // Keep the work this view model sends off the main thread on the test scheduler, so that
+        // nothing comes back after tearDown puts Main back and fails the test that runs next.
+        it.ioDispatcher = testDispatcher
+    }
 
     // ----- Built-in settings (2026-11-01) -----
 
@@ -454,7 +458,13 @@ internal class MaintenanceViewModelTest {
      * what keeps the `init` block's `refreshExportConfig` from running against mocks nothing has
      * stubbed, and that would fail every test in the class rather than only these.
      */
-    private fun runEagerly() = Dispatchers.setMain(UnconfinedTestDispatcher())
+    private fun runEagerly() {
+        // Main and the off-thread work both go to the same eager dispatcher, so the action finishes
+        // inline and nothing is still on its way when tearDown puts Main back.
+        val eager = UnconfinedTestDispatcher()
+        Dispatchers.setMain(eager)
+        sut.ioDispatcher = eager
+    }
 
     /**
      * Starts listening and returns before the action does anything.

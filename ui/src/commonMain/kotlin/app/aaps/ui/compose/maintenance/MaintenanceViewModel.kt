@@ -50,6 +50,7 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -98,6 +99,16 @@ class MaintenanceViewModel(
     private val passwordHasher: PasswordHasher,
     private val builtInSettingsApplier: BuiltInSettingsApplier
 ) : ViewModel() {
+
+    /**
+     * The dispatcher for the work this view model moves off the main thread.
+     *
+     * 2026-12-29: the tests drive a `StandardTestDispatcher` by hand, so work sent to the global
+     * `aapsIoDispatcher` ran on a real thread and came back after `Dispatchers.resetMain()`. The
+     * late return then failed in whichever test ran next. A test sets this to its own dispatcher so
+     * that all the work stays on the test scheduler.
+     */
+    internal var ioDispatcher: CoroutineDispatcher = aapsIoDispatcher
 
     private val _events = MutableSharedFlow<MaintenanceEvent>()
     val events: SharedFlow<MaintenanceEvent> = _events
@@ -208,7 +219,7 @@ class MaintenanceViewModel(
 
     fun refreshExportConfig() {
         viewModelScope.launch {
-            val (config, accessGranted, path) = withContext(aapsIoDispatcher) {
+            val (config, accessGranted, path) = withContext(ioDispatcher) {
                 Triple(importExportPrefs.getExportConfig(), fileListProvider.isDirectoryAccessGranted(), fileListProvider.directoryPath())
             }
             _exportConfig.value = config
@@ -305,7 +316,7 @@ class MaintenanceViewModel(
 
     fun sendLogs() {
         maintenanceAction("sending logs") {
-            val result = withContext(aapsIoDispatcher) {
+            val result = withContext(ioDispatcher) {
                 // The logs go once, with executeSendLogs below
                 val logResult = maintenance.executeSendLogs()
                 try {
@@ -328,7 +339,7 @@ class MaintenanceViewModel(
 
     fun deleteLogs() {
         maintenanceAction("deleting logs", onError = { e -> fabricPrivacy.logException(e) }) {
-            withContext(aapsIoDispatcher) { maintenance.deleteLogs(5) }
+            withContext(ioDispatcher) { maintenance.deleteLogs(5) }
             uel.log(Action.DELETE_LOGS, Sources.Maintenance)
             _events.emit(MaintenanceEvent.Snackbar(rh.gs(CoreUiStrings.logs_deleted)))
         }
@@ -338,7 +349,7 @@ class MaintenanceViewModel(
 
     fun resetApsResults() {
         maintenanceAction("clearing aps results") {
-            withContext(aapsIoDispatcher) { persistenceLayer.clearApsResults() }
+            withContext(ioDispatcher) { persistenceLayer.clearApsResults() }
             aapsLogger.debug("Aps results cleared")
         }
         uel.log(Action.RESET_APS_RESULTS, Sources.Maintenance)
@@ -346,7 +357,7 @@ class MaintenanceViewModel(
 
     fun cleanupDatabases() {
         maintenanceAction("cleaning up databases") {
-            val result = withContext(aapsIoDispatcher) {
+            val result = withContext(ioDispatcher) {
                 persistenceLayer.cleanupDatabase(dateUtil.now() - T.days(93).msecs(), deleteTrackedChanges = true)
             }
             if (result.isNotEmpty()) {
@@ -359,7 +370,7 @@ class MaintenanceViewModel(
 
     fun resetDatabases() {
         maintenanceAction("clearing databases") {
-            withContext(aapsIoDispatcher) {
+            withContext(ioDispatcher) {
                 persistenceLayer.clearDatabases()
                 for (plugin in activePlugin.getSpecificPluginsListByInterface(OwnDatabasePlugin::class)) {
                     (plugin as OwnDatabasePlugin).clearAllTables()
@@ -391,7 +402,7 @@ class MaintenanceViewModel(
     fun exportCsv() {
         uel.log(Action.EXPORT_CSV, Sources.Maintenance)
         maintenanceAction("exporting csv") {
-            val result = withContext(aapsIoDispatcher) {
+            val result = withContext(ioDispatcher) {
                 maintenance.exportCoordinated("USER_ENTRIES")
                 importExportPrefs.executeCsvExport()
             }
@@ -427,7 +438,7 @@ class MaintenanceViewModel(
 
     fun connectGoogleDrive() {
         val info = cloudDirectoryManager.getCloudDirectoryInfo()
-        viewModelScope.launch(aapsIoDispatcher) {
+        viewModelScope.launch(ioDispatcher) {
             try {
                 if (info.hasCredentials) {
                     if (cloudDirectoryManager.testConnection()) {
@@ -492,7 +503,7 @@ class MaintenanceViewModel(
 
     fun reauthorize() {
         cloudDirectoryManager.clearCloudSettings()
-        viewModelScope.launch(aapsIoDispatcher) {
+        viewModelScope.launch(ioDispatcher) {
             startAuthAndComplete()
         }
     }
@@ -595,7 +606,7 @@ class MaintenanceViewModel(
 
     private fun doExport(password: String) {
         viewModelScope.launch {
-            val result = withContext(aapsIoDispatcher) {
+            val result = withContext(ioDispatcher) {
                 importExportPrefs.executeExport(password)
             }
             val message = buildExportResultMessage(result)
