@@ -2855,7 +2855,12 @@ open class OpenAPSAutoISFPlugin(
         aapsLogger.debug(LTag.APS, "Overnight dura rescue -> $standardName for 60 min")
     }
 
-    // A confirmed overnight rise moves to the Standard profile for 30 minutes.
+    // A confirmed overnight rise moves to the Standard profile for 65 minutes.
+    // 2026-12-29, per explicit request: was 30 minutes, which is less than the 60 minute throttle above, so every hour
+    // held a 30 minute gap back on the Low profile. On 29 December Live it switched at 02:21:49, let go at 02:51:49, and
+    // glucose went from 7.8 to 10.0 before it could run again at 03:21:49. 65 is five more than the throttle, so the next
+    // switch lands before this one ends. A duration is kept rather than dropped, so an expiry still returns the profile
+    // if nothing else does.
     // Profile is marked HnAM. The IOB threshold and the acceleration weight stay as they are.
     private suspend fun applyHighNight(
         now: Long,
@@ -2880,7 +2885,7 @@ open class OpenAPSAutoISFPlugin(
         ) return
         val standardName = preferences.get(StringKey.ApsAutoIsfStandardProfileName)
         val alreadyThere = standardName.isNotBlank() && profileFunction.getOriginalProfileName() == standardName
-        val switched = alreadyThere || switchToStandardFor(standardName, 30, now)
+        val switched = alreadyThere || switchToStandardFor(standardName, 65, now)
         if (!switched) {
             aapsLogger.debug(LTag.APS, "High night: standard profile was not switched")
             return
@@ -2890,7 +2895,7 @@ open class OpenAPSAutoISFPlugin(
         runMarks.mark(RunMark.HIGH_NIGHT, now)
         sendAutoSms("HighNight00AM: g=${decimals(bg / 18.016, 1)} d=${decimals(delta / 18.016, 2)} sd=${decimals(shortDelta / 18.016, 2)} ld=${decimals(longDelta / 18.016, 2)}", noteTag = true)
         carePortalNote("HnAM", smsText = lastSmsText)
-        aapsLogger.debug(LTag.APS, "High night -> $standardName for 30 min")
+        aapsLogger.debug(LTag.APS, "High night -> $standardName for 65 min")
     }
 
     // A stable or rising glucose on a Low-family profile moves to Standard at the same A, B, or C letter.
@@ -8768,10 +8773,16 @@ open class OpenAPSAutoISFPlugin(
         return store.inState("MJ", "MJ active") || store.inState("MJ", "MJ2")
     }
 
-    /** The profile MJ asks for on Standard tier A: its own role, or the Low tier C profile while that role is empty. */
+    /**
+     * The profile MJ asks for on Standard tier A, or empty while that role is not set.
+     *
+     * 2026-12-29, per explicit request: an empty MJ role used to borrow the Low tier C profile. That did not mean "MJ
+     * does nothing to Standard tier A", it meant Standard tier A quietly became a Low profile, while the note and the log
+     * still said Standard. mjTierAStep already answers None on an empty name, so the caller only has to stop filling the
+     * blank in.
+     */
     private fun mjTierAProfileName(): String =
         preferences.get(StringKey.ApsAutoIsfMjTierAProfileName).trim()
-            .ifEmpty { preferences.get(StringKey.ApsAutoIsfLowTierCProfileName).trim() }
 
     /** True while MJ is "MJ active", "MJ2" or "MJ3" (automation states on). */
     private fun mjTierLimitOn(): Boolean {

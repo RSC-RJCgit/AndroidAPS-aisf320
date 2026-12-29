@@ -7,16 +7,19 @@ import kotlin.test.assertTrue
 class HighNightTest {
 
     @Test
-    fun aConfirmedRiseFiresFrom2Until7() {
+    fun aConfirmedRiseFiresFromMidnightUntil7() {
         assertTrue(night())
+        assertTrue(night(minuteOfDay = 0))
+        assertTrue(night(minuteOfDay = 1 * 60 + 59))
         assertTrue(night(minuteOfDay = 2 * 60))
         assertTrue(night(minuteOfDay = 6 * 60 + 59))
     }
 
     @Test
-    fun theWindowIsClosedBefore2AndAt7() {
-        assertFalse(night(minuteOfDay = 1 * 60 + 59))
+    fun theWindowIsClosedFrom7UntilMidnight() {
         assertFalse(night(minuteOfDay = 7 * 60))
+        assertFalse(night(minuteOfDay = 12 * 60))
+        assertFalse(night(minuteOfDay = 23 * 60 + 59))
     }
 
     @Test
