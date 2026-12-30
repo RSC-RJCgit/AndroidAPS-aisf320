@@ -71,5 +71,13 @@ data class OapsProfileAutoIsf(
      * own target instead, which this keeps reachable. It used to be a table of hard-coded hours that copied the
      * profile's schedule and then went out of step with it.
      */
-    var profile_target_bg: Double
+    /**
+     * The profile's own target, before any temp target or offset.
+     *
+     * The default is only for rows stored before this field existed (added 2026-12-30). The class is @Serializable and
+     * APSResultExtension decodes a stored profile with strict Json, so without a default every APS result written before
+     * that date fails to load with MissingFieldException, and the app cannot finish starting. Every caller passes this
+     * value, so the default is never used by new code.
+     */
+    var profile_target_bg: Double = 0.0
 )
