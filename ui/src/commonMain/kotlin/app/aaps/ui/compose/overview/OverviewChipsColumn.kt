@@ -370,6 +370,17 @@ internal fun graphModeLetter(): String {
     }
 }
 
+/**
+ * The mode the quick launch button would go to next, not the one in use (2026-12-30, per explicit request). The button
+ * is a press, not a label: it says what the press will give you. The chips are a choice of three and stay on the mode in
+ * use, so they keep [graphModeLetter].
+ */
+@Composable
+internal fun graphModeNextLetter(): String {
+    val current = graphModeLetter()
+    return GRAPH_MODES[(GRAPH_MODES.indexOf(current) + 1) % GRAPH_MODES.size]
+}
+
 /** Steps the graphs to the next mode, S to U to D and round again. This device only. */
 internal fun stepGraphMode(preferences: Preferences) {
     val current = when {

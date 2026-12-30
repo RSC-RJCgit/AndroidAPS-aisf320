@@ -61,7 +61,7 @@ import app.aaps.core.ui.compose.icons.IcTtEatingSoon
 import app.aaps.core.ui.compose.icons.IcTtHypo
 import app.aaps.core.ui.compose.navigation.color
 import app.aaps.core.ui.compose.stringResource
-import app.aaps.ui.compose.overview.graphModeLetter
+import app.aaps.ui.compose.overview.graphModeNextLetter
 import app.aaps.ui.compose.boundedHeight
 
 @Immutable
@@ -228,7 +228,7 @@ private fun ToolbarIconButton(
                 // The letter of the mode in force (2026-12-30, per explicit request), so one button replaces the three
                 // S/U/D chips. A tap steps to the next mode, handled where the toolbar reports the click.
                 Text(
-                    text = graphModeLetter(),
+                    text = graphModeNextLetter(),
                     // 2026-12-30, per explicit request: much larger than a CodedAction's short label. One letter has the
                     // whole button to itself, where "AlarmsOff" has to fit, so it can be read at a glance.
                     style = MaterialTheme.typography.headlineSmall,
