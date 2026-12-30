@@ -4,6 +4,9 @@ import app.aaps.database.entities.CalibrationEntry
 
 class UpdateNsIdCalibrationEntryTransaction(private val calibrationEntries: List<CalibrationEntry>) : Transaction<UpdateNsIdCalibrationEntryTransaction.TransactionResult>() {
 
+    /** Only the Nightscout id is written here, so no listener needs to know. */
+    override val publishesChanges = false
+
     val result = TransactionResult()
     override suspend fun run(): TransactionResult {
         for (calibrationEntry in calibrationEntries) {

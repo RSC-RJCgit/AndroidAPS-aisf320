@@ -4,6 +4,9 @@ import app.aaps.database.entities.EffectiveProfileSwitch
 
 class UpdateNsIdEffectiveProfileSwitchTransaction(private val effectiveProfileSwitches: List<EffectiveProfileSwitch>) : Transaction<UpdateNsIdEffectiveProfileSwitchTransaction.TransactionResult>() {
 
+    /** Only the Nightscout id is written here, so no listener needs to know. */
+    override val publishesChanges = false
+
     val result = TransactionResult()
     override suspend fun run(): TransactionResult {
         for (effectiveProfileSwitch in effectiveProfileSwitches) {

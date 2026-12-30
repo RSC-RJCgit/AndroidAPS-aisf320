@@ -4,6 +4,9 @@ import app.aaps.database.entities.RunningMode
 
 class UpdateNsIdRunningModeTransaction(val runningModes: List<RunningMode>) : Transaction<UpdateNsIdRunningModeTransaction.TransactionResult>() {
 
+    /** Only the Nightscout id is written here, so no listener needs to know. */
+    override val publishesChanges = false
+
     val result = TransactionResult()
     override suspend fun run(): TransactionResult {
         for (runningMode in runningModes) {

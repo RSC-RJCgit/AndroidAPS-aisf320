@@ -178,8 +178,8 @@ class AppRepository internal constructor(
                     transaction.run()
                 }
             }
-            // Notify observers
-            if (changes.isNotEmpty()) {
+            // Notify observers, unless the transaction only writes metadata (Transaction.publishesChanges)
+            if (changes.isNotEmpty() && transaction.publishesChanges) {
                 _changeFlow.emit(changes)
             }
         }
@@ -204,8 +204,8 @@ class AppRepository internal constructor(
                     transaction.run()
                 }
             }
-            // Notify observers
-            if (changes.isNotEmpty()) {
+            // Notify observers, unless the transaction only writes metadata (Transaction.publishesChanges)
+            if (changes.isNotEmpty() && transaction.publishesChanges) {
                 _changeFlow.emit(changes)
             }
             result

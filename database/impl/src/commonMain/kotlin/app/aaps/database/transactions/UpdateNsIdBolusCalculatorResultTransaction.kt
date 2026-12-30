@@ -4,6 +4,9 @@ import app.aaps.database.entities.BolusCalculatorResult
 
 class UpdateNsIdBolusCalculatorResultTransaction(private val bolusCalculatorResults: List<BolusCalculatorResult>) : Transaction<UpdateNsIdBolusCalculatorResultTransaction.TransactionResult>() {
 
+    /** Only the Nightscout id is written here, so no listener needs to know. */
+    override val publishesChanges = false
+
     val result = TransactionResult()
     override suspend fun run(): TransactionResult {
         for (bolusCalculatorResult in bolusCalculatorResults) {

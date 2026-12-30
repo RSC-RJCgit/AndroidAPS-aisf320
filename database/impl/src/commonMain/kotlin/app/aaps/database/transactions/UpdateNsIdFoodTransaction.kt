@@ -4,6 +4,9 @@ import app.aaps.database.entities.Food
 
 class UpdateNsIdFoodTransaction(private val foods: List<Food>) : Transaction<UpdateNsIdFoodTransaction.TransactionResult>() {
 
+    /** Only the Nightscout id is written here, so no listener needs to know. */
+    override val publishesChanges = false
+
     val result = TransactionResult()
 
     override suspend fun run(): TransactionResult {
