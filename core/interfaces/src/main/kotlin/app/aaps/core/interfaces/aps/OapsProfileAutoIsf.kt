@@ -84,7 +84,7 @@ data class OapsProfileAutoIsf(
      * own target instead, which this keeps reachable. It used to be a table of hard-coded hours that copied the
      * profile's schedule and then went out of step with it.
      */
-    var profile_target_bg: Double = 0.0,
+    var profile_target_bg: Double,
     var hypo_prediction_2: Double? = null,
     // Tier 3 "UAM Boost" (DetermineBasalAutoISF.kt), ported from Boost-in-AAPS_3.4's OapsProfileBoost
     // field names as closely as sensible (boostActive/boost_max/boostMaxIOBPercent/boost_scale/
