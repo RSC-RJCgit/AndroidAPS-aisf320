@@ -11,6 +11,7 @@ import app.aaps.core.interfaces.aps.OapsProfile
 import app.aaps.core.interfaces.aps.OapsProfileAutoIsf
 import app.aaps.core.interfaces.aps.RT
 import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.ArraySerializer
 import kotlinx.serialization.json.Json
 import javax.inject.Provider
@@ -23,31 +24,23 @@ fun app.aaps.database.entities.APSResult.fromDb(apsResultProvider: Provider<APSR
         app.aaps.database.entities.APSResult.Algorithm.SMB      ->
             apsResultProvider.get().with(lenientJson.decodeFromString(this.resultJson)).also { result ->
                 result.date = this.timestamp
-                result.glucoseStatus = try {
-                    this.glucoseStatusJson?.let { Json.decodeFromString(it) }
-                } catch (_: Exception) {
-                    null
-                }
-                result.currentTemp = this.currentTempJson?.let { Json.decodeFromString(it) }
-                result.iobData = this.iobDataJson?.let { Json.decodeFromString(it) }
-                result.oapsProfile = this.profileJson?.let { Json.decodeFromString(it) }
-                result.mealData = this.mealDataJson?.let { Json.decodeFromString(it) }
-                result.autosensResult = this.autosensDataJson?.let { Json.decodeFromString(it) }
+                result.glucoseStatus = this.glucoseStatusJson?.decodeOrNull()
+                result.currentTemp = this.currentTempJson?.decodeOrNull()
+                result.iobData = this.iobDataJson?.decodeOrNull()
+                result.oapsProfile = this.profileJson?.decodeOrNull()
+                result.mealData = this.mealDataJson?.decodeOrNull()
+                result.autosensResult = this.autosensDataJson?.decodeOrNull()
             }
 
         app.aaps.database.entities.APSResult.Algorithm.AUTO_ISF ->
             apsResultProvider.get().with(lenientJson.decodeFromString(this.resultJson)).also { result ->
                 result.date = this.timestamp
-                result.glucoseStatus = try {
-                    this.glucoseStatusJson?.let { Json.decodeFromString(it) }
-                } catch (_: Exception) {
-                    null
-                }
-                result.currentTemp = this.currentTempJson?.let { Json.decodeFromString(it) }
-                result.iobData = this.iobDataJson?.let { Json.decodeFromString(it) }
-                result.oapsProfileAutoIsf = this.profileJson?.let { Json.decodeFromString(it) }
-                result.mealData = this.mealDataJson?.let { Json.decodeFromString(it) }
-                result.autosensResult = this.autosensDataJson?.let { Json.decodeFromString(it) }
+                result.glucoseStatus = this.glucoseStatusJson?.decodeOrNull()
+                result.currentTemp = this.currentTempJson?.decodeOrNull()
+                result.iobData = this.iobDataJson?.decodeOrNull()
+                result.oapsProfileAutoIsf = this.profileJson?.decodeOrNull()
+                result.mealData = this.mealDataJson?.decodeOrNull()
+                result.autosensResult = this.autosensDataJson?.decodeOrNull()
             }
 
         else                                                    -> error("Unsupported")
@@ -100,4 +93,22 @@ fun APSResult.Algorithm.toDb(): app.aaps.database.entities.APSResult.Algorithm =
         APSResult.Algorithm.SMB      -> app.aaps.database.entities.APSResult.Algorithm.SMB
         APSResult.Algorithm.AUTO_ISF -> app.aaps.database.entities.APSResult.Algorithm.AUTO_ISF
         else                         -> error("Unsupported")
+    }
+
+/**
+ * Reads one stored detail of a loop result, or null when it cannot be read (2026-12-31, per explicit request).
+ *
+ * Ported from the v4 repo, which has had it since 2026-11-16. A stored detail that no longer matches the class it is
+ * read back into made every read of the loop results fail, and the app could not finish starting: on 30 December a
+ * `profile_target_bg` with no default did exactly that, 21 restarts in one hour on the live phone. Such a row now loses
+ * only that one detail; the result itself, which the graph and the reason text use, stays. Dosing never reads these
+ * details back: each loop builds them from its own settings.
+ */
+private inline fun <reified T> String.decodeOrNull(): T? =
+    try {
+        Json.decodeFromString<T>(this)
+    } catch (_: SerializationException) {
+        null
+    } catch (_: IllegalArgumentException) {
+        null
     }
