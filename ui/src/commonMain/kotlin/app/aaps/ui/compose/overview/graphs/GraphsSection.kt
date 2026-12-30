@@ -611,7 +611,14 @@ fun GraphsSection(
         graphViewModel.graphSyncLog("rebuild", "graph config or graph 5 changed - every graph is built again")
     }
     val graphsHiddenSince = remember(bgScrollState, bgZoomState) { dateUtil.now() }
-    val positionSettled = placedOnNow || (bgScrollState.maxValue.isFinite() && bgScrollState.maxValue <= 24f)
+    // 2026-12-31, per explicit request: placedOnNow says only that the placement ran, not that the graph ended up on
+    // now. A graph still parked on Scroll.Absolute.End satisfied it, so the frame was shown and the startup guard then
+    // moved it, which is the jump that reads as "lands on the end, then corrects itself". Wait for a window that really
+    // ends near now. Upstream's IOB graph does not report its visible range, so it cannot be asked.
+    val windowEndsOnNow = upstreamMode ||
+        iobVisibleRangeSettled?.let { it.second <= nowTimestamp + STARTUP_GUARD_PAST_NOW_MS } == true
+    val positionSettled = (placedOnNow && windowEndsOnNow) ||
+        (bgScrollState.maxValue.isFinite() && bgScrollState.maxValue <= 24f)
     // U mode: upstream's IOB graph does not report its visible range
     val graphsSettled = positionSettled && derivedTimeRange != null && (upstreamMode || iobVisibleRangeSettled != null)
     LaunchedEffect(bgScrollState, bgZoomState, graphConfig, showGraph5, basalSnapshot, derivedTimeRange, graphsSettled, allGraphsRendered) {
