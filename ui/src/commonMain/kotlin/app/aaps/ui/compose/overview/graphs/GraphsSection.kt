@@ -869,7 +869,13 @@ fun GraphsSection(
             if (visible == null) continue
             // Now off either edge (2026-11-16): a window that starts after now does not show it either. Compared as times
             // (2026-11-19): in minutes from two different starts it once saw now 600 min off a window that ended on it.
-            if (visible.second < nowMs - (STARTUP_GUARD_GAP_MINUTES * 60_000).toLong() || visible.first > nowMs) {
+            // 2026-12-30, per explicit request: also when the window runs well past now (STARTUP_GUARD_PAST_NOW_MS).
+            // The two tests above fire only when now is off an edge. A graph parked on Scroll.Absolute.End - the end of
+            // the predictions, which is where every graph is made - still shows now, a couple of hours in from the right
+            // edge, so neither test was true and the guard logged its line and moved nothing for the whole three
+            // minutes. That is the graph opening at the right-hand end, on every platform.
+            val guardGapMs = (STARTUP_GUARD_GAP_MINUTES * 60_000).toLong()
+            if (visible.second < nowMs - guardGapMs || visible.first > nowMs || visible.second > nowMs + STARTUP_GUARD_PAST_NOW_MS) {
                 val nowX = timestampToX(nowMs, range.first)
                 // 2026-11-19, per explicit request: once only for the same window. The window here is the IOB graph's, and that
                 // graph cannot scroll past its last data, so when the data ends a few minutes before now the window never
@@ -1029,7 +1035,13 @@ fun GraphsSection(
                 if (!placedOnNow && bgMax > 24f && (fitWholeWindow || range != null)) {
                     graphViewModel.graphSyncLog("place", "followNow=$followNow bgScroll=$bgScroll bgMax=$bgMax rangeFirst=${range?.first} now=$now")
                     lastMainMax = bgMax
-                    if (!fitWholeWindow && followNow && range != null) {
+                    // 2026-12-30, per explicit request: only a finger can really clear followNow, which is the rule the
+                    // startup guard's own safety net already uses. A zoom settling after the first layout was read as a
+                    // pinch and cleared it, and the else branch below then left the graph on Scroll.Absolute.End and set
+                    // placedOnNow, so this placement never ran again and nothing moved the graph off the right-hand end
+                    // for the rest of the run.
+                    val followingNow = followNow || lastTouchMs[0] == 0L
+                    if (!fitWholeWindow && followingNow && range != null) {
                         skipInteractionUntilMs[0] = dateUtil.now() + 1000L
                         bgScrollState.scroll(scrollSoNowIsAtEnd(range.first, now))
                         // The first value is often still 0, the oldest hour. Keep asking until

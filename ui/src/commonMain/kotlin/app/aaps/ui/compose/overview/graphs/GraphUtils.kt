@@ -272,6 +272,18 @@ const val STARTUP_GUARD_INTERVAL_MS = 5_000L
 const val STARTUP_GUARD_GAP_MINUTES = 2.0
 
 /**
+ * How far past the current time the visible window may end before the startup guard pulls it back (2026-12-30, per
+ * explicit request).
+ *
+ * Every graph is made with `Scroll.Absolute.End`, which is the end of the predictions, so the right-hand end is where a
+ * graph starts and something has to pull it back to the current time. The guard used to act only when the current time
+ * was off one edge, and a graph parked on the end of the predictions still shows it, a couple of hours in from the
+ * right edge, so the guard looked at that window for its whole life and did nothing. At rest the window ends on the
+ * current time, so a window ending this much later was not placed by us.
+ */
+const val STARTUP_GUARD_PAST_NOW_MS = 900_000L
+
+/**
  * Calls [onGesture] during a horizontal drag or pinch, again when it ends, and on a
  * horizontal or modified mouse wheel event. Vertical page scrolling does not count.
  *
