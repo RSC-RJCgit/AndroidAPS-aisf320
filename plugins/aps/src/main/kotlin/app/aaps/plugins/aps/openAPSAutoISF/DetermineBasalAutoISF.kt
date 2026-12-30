@@ -1316,19 +1316,17 @@ class DetermineBasalAutoISF @Inject constructor(
         var varOffset: Double = if (useSimpleOffsetOverride) preferences.get(DoubleKey.ApsAutoIsfSmbOffsetOverride) * 18.0
                                  else high_SMB * 18.0  // 0.5→9, 0.6→10.8, 1.0→18
 
-        val hour = LocalDateTime.now(AppTimeZone.current()).hour
 
-        var targetBgOrig: Double = when {
-            !profile.temptargetSet && profile.min_bg != null -> profile.min_bg!!.toDouble()
-            hour >= 22                                       -> 5.2 * 18
-            hour in 20 until 22                              -> 5.2 * 18
-            hour in 16 until 20                              -> 5.0 * 18
-            hour in 10 until 16                              -> 5.0 * 18
-            hour in 8 until 10                               -> 5.0 * 18
-            hour in 6 until 8                                -> 5.0 * 18
-            hour in 5 until 6                                -> 5.0 * 18
-            else                                             -> 5.4 * 18
-        }
+        // The base of the SMB offset band: the target of the profile itself (2026-12-30, per explicit request).
+        //
+        // This was a table of hard-coded hours, used whenever a temp target was set, with min_bg used only when none
+        // was. The table's hours were a copy of the profile's own target schedule, taken at some point and never
+        // updated, so it had drifted: it agreed with the profile in four of its eight windows and sat 0.2 mmol high all
+        // day against a profile targeting 4.8. profile_target_bg follows the schedule and cannot go out of step again.
+        //
+        // A temp target still does not move this band: profile_target_bg is captured in the plugin before a temp target
+        // replaces min_bg.
+        var targetBgOrig: Double = profile.profile_target_bg
 
         var eatSoon = false
         var stuckH = false
@@ -1419,7 +1417,7 @@ class DetermineBasalAutoISF @Inject constructor(
         rT.reason.append("targetBgOffset = min(targetBgOrig + varOffset, 7.0): ${convert_bg(targetBgOffset)} ;")
         // 2026-12-26, per explicit request: the HP gates read these instead of fixed mmol numbers, so they move with where
         // the loop is aiming. They do not share one value. Rule A asks whether the prediction is under the TRUE TARGET
-        // (targetBgOrig, the hour table value with a temp target and the profile minimum without it, BEFORE varOffset is
+        // (targetBgOrig, the profile's own target, which a temp target does not move, BEFORE varOffset is
         // added), because Rule A blocks the SMB outright. The low-steps cut below and BsUpAM in the plugin ask about the SMB
         // TARGET OFFSET, which is what an SMB has to clear; BsUpAM reads it through lastTargetBgOffsetMgdl.
         val trueTargetMmol = targetBgOrig / 18.0182

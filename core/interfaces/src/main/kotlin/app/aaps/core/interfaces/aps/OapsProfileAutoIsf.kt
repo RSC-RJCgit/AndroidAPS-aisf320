@@ -77,6 +77,14 @@ data class OapsProfileAutoIsf(
     var enableSMB_EvenOn_OddOff_always: Boolean,
     var iob_threshold_percent: Int,
     var profile_percentage: Int,
+    /**
+     * The target of the profile itself, in mg/dL, with no temp target applied (2026-12-30, per explicit request).
+     *
+     * [min_bg] holds the target in force, so a temp target replaces it. The SMB offset band is built on the profile's
+     * own target instead, which this keeps reachable. It used to be a table of hard-coded hours that copied the
+     * profile's schedule and then went out of step with it.
+     */
+    var profile_target_bg: Double = 0.0,
     var hypo_prediction_2: Double? = null,
     // Tier 3 "UAM Boost" (DetermineBasalAutoISF.kt), ported from Boost-in-AAPS_3.4's OapsProfileBoost
     // field names as closely as sensible (boostActive/boost_max/boostMaxIOBPercent/boost_scale/
