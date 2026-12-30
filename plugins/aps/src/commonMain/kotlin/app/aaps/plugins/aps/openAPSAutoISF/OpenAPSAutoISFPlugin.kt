@@ -71,6 +71,7 @@ import app.aaps.core.interfaces.profile.ProfileFunction
 import app.aaps.core.interfaces.profile.ProfileRepository
 import app.aaps.core.interfaces.profile.ProfileUtil
 import app.aaps.core.interfaces.smoothing.DisplayRawSmoothing
+import app.aaps.core.interfaces.pump.Pump
 import app.aaps.core.interfaces.pump.VirtualPump
 import app.aaps.core.interfaces.stats.TddCalculator
 import app.aaps.core.interfaces.resources.TextResolver
@@ -555,6 +556,91 @@ open class OpenAPSAutoISFPlugin(
         )
     }
 
+    /**
+     * The algorithm's profile object, built from the inputs [invoke] has gathered (2026-12-30, per explicit request).
+     *
+     * A function of its own only to keep [invoke] under the JVM's limit of 64 KB of bytecode for one method. [invoke]
+     * is a suspend function, so the compiler turns its whole body into a single state machine method, and one more
+     * field here was enough to fail the desktop build with "Method too large". Nothing about the values, their names
+     * or their order changes here.
+     */
+    private suspend fun buildOapsProfile(
+        profile: Profile,
+        pump: Pump,
+        inputConstraints: ConstraintObject<Double>,
+        minBg: Double,
+        profileTargetBg: Double,
+        maxBg: Double,
+        targetBg: Double,
+        sens: Double,
+        variableSensitivity: Double,
+        smbEnabled: Boolean,
+        advancedFiltering: Boolean,
+        isTempTarget: Boolean,
+        profilePercentage: Int
+    ): OapsProfileAutoIsf = OapsProfileAutoIsf(
+        dia = 0.0, // not used
+        min_5m_carbimpact = 0.0, // not used
+        max_iob = constraintsChecker.getMaxIOBAllowed().also { inputConstraints.copyReasons(it) }.value(),
+        max_daily_basal = profile.getMaxDailyBasal(),
+        max_basal = constraintsChecker.getMaxBasalAllowed(profile).also { inputConstraints.copyReasons(it) }.value(),
+        min_bg = minBg,
+        profile_target_bg = profileTargetBg,
+        max_bg = maxBg,
+        target_bg = targetBg,
+        carb_ratio = profile.getIc(),
+        sens = sens,
+        autosens_adjust_targets = false, // not used
+        max_daily_safety_multiplier = preferences.get(DoubleKey.ApsMaxDailyMultiplier),
+        current_basal_safety_multiplier = preferences.get(DoubleKey.ApsMaxCurrentBasalMultiplier),
+        lgsThreshold = profileUtil.convertToMgdlDetect(preferences.get(UnitDoubleKey.ApsLgsThreshold)).toInt(),
+        high_temptarget_raises_sensitivity = exerciseMode || highTemptargetRaisesSensitivity, //was false,
+        low_temptarget_lowers_sensitivity = preferences.get(BooleanKey.ApsAutoIsfLowTtLowersSens), // was false,
+        sensitivity_raises_target = preferences.get(BooleanKey.ApsSensitivityRaisesTarget),
+        resistance_lowers_target = preferences.get(BooleanKey.ApsResistanceLowersTarget),
+        adv_target_adjustments = SMBDefaults.adv_target_adjustments,
+        exercise_mode = SMBDefaults.exercise_mode,
+        half_basal_exercise_target = preferences.get(IntKey.ApsAutoIsfHalfBasalExerciseTarget),
+        maxCOB = SMBDefaults.maxCOB,
+        skip_neutral_temps = pump.setNeutralTempAtFullHour(),
+        remainingCarbsCap = SMBDefaults.remainingCarbsCap,
+        enableUAM = constraintsChecker.isUAMEnabled().also { inputConstraints.copyReasons(it) }.value(),
+        A52_risk_enable = SMBDefaults.A52_risk_enable,
+        SMBInterval = preferences.get(IntKey.ApsMaxSmbFrequency),
+        enableSMB_with_COB = smbEnabled && preferences.get(BooleanKey.ApsUseSmbWithCob),
+        enableSMB_with_temptarget = smbEnabled && preferences.get(BooleanKey.ApsUseSmbWithLowTt),
+        allowSMB_with_high_temptarget = smbEnabled && preferences.get(BooleanKey.ApsUseSmbWithHighTt),
+        enableSMB_always = smbEnabled && preferences.get(BooleanKey.ApsUseSmbAlways) && advancedFiltering,
+        enableSMB_after_carbs = smbEnabled && preferences.get(BooleanKey.ApsUseSmbAfterCarbs) && advancedFiltering,
+        maxSMBBasalMinutes = preferences.get(IntKey.ApsMaxMinutesOfBasalToLimitSmb),
+        maxUAMSMBBasalMinutes = preferences.get(IntKey.ApsUamMaxMinutesOfBasalToLimitSmb),
+        bolus_increment = pump.pumpDescription.bolusStep,
+        carbsReqThreshold = preferences.get(IntKey.ApsCarbsRequestThreshold),
+        current_basal = ch.fromPump(activePlugin.activePump.baseBasalRate),
+        temptargetSet = isTempTarget,
+        autosens_max = preferences.get(DoubleKey.AutosensMax),
+        out_units = if (profileFunction.getUnits() == GlucoseUnit.MMOL) "mmol/L" else "mg/dl",
+        variable_sens = variableSensitivity,
+        autoISF_version = autoIsfVersion,
+        enable_autoISF = autoIsfWeights,
+        autoISF_max = autoISF_max,
+        autoISF_min = autoISF_min,
+        bgAccel_ISF_weight = bgAccel_ISF_weight,
+        bgBrake_ISF_weight = bgBrake_ISF_weight,
+        pp_ISF_weight = pp_ISF_weight,
+        lower_ISFrange_weight = lower_ISFrange_weight,
+        higher_ISFrange_weight = higher_ISFrange_weight,
+        dura_ISF_weight = dura_ISF_weight,
+        smb_delivery_ratio = smb_delivery_ratio,
+        smb_delivery_ratio_min = smb_delivery_ratio_min,
+        smb_delivery_ratio_max = smb_delivery_ratio_max,
+        smb_delivery_ratio_bg_range = smb_delivery_ratio_bg_range,   // in mg/dL, the value determine_varSMBratio uses
+        smb_max_range_extension = smbMaxRangeExtension,
+        enableSMB_EvenOn_OddOff_always = enableSMB_EvenOn_OddOff_always,
+        iob_threshold_percent = iobThresholdPercent,
+        profile_percentage = profilePercentage
+    )
+
     override suspend fun invoke(initiator: String, tempBasalFallback: Boolean) = withContext(Dispatchers.Default) {
         cycleNotes.setLength(0)
         aapsLogger.debug(LTag.APS, "invoke from $initiator tempBasalFallback: $tempBasalFallback")
@@ -664,67 +750,20 @@ open class OpenAPSAutoISFPlugin(
             variableSensitivity = autoISF(profile, autoIsfFactors, iobData.iob, liveHp2)
         }
         updateHpBudgetFlags(now, autoIsfMode, liveHp2, glucoseStatus.glucose, glucoseStatus.delta, glucoseStatus.shortAvgDelta)
-        val oapsProfile = OapsProfileAutoIsf(
-            dia = 0.0, // not used
-            min_5m_carbimpact = 0.0, // not used
-            max_iob = constraintsChecker.getMaxIOBAllowed().also { inputConstraints.copyReasons(it) }.value(),
-            max_daily_basal = profile.getMaxDailyBasal(),
-            max_basal = constraintsChecker.getMaxBasalAllowed(profile).also { inputConstraints.copyReasons(it) }.value(),
-            min_bg = minBg,
-            profile_target_bg = profileTargetBg,
-            max_bg = maxBg,
-            target_bg = targetBg,
-            carb_ratio = profile.getIc(),
+        val oapsProfile = buildOapsProfile(
+            profile = profile,
+            pump = pump,
+            inputConstraints = inputConstraints,
+            minBg = minBg,
+            profileTargetBg = profileTargetBg,
+            maxBg = maxBg,
+            targetBg = targetBg,
             sens = sens,
-            autosens_adjust_targets = false, // not used
-            max_daily_safety_multiplier = preferences.get(DoubleKey.ApsMaxDailyMultiplier),
-            current_basal_safety_multiplier = preferences.get(DoubleKey.ApsMaxCurrentBasalMultiplier),
-            lgsThreshold = profileUtil.convertToMgdlDetect(preferences.get(UnitDoubleKey.ApsLgsThreshold)).toInt(),
-            high_temptarget_raises_sensitivity = exerciseMode || highTemptargetRaisesSensitivity, //was false,
-            low_temptarget_lowers_sensitivity = preferences.get(BooleanKey.ApsAutoIsfLowTtLowersSens), // was false,
-            sensitivity_raises_target = preferences.get(BooleanKey.ApsSensitivityRaisesTarget),
-            resistance_lowers_target = preferences.get(BooleanKey.ApsResistanceLowersTarget),
-            adv_target_adjustments = SMBDefaults.adv_target_adjustments,
-            exercise_mode = SMBDefaults.exercise_mode,
-            half_basal_exercise_target = preferences.get(IntKey.ApsAutoIsfHalfBasalExerciseTarget),
-            maxCOB = SMBDefaults.maxCOB,
-            skip_neutral_temps = pump.setNeutralTempAtFullHour(),
-            remainingCarbsCap = SMBDefaults.remainingCarbsCap,
-            enableUAM = constraintsChecker.isUAMEnabled().also { inputConstraints.copyReasons(it) }.value(),
-            A52_risk_enable = SMBDefaults.A52_risk_enable,
-            SMBInterval = preferences.get(IntKey.ApsMaxSmbFrequency),
-            enableSMB_with_COB = smbEnabled && preferences.get(BooleanKey.ApsUseSmbWithCob),
-            enableSMB_with_temptarget = smbEnabled && preferences.get(BooleanKey.ApsUseSmbWithLowTt),
-            allowSMB_with_high_temptarget = smbEnabled && preferences.get(BooleanKey.ApsUseSmbWithHighTt),
-            enableSMB_always = smbEnabled && preferences.get(BooleanKey.ApsUseSmbAlways) && advancedFiltering,
-            enableSMB_after_carbs = smbEnabled && preferences.get(BooleanKey.ApsUseSmbAfterCarbs) && advancedFiltering,
-            maxSMBBasalMinutes = preferences.get(IntKey.ApsMaxMinutesOfBasalToLimitSmb),
-            maxUAMSMBBasalMinutes = preferences.get(IntKey.ApsUamMaxMinutesOfBasalToLimitSmb),
-            bolus_increment = pump.pumpDescription.bolusStep,
-            carbsReqThreshold = preferences.get(IntKey.ApsCarbsRequestThreshold),
-            current_basal = ch.fromPump(activePlugin.activePump.baseBasalRate),
-            temptargetSet = isTempTarget,
-            autosens_max = preferences.get(DoubleKey.AutosensMax),
-            out_units = if (profileFunction.getUnits() == GlucoseUnit.MMOL) "mmol/L" else "mg/dl",
-            variable_sens = variableSensitivity,
-            autoISF_version = autoIsfVersion,
-            enable_autoISF = autoIsfWeights,
-            autoISF_max = autoISF_max,
-            autoISF_min = autoISF_min,
-            bgAccel_ISF_weight = bgAccel_ISF_weight,
-            bgBrake_ISF_weight = bgBrake_ISF_weight,
-            pp_ISF_weight = pp_ISF_weight,
-            lower_ISFrange_weight = lower_ISFrange_weight,
-            higher_ISFrange_weight = higher_ISFrange_weight,
-            dura_ISF_weight = dura_ISF_weight,
-            smb_delivery_ratio = smb_delivery_ratio,
-            smb_delivery_ratio_min = smb_delivery_ratio_min,
-            smb_delivery_ratio_max = smb_delivery_ratio_max,
-            smb_delivery_ratio_bg_range = smb_delivery_ratio_bg_range,   // in mg/dL, the value determine_varSMBratio uses
-            smb_max_range_extension = smbMaxRangeExtension,
-            enableSMB_EvenOn_OddOff_always = enableSMB_EvenOn_OddOff_always,
-            iob_threshold_percent = iobThresholdPercent,
-            profile_percentage = profile_percentage
+            variableSensitivity = variableSensitivity,
+            smbEnabled = smbEnabled,
+            advancedFiltering = advancedFiltering,
+            isTempTarget = isTempTarget,
+            profilePercentage = profile_percentage
         )
 
         // Refuse to run the algorithm with degenerate ISF inputs — division by these would produce NaN/Infinity in
