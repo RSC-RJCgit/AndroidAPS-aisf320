@@ -1880,7 +1880,9 @@ fun GraphsSection(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .offset(y = (-8).dp)
+                    // 2026-12-30, per explicit request: was -8 dp, which pulled the strip up over the "HP2= " line at the
+                    // foot of the main graph and covered about half of it. The strip now starts below that line.
+                    .offset(y = 0.dp)
                     // 2026-12-19, per explicit request: indented on the left like the other graphs, so the strip starts where
                     // their plots start instead of at the screen edge. The graphs keep their value axis there, and 36 dp is
                     // what the labels in this file already use to clear it.

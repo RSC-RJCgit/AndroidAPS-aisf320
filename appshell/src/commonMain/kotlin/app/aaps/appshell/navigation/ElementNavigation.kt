@@ -237,6 +237,8 @@ fun openPlugin(plugin: PluginBase, navController: NavController, activePlugin: A
 fun ElementNavigator.handleQuickLaunchAction(action: QuickLaunchAction) {
     when (action) {
         is QuickLaunchAction.CodedAction -> Unit // Confirmed and applied by MainScreen.
+        // Applied by MainScreen too, with no confirmation: it only changes what this phone draws.
+        is QuickLaunchAction.GraphModeAction -> Unit
         is QuickLaunchAction.StaticAction      -> handleNavigationRequest(NavigationRequest.Element(action.elementType))
 
         is QuickLaunchAction.QuickWizardAction -> guarded(ElementType.QUICK_WIZARD.protection) {
