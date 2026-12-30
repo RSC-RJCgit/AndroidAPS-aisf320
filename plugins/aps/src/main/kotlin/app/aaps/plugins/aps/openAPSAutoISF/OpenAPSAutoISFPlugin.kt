@@ -213,6 +213,18 @@ private const val SLOW_RISE_PERCENT = 130
 /** ... and how long it runs for. Kept apart from the StuckHighRescue pair so one can be tuned without the other. */
 private const val SLOW_RISE_PERCENT_MINUTES = 5
 
+/**
+ * How long a profile switch this plugin has just written still counts as the profile in force (2026-12-30, per explicit
+ * request).
+ *
+ * The write goes to the database on another thread, so `profileFunction.getRequestedProfile()` can still answer with the
+ * profile that is being replaced for a few milliseconds after it. A percent boost sent in the same cycle then went on
+ * the old profile: Live 30 Dec 21:15:59.937 switched Profile70 to Profile110, and 5 ms later the 130% boost was written
+ * on Profile70. The next cycle noticed and put it right at 21:22, which is two pod basal programmes to undo one stale
+ * read. A pairing is written in one cycle, so this window only has to cover milliseconds.
+ */
+private const val PENDING_PROFILE_WRITE_MS = 5_000L
+
 /** StuckHighRescue's timed percent switch (2026-12-17, per explicit request): the running profile at this percent... */
 private const val STUCK_HIGH_PERCENT = 130
 
@@ -1140,6 +1152,10 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         return true
     }
 
+    /** The profile name the last switch wrote, and when, see [PENDING_PROFILE_WRITE_MS]. */
+    private var lastWrittenProfileName: String? = null
+    private var lastWrittenProfileAt: Long = 0L
+
     private fun switchProfileIfNeeded(
         targetProfileName: String,
         durationInMinutes: Int = 0,
@@ -1162,7 +1178,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             aapsLogger.debug(LTag.APS, "switchProfileIfNeeded: $targetProfileName already runs at 100% - no new switch")
             return false
         }
-        return profileFunction.createProfileSwitch(
+        val written = profileFunction.createProfileSwitch(
             profileStore = profileStore,
             profileName = targetProfileName,
             durationInMinutes = durationInMinutes,
@@ -1177,6 +1193,11 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 ValueWithUnit.Percent(100)
             )
         )
+        if (written) {
+            lastWrittenProfileName = targetProfileName
+            lastWrittenProfileAt = dateUtil.now()
+        }
+        return written
     }
 
     // Added 2026-08-31 for the SetRole coded-duration receiver: re-issue an INDEFINITE switch to a
@@ -2599,7 +2620,18 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     private fun requestedProfileName(): String =
         percentProfileName(profileFunction.getRequestedProfile()?.profileName, profileFunction.getOriginalProfileName())
 
-    private fun startProfilePercentFor(percentage: Int, durationMinutes: Int, profileName: String = requestedProfileName(), automation: String) {
+    /**
+     * The profile a percent boost belongs on (2026-12-30, per explicit request).
+     *
+     * [requestedProfileName] reads the database, which has not caught up with a switch written microseconds earlier in
+     * the same cycle, so it can still name the profile being replaced. Where this plugin has just written one, that is
+     * the profile in force. See [PENDING_PROFILE_WRITE_MS].
+     */
+    private fun pendingOrRequestedProfileName(): String =
+        lastWrittenProfileName?.takeIf { dateUtil.now() - lastWrittenProfileAt < PENDING_PROFILE_WRITE_MS }
+            ?: requestedProfileName()
+
+    private fun startProfilePercentFor(percentage: Int, durationMinutes: Int, profileName: String = pendingOrRequestedProfileName(), automation: String) {
         val profileStore = activePlugin.activeProfileSource.profile ?: return
         // Stash which role (if any) [profileName] currently belongs to, so applyCurrentProfileAt100()
         // can re-resolve that role's CURRENT target when this reduction is later cancelled, rather
