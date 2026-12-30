@@ -80,6 +80,7 @@ import app.aaps.core.interfaces.profile.ProfileFunction
 import app.aaps.core.interfaces.profile.ProfileUtil
 import app.aaps.core.interfaces.profiling.Profiler
 import app.aaps.core.interfaces.pump.DetailedBolusInfo
+import app.aaps.core.interfaces.pump.Pump
 import app.aaps.core.interfaces.pump.VirtualPump
 import app.aaps.core.interfaces.queue.Callback
 import app.aaps.core.interfaces.queue.CommandQueue
@@ -224,6 +225,16 @@ private const val SLOW_RISE_PERCENT_MINUTES = 5
  * read. A pairing is written in one cycle, so this window only has to cover milliseconds.
  */
 private const val PENDING_PROFILE_WRITE_MS = 5_000L
+
+/**
+ * How long a boost may wait for the profile switch of the same cycle to become effective (2026-12-31, per explicit
+ * request).
+ *
+ * Measured on the live phone on 30 December, the loop is invoked again 17 to 35 s after a switch becomes effective, so
+ * this window is generous. A boost that has waited longer than this has lost its point: it lasts five minutes, and the
+ * conditions that asked for it are re-tested every cycle anyway.
+ */
+private const val PENDING_BOOST_MAX_WAIT_MS = 120_000L
 
 /** StuckHighRescue's timed percent switch (2026-12-17, per explicit request): the running profile at this percent... */
 private const val STUCK_HIGH_PERCENT = 130
@@ -1155,6 +1166,13 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     /** The profile name the last switch wrote, and when, see [PENDING_PROFILE_WRITE_MS]. */
     private var lastWrittenProfileName: String? = null
     private var lastWrittenProfileAt: Long = 0L
+
+    /** A boost held until the switch written in the same cycle is effective, see [applyPendingBoost]. */
+    private data class PendingBoost(
+        val percentage: Int, val durationMinutes: Int, val profileName: String, val automation: String, val queuedAt: Long
+    )
+
+    private var pendingBoost: PendingBoost? = null
 
     private fun switchProfileIfNeeded(
         targetProfileName: String,
@@ -2621,6 +2639,27 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         percentProfileName(profileFunction.getRequestedProfile()?.profileName, profileFunction.getOriginalProfileName())
 
     /**
+     * Writes the boost [startProfilePercentFor] held back, once its profile switch is effective (2026-12-31, per
+     * explicit request).
+     *
+     * The intent is written as it was stored, not by running the rule again: the rule marked itself as run in the
+     * cycle that queued this, so a second run would be held back by its own throttle and the boost would simply never
+     * happen. Called at the top of [invoke], so it goes out on the first cycle after the switch lands, which the loop
+     * runs 17 to 35 s later because the effective switch invokes it.
+     */
+    private fun applyPendingBoost() {
+        val boost = pendingBoost ?: return
+        if (dateUtil.now() - boost.queuedAt > PENDING_BOOST_MAX_WAIT_MS) {
+            pendingBoost = null
+            aapsLogger.info(LTag.APS, "${boost.automation}: held boost dropped, ${boost.profileName} never became effective")
+            return
+        }
+        if (profileFunction.isProfileChangePending()) return
+        pendingBoost = null
+        startProfilePercentFor(boost.percentage, boost.durationMinutes, boost.profileName, boost.automation)
+    }
+
+    /**
      * The profile a percent boost belongs on (2026-12-30, per explicit request).
      *
      * [requestedProfileName] reads the database, which has not caught up with a switch written microseconds earlier in
@@ -2632,6 +2671,16 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             ?: requestedProfileName()
 
     private fun startProfilePercentFor(percentage: Int, durationMinutes: Int, profileName: String = pendingOrRequestedProfileName(), automation: String) {
+        // 2026-12-31, per explicit request: a switch written microseconds ago is not effective yet, and these two
+        // writes then become effective in an order neither of them picks. On 30 Dec at 21:16 the boost became
+        // effective 2.4 s before the indefinite switch it was meant to sit on, so the switch replaced it, and the loop
+        // put the boost back 21 s later: three pod basal programmes for one pairing. Hold the boost instead and let
+        // [applyPendingBoost] write it once the switch has landed.
+        if (dateUtil.now() - lastWrittenProfileAt < PENDING_PROFILE_WRITE_MS) {
+            pendingBoost = PendingBoost(percentage, durationMinutes, profileName, automation, dateUtil.now())
+            aapsLogger.info(LTag.APS, "$automation: $percentage% for $durationMinutes min held until $profileName is effective")
+            return
+        }
         val profileStore = activePlugin.activeProfileSource.profile ?: return
         // Stash which role (if any) [profileName] currently belongs to, so applyCurrentProfileAt100()
         // can re-resolve that role's CURRENT target when this reduction is later cancelled, rather
@@ -4121,6 +4170,10 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         } == true
         if (directTtCodeMatchActive) return true
         val tt = persistenceLayer.getTemporaryTargetActiveAt(dateUtil.now()) ?: return false
+        // 2026-12-31, per explicit request: a target this plugin set itself is not a code from a client. Without this a
+        // coded automation that writes a TT could read its own TT back on the next cycle and run the rule the matching
+        // code stands for. [isCodedControlTt] already marks these, and three other reads of the active TT use it.
+        if (isCodedControlTt(tt)) return false
         if (kotlin.math.abs(tt.lowTarget - mmolToMgdl(targetMmol)) > mmolToMgdl(toleranceMmol)) return false
         // 2026-10-08, per explicit request: a client sends each List code twice, as this TT and as a note "LC<code>@<TT time>". The TT
         // time is the shared id, so whichever arrives first applies the change and the other is skipped. A TT already applied from
@@ -6319,8 +6372,116 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         )
     }
 
+    /**
+     * The algorithm's profile object, built from the inputs [invoke] has gathered (2026-12-31, per explicit request).
+     *
+     * A function of its own only to keep [invoke] under the JVM's limit of 64 KB of bytecode for one method. The method
+     * compiled, but a debug APK runs JaCoCo over it, and the coverage probes pushed it past the limit, so
+     * `:app:mergeLibDexFullDebug` failed with MethodTooLargeException and no APK was produced. Nothing about the values,
+     * their names or their order changes here, and the hour comes in ready-made because the file holds two Calendar
+     * classes and neither can be named here without a clash. The v4 repo took the same step on 30 December.
+     */
+    private fun buildOapsProfile(
+        profile: Profile,
+        pump: Pump,
+        inputConstraints: ConstraintObject<Double>,
+        minBg: Double,
+        profileTargetBg: Double,
+        maxBg: Double,
+        targetBg: Double,
+        sens: Double,
+        variableSensitivity: Double,
+        smbEnabled: Boolean,
+        advancedFiltering: Boolean,
+        isTempTarget: Boolean,
+        profilePercentage: Int,
+        nowHour: Int,
+        elapsedTimeSinceLastStart: Long,
+        liveHp2: Double?,
+        tier3Factor: Double
+        ): OapsProfileAutoIsf = OapsProfileAutoIsf(
+                dia = 0.0, // not used
+                min_5m_carbimpact = 0.0, // not used
+                max_iob = constraintsChecker.getMaxIOBAllowed().also { inputConstraints.copyReasons(it) }.value(),
+                max_daily_basal = profile.getMaxDailyBasal(),
+                max_basal = constraintsChecker.getMaxBasalAllowed(profile).also { inputConstraints.copyReasons(it) }.value(),
+                min_bg = minBg,
+                profile_target_bg = profileTargetBg,
+                max_bg = maxBg,
+                target_bg = targetBg,
+                carb_ratio = profile.getIc(),
+                sens = sens,
+                autosens_adjust_targets = false, // not used
+                max_daily_safety_multiplier = preferences.get(DoubleKey.ApsMaxDailyMultiplier),
+                current_basal_safety_multiplier = preferences.get(DoubleKey.ApsMaxCurrentBasalMultiplier),
+                lgsThreshold = profileUtil.convertToMgdlDetect(preferences.get(UnitDoubleKey.ApsLgsThreshold)).toInt(),
+                high_temptarget_raises_sensitivity = exerciseMode || highTemptargetRaisesSensitivity, //was false,
+                low_temptarget_lowers_sensitivity = preferences.get(BooleanKey.ApsAutoIsfLowTtLowersSens), // was false,
+                sensitivity_raises_target = preferences.get(BooleanKey.ApsSensitivityRaisesTarget),
+                resistance_lowers_target = preferences.get(BooleanKey.ApsResistanceLowersTarget),
+                adv_target_adjustments = SMBDefaults.adv_target_adjustments,
+                exercise_mode = SMBDefaults.exercise_mode,
+                half_basal_exercise_target = preferences.get(UnitDoubleKey.ApsAutoIsfHalfBasalExerciseTarget),
+                // mod activity mode
+                activity_detection = preferences.get(BooleanKey.ApsActivityDetection),
+                recent_steps_5_minutes = recentSteps5Minutes,
+                recent_steps_10_minutes = recentSteps10Minutes,
+                recent_steps_15_minutes = recentSteps15Minutes,
+                recent_steps_30_minutes = recentSteps30Minutes,
+                recent_steps_60_minutes = recentSteps60Minutes,
+                phone_moved = phone_moved,
+                time_since_start = elapsedTimeSinceLastStart,
+                now = nowHour,
+                // end mod
+                maxCOB = SMBDefaults.maxCOB,
+                skip_neutral_temps = pump.setNeutralTempAtFullHour(),
+                remainingCarbsCap = SMBDefaults.remainingCarbsCap,
+                enableUAM = constraintsChecker.isUAMEnabled().also { inputConstraints.copyReasons(it) }.value(),
+                A52_risk_enable = SMBDefaults.A52_risk_enable,
+                SMBInterval = preferences.get(IntKey.ApsMaxSmbFrequency),
+                enableSMB_with_COB = smbEnabled && preferences.get(BooleanKey.ApsUseSmbWithCob),
+                enableSMB_with_temptarget = smbEnabled && preferences.get(BooleanKey.ApsUseSmbWithLowTt),
+                allowSMB_with_high_temptarget = smbEnabled && preferences.get(BooleanKey.ApsUseSmbWithHighTt),
+                enableSMB_always = smbEnabled && preferences.get(BooleanKey.ApsUseSmbAlways) && advancedFiltering,
+                enableSMB_after_carbs = smbEnabled && preferences.get(BooleanKey.ApsUseSmbAfterCarbs) && advancedFiltering,
+                maxSMBBasalMinutes = preferences.get(IntKey.ApsMaxMinutesOfBasalToLimitSmb),
+                maxUAMSMBBasalMinutes = preferences.get(IntKey.ApsUamMaxMinutesOfBasalToLimitSmb),
+                bolus_increment = pump.pumpDescription.bolusStep,
+                carbsReqThreshold = preferences.get(IntKey.ApsCarbsRequestThreshold),
+                current_basal = activePlugin.activePump.baseBasalRate,
+                temptargetSet = isTempTarget,
+                autosens_max = preferences.get(DoubleKey.AutosensMax),
+                out_units = if (profileFunction.getUnits() == GlucoseUnit.MMOL) "mmol/L" else "mg/dl",
+                variable_sens = variableSensitivity,
+                autoISF_version = autoIsfVersion,
+                enable_autoISF = autoIsfWeights,
+                autoISF_max = autoISF_max,
+                autoISF_min = autoISF_min,
+                bgAccel_ISF_weight = bgAccel_ISF_weight,
+                bgBrake_ISF_weight = bgBrake_ISF_weight,
+                pp_ISF_weight = pp_ISF_weight,
+                lower_ISFrange_weight = lower_ISFrange_weight,
+                higher_ISFrange_weight = higher_ISFrange_weight,
+                dura_ISF_weight = dura_ISF_weight,
+                smb_delivery_ratio = smb_delivery_ratio,
+                smb_delivery_ratio_min = smb_delivery_ratio_min,
+                smb_delivery_ratio_max = smb_delivery_ratio_max,
+                smb_delivery_ratio_bg_range = preferences.get(DoubleKey.ApsAutoIsfSmbDeliveryRatioBgRange),   //smb_delivery_ratio_bg_range was always in mg/dL
+                smb_max_range_extension = smbMaxRangeExtension,
+                enableSMB_EvenOn_OddOff_always = enableSMB_EvenOn_OddOff_always,
+                iob_threshold_percent = iobThresholdPercent,
+                profile_percentage = profilePercentage,
+                hypo_prediction_2 = liveHp2,
+                boostActive = uamBoostActive && tier3Factor > 0.0,
+                boost_max = uamBoostMaxBolus,
+                boostMaxIOBPercent = uamBoostMaxIobPercent,
+                boost_scale = uamBoostScale * tier3Factor,
+                Boost_InsulinReq = uamBoostInsulinReqPct
+            )
+
     override fun invoke(initiator: String, tempBasalFallback: Boolean) {
         checkLiveLowStorage()
+        applyPendingBoost()
         // MJoff-3 and the tier A switch back only use these while MJ stays on
         if (!checkAutomationState("MJ", "MJ3")) preferences.put(LongNonKey.ApsAutoIsfMoreMjMj3At, 0L)
         else if (preferences.get(LongNonKey.ApsAutoIsfMoreMjMj3At) == 0L) {
@@ -6620,84 +6781,24 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             recentSteps5Minutes, recentSteps10Minutes, recentSteps15Minutes, recentSteps30Minutes, recentSteps60Minutes
         )
         determineBasalAutoISF.stepBrakesOff = stepBrakesOffNow
-        val oapsProfile = OapsProfileAutoIsf(
-            dia = 0.0, // not used
-            min_5m_carbimpact = 0.0, // not used
-            max_iob = constraintsChecker.getMaxIOBAllowed().also { inputConstraints.copyReasons(it) }.value(),
-            max_daily_basal = profile.getMaxDailyBasal(),
-            max_basal = constraintsChecker.getMaxBasalAllowed(profile).also { inputConstraints.copyReasons(it) }.value(),
-            min_bg = minBg,
-            profile_target_bg = profileTargetBg,
-            max_bg = maxBg,
-            target_bg = targetBg,
-            carb_ratio = profile.getIc(),
+        val oapsProfile = buildOapsProfile(
+            profile = profile,
+            pump = pump,
+            inputConstraints = inputConstraints,
+            minBg = minBg,
+            profileTargetBg = profileTargetBg,
+            maxBg = maxBg,
+            targetBg = targetBg,
             sens = sens,
-            autosens_adjust_targets = false, // not used
-            max_daily_safety_multiplier = preferences.get(DoubleKey.ApsMaxDailyMultiplier),
-            current_basal_safety_multiplier = preferences.get(DoubleKey.ApsMaxCurrentBasalMultiplier),
-            lgsThreshold = profileUtil.convertToMgdlDetect(preferences.get(UnitDoubleKey.ApsLgsThreshold)).toInt(),
-            high_temptarget_raises_sensitivity = exerciseMode || highTemptargetRaisesSensitivity, //was false,
-            low_temptarget_lowers_sensitivity = preferences.get(BooleanKey.ApsAutoIsfLowTtLowersSens), // was false,
-            sensitivity_raises_target = preferences.get(BooleanKey.ApsSensitivityRaisesTarget),
-            resistance_lowers_target = preferences.get(BooleanKey.ApsResistanceLowersTarget),
-            adv_target_adjustments = SMBDefaults.adv_target_adjustments,
-            exercise_mode = SMBDefaults.exercise_mode,
-            half_basal_exercise_target = preferences.get(UnitDoubleKey.ApsAutoIsfHalfBasalExerciseTarget),
-            // mod activity mode
-            activity_detection = preferences.get(BooleanKey.ApsActivityDetection),
-            recent_steps_5_minutes = recentSteps5Minutes,
-            recent_steps_10_minutes = recentSteps10Minutes,
-            recent_steps_15_minutes = recentSteps15Minutes,
-            recent_steps_30_minutes = recentSteps30Minutes,
-            recent_steps_60_minutes = recentSteps60Minutes,
-            phone_moved = phone_moved,
-            time_since_start = elapsedTimeSinceLastStart,
-            now = calendar.get(Calendar.HOUR_OF_DAY),
-            // end mod
-            maxCOB = SMBDefaults.maxCOB,
-            skip_neutral_temps = pump.setNeutralTempAtFullHour(),
-            remainingCarbsCap = SMBDefaults.remainingCarbsCap,
-            enableUAM = constraintsChecker.isUAMEnabled().also { inputConstraints.copyReasons(it) }.value(),
-            A52_risk_enable = SMBDefaults.A52_risk_enable,
-            SMBInterval = preferences.get(IntKey.ApsMaxSmbFrequency),
-            enableSMB_with_COB = smbEnabled && preferences.get(BooleanKey.ApsUseSmbWithCob),
-            enableSMB_with_temptarget = smbEnabled && preferences.get(BooleanKey.ApsUseSmbWithLowTt),
-            allowSMB_with_high_temptarget = smbEnabled && preferences.get(BooleanKey.ApsUseSmbWithHighTt),
-            enableSMB_always = smbEnabled && preferences.get(BooleanKey.ApsUseSmbAlways) && advancedFiltering,
-            enableSMB_after_carbs = smbEnabled && preferences.get(BooleanKey.ApsUseSmbAfterCarbs) && advancedFiltering,
-            maxSMBBasalMinutes = preferences.get(IntKey.ApsMaxMinutesOfBasalToLimitSmb),
-            maxUAMSMBBasalMinutes = preferences.get(IntKey.ApsUamMaxMinutesOfBasalToLimitSmb),
-            bolus_increment = pump.pumpDescription.bolusStep,
-            carbsReqThreshold = preferences.get(IntKey.ApsCarbsRequestThreshold),
-            current_basal = activePlugin.activePump.baseBasalRate,
-            temptargetSet = isTempTarget,
-            autosens_max = preferences.get(DoubleKey.AutosensMax),
-            out_units = if (profileFunction.getUnits() == GlucoseUnit.MMOL) "mmol/L" else "mg/dl",
-            variable_sens = variableSensitivity,
-            autoISF_version = autoIsfVersion,
-            enable_autoISF = autoIsfWeights,
-            autoISF_max = autoISF_max,
-            autoISF_min = autoISF_min,
-            bgAccel_ISF_weight = bgAccel_ISF_weight,
-            bgBrake_ISF_weight = bgBrake_ISF_weight,
-            pp_ISF_weight = pp_ISF_weight,
-            lower_ISFrange_weight = lower_ISFrange_weight,
-            higher_ISFrange_weight = higher_ISFrange_weight,
-            dura_ISF_weight = dura_ISF_weight,
-            smb_delivery_ratio = smb_delivery_ratio,
-            smb_delivery_ratio_min = smb_delivery_ratio_min,
-            smb_delivery_ratio_max = smb_delivery_ratio_max,
-            smb_delivery_ratio_bg_range = preferences.get(DoubleKey.ApsAutoIsfSmbDeliveryRatioBgRange),   //smb_delivery_ratio_bg_range was always in mg/dL
-            smb_max_range_extension = smbMaxRangeExtension,
-            enableSMB_EvenOn_OddOff_always = enableSMB_EvenOn_OddOff_always,
-            iob_threshold_percent = iobThresholdPercent,
-            profile_percentage = profile_percentage,
-            hypo_prediction_2 = liveHp2,
-            boostActive = uamBoostActive && tier3Factor > 0.0,
-            boost_max = uamBoostMaxBolus,
-            boostMaxIOBPercent = uamBoostMaxIobPercent,
-            boost_scale = uamBoostScale * tier3Factor,
-            Boost_InsulinReq = uamBoostInsulinReqPct
+            variableSensitivity = variableSensitivity,
+            smbEnabled = smbEnabled,
+            advancedFiltering = advancedFiltering,
+            isTempTarget = isTempTarget,
+            profilePercentage = profile_percentage,
+            nowHour = calendar.get(Calendar.HOUR_OF_DAY),
+            elapsedTimeSinceLastStart = elapsedTimeSinceLastStart,
+            liveHp2 = liveHp2,
+            tier3Factor = tier3Factor
         )
         var sensitivityRatio = 1.0
         // TODO eliminate
