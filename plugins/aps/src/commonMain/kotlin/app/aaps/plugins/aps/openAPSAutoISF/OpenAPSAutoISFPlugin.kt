@@ -166,6 +166,18 @@ private const val COMPRESSION_RELEASE_MGDL = 77.5 /* 4.3 mmol */
 
 private const val MEAL_BOOST_CAP_MINUTES = 45
 
+/**
+ * How long a profile switch this plugin has just written still counts as the profile in force (2026-12-30, per explicit
+ * request).
+ *
+ * The write reaches the database on another thread, so `profileFunction.getRequestedProfile()` can still answer with the
+ * profile that is being replaced for a few milliseconds after it. A percent boost sent in the same cycle then goes on the
+ * old profile: Live 30 Dec 21:15:59.937 switched Profile70 to Profile110, and 5 ms later the 130% boost was written on
+ * Profile70, which the next cycle had to put right at 21:22. A pairing is written in one cycle, so this window only has
+ * to cover milliseconds.
+ */
+private const val PENDING_PROFILE_WRITE_MS = 5_000L
+
 /** How far back LowBgTierAReset looks for a low of more than 10 min below 3.7 (2026-11-28, per explicit request: 3 h, was 12 h). */
 private const val LOW_BG_TIER_A_LOOKBACK_MS = 3 * 3_600_000L
 
@@ -7424,9 +7436,14 @@ open class OpenAPSAutoISFPlugin(
      * The profile a timed percent goes on when the caller names none: see [percentProfileName] for why it is the asked-for switch
      * and not the effective one. Reading the asked-for name also keeps a boost from writing over a switch another rule made in the
      * same cycle, which is the 25 December incident.
+     *
+     * 2026-12-30, per explicit request: a name this plugin wrote itself comes first, while it is fresh. The asked-for name
+     * is read from the database, which has not caught up with a switch written microseconds earlier in the same cycle, so
+     * it can still name the profile being replaced. See [PENDING_PROFILE_WRITE_MS] for the incident.
      */
     private suspend fun requestedProfileName(): String =
-        percentProfileName(profileFunction.getRequestedProfile()?.profileName, profileFunction.getOriginalProfileName())
+        lastWrittenProfileName?.takeIf { dateUtil.now() - lastWrittenProfileAt < PENDING_PROFILE_WRITE_MS }
+            ?: percentProfileName(profileFunction.getRequestedProfile()?.profileName, profileFunction.getOriginalProfileName())
 
     /**
      * A boost (any percent but 100) goes on the asked-for profile, through [writeNamedPercent]. A write back to 100% keeps the
@@ -8115,6 +8132,10 @@ open class OpenAPSAutoISFPlugin(
         return true
     }
 
+    /** The profile name the last switch wrote, and when, see [PENDING_PROFILE_WRITE_MS]. */
+    private var lastWrittenProfileName: String? = null
+    private var lastWrittenProfileAt: Long = 0L
+
     private suspend fun switchToStandardFor(
         profileName: String, minutes: Int, now: Long, note: String = "AutoISF: high night", reassertSame: Boolean = false,
         endsReduction: Boolean = false
@@ -8134,7 +8155,7 @@ open class OpenAPSAutoISFPlugin(
             ValueWithUnit.Percent(100),
         )
         if (minutes > 0) units.add(ValueWithUnit.Minute(minutes))
-        return profileFunction.createProfileSwitch(
+        val written = profileFunction.createProfileSwitch(
             profileStore = store,
             profileName = profileName,
             durationInMinutes = minutes,
@@ -8147,6 +8168,11 @@ open class OpenAPSAutoISFPlugin(
             listValues = units,
             iCfg = iCfg,
         ) != null
+        if (written) {
+            lastWrittenProfileName = profileName
+            lastWrittenProfileAt = now
+        }
+        return written
     }
 
     /**
