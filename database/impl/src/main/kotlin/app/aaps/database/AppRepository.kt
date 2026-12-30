@@ -56,7 +56,7 @@ class AppRepository @Inject internal constructor(
                 transaction.run()
             }
         }.subscribeOn(Schedulers.io()).doOnComplete {
-            changeSubject.onNext(changes)
+            if (transaction.publishesChanges) changeSubject.onNext(changes)
         }
     }
 
@@ -72,7 +72,7 @@ class AppRepository @Inject internal constructor(
                 transaction.run()
             })
         }.subscribeOn(Schedulers.io()).doOnSuccess {
-            changeSubject.onNext(changes)
+            if (transaction.publishesChanges) changeSubject.onNext(changes)
         }
     }
 

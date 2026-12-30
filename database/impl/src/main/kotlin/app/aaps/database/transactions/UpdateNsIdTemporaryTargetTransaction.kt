@@ -4,6 +4,9 @@ import app.aaps.database.entities.TemporaryTarget
 
 class UpdateNsIdTemporaryTargetTransaction(private val temporaryTargets: List<TemporaryTarget>) : Transaction<UpdateNsIdTemporaryTargetTransaction.TransactionResult>() {
 
+    /** Only the Nightscout id is written here, so no listener needs to know. */
+    override val publishesChanges = false
+
     val result = TransactionResult()
     override fun run(): TransactionResult {
         for (temporaryTarget in temporaryTargets) {

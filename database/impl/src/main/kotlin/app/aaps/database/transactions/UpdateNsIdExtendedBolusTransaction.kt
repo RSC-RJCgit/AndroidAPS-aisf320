@@ -4,6 +4,9 @@ import app.aaps.database.entities.ExtendedBolus
 
 class UpdateNsIdExtendedBolusTransaction(val boluses: List<ExtendedBolus>) : Transaction<UpdateNsIdExtendedBolusTransaction.TransactionResult>() {
 
+    /** Only the Nightscout id is written here, so no listener needs to know. */
+    override val publishesChanges = false
+
     val result = TransactionResult()
     override fun run(): TransactionResult {
         for (bolus in boluses) {

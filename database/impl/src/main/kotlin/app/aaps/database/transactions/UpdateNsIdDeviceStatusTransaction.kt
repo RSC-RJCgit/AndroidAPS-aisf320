@@ -4,6 +4,9 @@ import app.aaps.database.entities.DeviceStatus
 
 class UpdateNsIdDeviceStatusTransaction(private val deviceStatuses: List<DeviceStatus>) : Transaction<UpdateNsIdDeviceStatusTransaction.TransactionResult>() {
 
+    /** Only the Nightscout id is written here, so no listener needs to know. */
+    override val publishesChanges = false
+
     val result = TransactionResult()
     override fun run(): TransactionResult {
         for (deviceStatus in deviceStatuses) {

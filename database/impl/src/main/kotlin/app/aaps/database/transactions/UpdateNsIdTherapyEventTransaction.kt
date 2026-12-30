@@ -4,6 +4,9 @@ import app.aaps.database.entities.TherapyEvent
 
 class UpdateNsIdTherapyEventTransaction(val therapyEvents: List<TherapyEvent>) : Transaction<UpdateNsIdTherapyEventTransaction.TransactionResult>() {
 
+    /** Only the Nightscout id is written here, so no listener needs to know. */
+    override val publishesChanges = false
+
     val result = TransactionResult()
     override fun run(): TransactionResult {
         for (therapyEvent in therapyEvents) {
