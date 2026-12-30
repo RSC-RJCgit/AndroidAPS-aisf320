@@ -57,6 +57,7 @@ class DetermineBasalAutoISFTest : TestBaseWithProfile() {
         max_daily_basal = 1.0,
         max_basal = 4.0,
         min_bg = 100.0,
+        profile_target_bg = 100.0,
         max_bg = 100.0,
         target_bg = 100.0,
         carb_ratio = 10.0,

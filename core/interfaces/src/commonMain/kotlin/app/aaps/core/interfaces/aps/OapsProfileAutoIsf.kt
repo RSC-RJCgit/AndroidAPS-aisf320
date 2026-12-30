@@ -71,5 +71,5 @@ data class OapsProfileAutoIsf(
      * own target instead, which this keeps reachable. It used to be a table of hard-coded hours that copied the
      * profile's schedule and then went out of step with it.
      */
-    var profile_target_bg: Double = 0.0
+    var profile_target_bg: Double
 )
