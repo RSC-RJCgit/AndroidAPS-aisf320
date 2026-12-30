@@ -22,9 +22,11 @@ import app.aaps.core.ui.compose.formatMinutesAsDuration
 import app.aaps.core.ui.compose.icons.IcAutomation
 import app.aaps.core.ui.compose.icons.IcBolus
 import app.aaps.core.ui.compose.icons.IcCarbs
+import app.aaps.core.ui.compose.icons.IcStats
 import app.aaps.core.ui.compose.icons.IcTtActivity
 import app.aaps.core.ui.compose.icons.IcTtEatingSoon
 import app.aaps.core.ui.compose.icons.IcTtHypo
+import app.aaps.ui.UiStrings
 import app.aaps.core.ui.compose.icons.IcTtManual
 import app.aaps.core.ui.compose.navigation.description
 import app.aaps.core.ui.compose.navigation.icon
@@ -73,6 +75,7 @@ class QuickLaunchResolver(
     }
 
     private fun resolveIcon(action: QuickLaunchAction): ImageVector = when (action) {
+        is QuickLaunchAction.GraphModeAction -> IcStats
         is QuickLaunchAction.CodedAction -> IcAutomation
         is QuickLaunchAction.QuickWizardAction -> quickWizard.get(action.guid)?.let { entry ->
             when (entry.mode()) {
@@ -159,6 +162,7 @@ class QuickLaunchResolver(
     }
 
     fun resolveLabel(action: QuickLaunchAction): String = when (action) {
+        is QuickLaunchAction.GraphModeAction -> rh.gs(UiStrings.graph_mode_name)
         is QuickLaunchAction.CodedAction -> rh.gs(action.label)
         is QuickLaunchAction.QuickWizardAction -> quickWizard.get(action.guid)?.buttonText() ?: "?"
         is QuickLaunchAction.AutomationAction  -> automation.findEventById(action.automationId)?.title ?: "?"

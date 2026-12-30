@@ -76,6 +76,17 @@ sealed class QuickLaunchAction {
         override val elementType = ElementType.SCENE
     }
 
+    /**
+     * Steps the graphs through simple, upstream and detailed (2026-12-30, per explicit request). The button shows the
+     * letter of the mode in force, so the three S/U/D chips are not needed where this sits on the toolbar.
+     *
+     * This device only, like the chips: it writes the two preferences and nothing leaves the phone.
+     */
+    data object GraphModeAction : QuickLaunchAction() {
+
+        override val typeId = "graph_mode"
+    }
+
     data class PluginAction(val className: String) : QuickLaunchAction() {
 
         override val typeId = "plugin"
@@ -144,7 +155,8 @@ sealed class QuickLaunchAction {
             BgCheck, Note, Exercise, Question, Announcement,
             SensorInsert, BatteryChange, CannulaChange, Fill, SiteRotation,
             MjStart, MjRestore, SteroidOn, Steroid130, Steroid150, Steroid190, Steroid250, Steroid300, SteroidOff,
-            AlarmsOff, AlarmsOn
+            AlarmsOff, AlarmsOn,
+            GraphModeAction
         )
 
         /**

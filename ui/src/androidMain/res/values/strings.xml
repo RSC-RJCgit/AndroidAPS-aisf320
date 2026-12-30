@@ -573,6 +573,7 @@
     <string name="graph_mode_simple_short" comment="One letter on the chip that puts the graphs in simple mode. Keep it to one letter.">S</string>
     <string name="graph_mode_upstream_short" comment="One letter on the chip that puts the graphs in upstream mode, which draws them with upstream AndroidAPS code. Keep it to one letter.">U</string>
     <string name="graph_mode_detailed_short" comment="One letter on the chip that puts the graphs in detailed mode. Keep it to one letter.">D</string>
+    <string name="graph_mode_name" comment="Name of the quick launch button that steps the graphs through simple, upstream and detailed">Graph mode</string>
     <string name="graph_mode_simple_name" comment="Spoken name of the S chip, for screen readers">Simple graphs</string>
     <string name="graph_mode_upstream_name" comment="Spoken name of the U chip, for screen readers">Upstream graphs</string>
     <string name="graph_mode_detailed_name" comment="Spoken name of the D chip, for screen readers">Detailed graphs</string>

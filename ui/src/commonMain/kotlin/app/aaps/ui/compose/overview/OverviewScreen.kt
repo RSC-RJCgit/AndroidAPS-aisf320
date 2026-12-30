@@ -28,6 +28,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -49,6 +50,9 @@ import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.BooleanNonKey
 import app.aaps.core.keys.StringKey
 import app.aaps.core.ui.compose.LocalPreferences
+import app.aaps.core.keys.StringNonKey
+import app.aaps.ui.compose.quickLaunch.QuickLaunchAction
+import app.aaps.ui.compose.quickLaunch.QuickLaunchSerializer
 import app.aaps.core.ui.compose.TABLET_MIN_SW_DP
 import app.aaps.core.ui.compose.stringResource
 import app.aaps.ui.UiStrings
@@ -291,7 +295,17 @@ fun OverviewScreen(
         val landscapeChipsFlag = LocalOverviewLandscapeChips.current
         SideEffect { landscapeChipsFlag?.value = landscape }
         DisposableEffect(landscapeChipsFlag) { onDispose { landscapeChipsFlag?.value = false } }
-        CompositionLocalProvider(LocalTopEndButtonInset provides topEndInset, LocalHideGraphModeChips provides landscape) {
+        // 2026-12-30, per explicit request: one quick launch button replaces the three S/U/D chips. The chips go only
+        // when that button is actually on the toolbar, so a phone without it keeps a way to change the mode. Landscape
+        // hides them here anyway, because there they sit beside the search field instead.
+        val quickLaunchJson by LocalPreferences.current.observe(StringNonKey.QuickLaunchActions).collectAsStateWithLifecycle()
+        val graphModeOnToolbar = remember(quickLaunchJson) {
+            QuickLaunchSerializer.fromJson(quickLaunchJson).any { it is QuickLaunchAction.GraphModeAction }
+        }
+        CompositionLocalProvider(
+            LocalTopEndButtonInset provides topEndInset,
+            LocalHideGraphModeChips provides (landscape || graphModeOnToolbar)
+        ) {
         if (layout == OverviewLayout.TABLET) {
             OverviewScreenTablet(
                 profileName = profileName,

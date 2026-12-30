@@ -60,6 +60,7 @@ import app.aaps.core.ui.compose.icons.IcTtEatingSoon
 import app.aaps.core.ui.compose.icons.IcTtHypo
 import app.aaps.core.ui.compose.navigation.color
 import app.aaps.core.ui.compose.stringResource
+import app.aaps.ui.compose.overview.graphModeLetter
 import app.aaps.ui.compose.boundedHeight
 
 @Immutable
@@ -169,7 +170,7 @@ fun QuickLaunchToolbar(
 @Composable
 internal fun resolveItemColor(item: ResolvedQuickLaunchItem): androidx.compose.ui.graphics.Color {
     val action = item.action
-    if (action is QuickLaunchAction.CodedAction)
+    if (action is QuickLaunchAction.CodedAction || action is QuickLaunchAction.GraphModeAction)
         return if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Color(0xFF64B5FF) else Color(0xFF006BD6)
     if (action is QuickLaunchAction.QuickWizardAction) return when (item.icon) {
         IcBolus -> ElementType.INSULIN.color()
@@ -222,7 +223,17 @@ private fun ToolbarIconButton(
                 .size(buttonSize)
         ) {
             val action = item.action
-            if (action is QuickLaunchAction.CodedAction) {
+            if (action is QuickLaunchAction.GraphModeAction) {
+                // The letter of the mode in force (2026-12-30, per explicit request), so one button replaces the three
+                // S/U/D chips. A tap steps to the next mode, handled where the toolbar reports the click.
+                Text(
+                    text = graphModeLetter(),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = resolveItemColor(item),
+                    maxLines = 1,
+                    modifier = Modifier.clearAndSetSemantics { contentDescription = item.label }
+                )
+            } else if (action is QuickLaunchAction.CodedAction) {
                 Text(
                     text = action.toolbarLabel,
                     style = MaterialTheme.typography.labelLarge,

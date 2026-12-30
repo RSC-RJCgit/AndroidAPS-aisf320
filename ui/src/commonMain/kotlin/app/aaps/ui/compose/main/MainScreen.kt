@@ -104,6 +104,7 @@ import app.aaps.ui.compose.manageSheet.ManageViewModel
 import app.aaps.ui.compose.overview.EversenseCalibrationProgress
 import app.aaps.ui.compose.overview.EatReminderBanner
 import app.aaps.ui.compose.overview.OverviewScreen
+import app.aaps.ui.compose.overview.stepGraphMode
 import app.aaps.ui.compose.overview.chips.ChipsViewModel
 import app.aaps.ui.compose.overview.graphs.GraphInspectPillOf
 import app.aaps.ui.compose.overview.graphs.GraphViewModel
@@ -223,7 +224,10 @@ fun MainScreen(
     }
     var pendingCodedAction by remember { mutableStateOf<QuickLaunchAction.CodedAction?>(null) }
     val handleQuickLaunch: (QuickLaunchAction) -> Unit = { action ->
-        if (action is QuickLaunchAction.CodedAction) pendingCodedAction = action
+        // 2026-12-30, per explicit request: the graph mode button steps S to U to D on this phone only. No
+        // confirmation, because it changes nothing but what this phone draws.
+        if (action is QuickLaunchAction.GraphModeAction) stepGraphMode(mainViewModel.preferences)
+        else if (action is QuickLaunchAction.CodedAction) pendingCodedAction = action
         else onQuickLaunchActionClick(action)
     }
     pendingCodedAction?.let { action ->

@@ -788,6 +788,13 @@ fun GraphsSection(
         if (graphModeKey == placedGraphMode[0]) return@LaunchedEffect
         placedGraphMode[0] = graphModeKey
         if (fitWholeWindow) return@LaunchedEffect
+        // 2026-12-30, per explicit request: the scroll the user made belongs to the graph that has just gone, so the
+        // new graph starts with no touch history. Without this the startup guard below stays switched off for the rest
+        // of the run (it skips on !followNow, and its safety net only fires when lastTouchMs is still 0), and this
+        // placement is then the only thing that can put now back on the right edge. When it loses the race with the new
+        // layout, the graph opens at Scroll.Absolute.End - the end of the predictions, with now off to the left. Seen
+        // going from wide landscape detailed, after a scroll, to simple portrait.
+        lastTouchMs[0] = 0L
         // The new chart has no width yet: wait up to 3 s for its layout
         val waitUntil = dateUtil.now() + 3_000L
         while (bgScrollState.maxValue <= 24f && dateUtil.now() < waitUntil) delay(100L)

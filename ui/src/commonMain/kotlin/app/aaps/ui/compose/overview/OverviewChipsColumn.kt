@@ -349,8 +349,40 @@ internal val LocalOverviewLandscapeChips = compositionLocalOf<MutableState<Boole
 /** True where the top bar shows the S/U/D chips (any landscape layout), so the sensitivity row leaves them out. */
 internal val LocalHideGraphModeChips = compositionLocalOf { false }
 
+/** The graph modes in the order the one button steps through them. */
+private val GRAPH_MODES = listOf("S", "U", "D")
+
+/**
+ * The letter of the graph mode in force: "S" (simple), "U" (upstream) or "D" (detailed).
+ *
+ * Read by the S/U/D chips and by the one quick launch button that replaces them (2026-12-30, per explicit request),
+ * so the two always agree on which mode is showing.
+ */
+@Composable
+internal fun graphModeLetter(): String {
+    val preferences = LocalPreferences.current
+    val simpleGraphs by preferences.observe(BooleanNonKey.ApsAutoIsfSimpleGraphs).collectAsStateWithLifecycle()
+    val upstreamGraphs by preferences.observe(BooleanNonKey.ApsAutoIsfUpstreamGraphs).collectAsStateWithLifecycle()
+    return when {
+        simpleGraphs   -> "S"
+        upstreamGraphs -> "U"
+        else           -> "D"
+    }
+}
+
+/** Steps the graphs to the next mode, S to U to D and round again. This device only. */
+internal fun stepGraphMode(preferences: Preferences) {
+    val current = when {
+        preferences.get(BooleanNonKey.ApsAutoIsfSimpleGraphs)   -> "S"
+        preferences.get(BooleanNonKey.ApsAutoIsfUpstreamGraphs) -> "U"
+        else                                                    -> "D"
+    }
+    val next = GRAPH_MODES[(GRAPH_MODES.indexOf(current) + 1) % GRAPH_MODES.size]
+    setGraphMode(preferences, next)
+}
+
 /** Puts the graphs in mode "S" (simple), "U" (upstream) or "D" (detailed). This device only. */
-private fun setGraphMode(preferences: Preferences, mode: String) {
+internal fun setGraphMode(preferences: Preferences, mode: String) {
     when (mode) {
         "S"  -> {
             preferences.put(BooleanNonKey.ApsAutoIsfUpstreamGraphs, false)
@@ -376,13 +408,7 @@ private fun setGraphMode(preferences: Preferences, mode: String) {
 internal fun GraphModeChips() {
     if (LocalInspectionMode.current) return
     val preferences = LocalPreferences.current
-    val simpleGraphs by preferences.observe(BooleanNonKey.ApsAutoIsfSimpleGraphs).collectAsStateWithLifecycle()
-    val upstreamGraphs by preferences.observe(BooleanNonKey.ApsAutoIsfUpstreamGraphs).collectAsStateWithLifecycle()
-    val current = when {
-        simpleGraphs   -> "S"
-        upstreamGraphs -> "U"
-        else           -> "D"
-    }
+    val current = graphModeLetter()
     val modes = listOf(
         Triple("S", stringResource(UiStrings.graph_mode_simple_short), stringResource(UiStrings.graph_mode_simple_name)),
         Triple("U", stringResource(UiStrings.graph_mode_upstream_short), stringResource(UiStrings.graph_mode_upstream_name)),

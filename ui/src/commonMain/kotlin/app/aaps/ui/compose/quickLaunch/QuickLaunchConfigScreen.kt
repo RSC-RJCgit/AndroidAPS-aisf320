@@ -91,7 +91,8 @@ fun QuickLauchConfigScreen(
         it.action.elementType?.category in setOf(ElementCategory.TREATMENT, ElementCategory.CGM)
     }
     val manageItems = state.availableStaticItems.filter {
-        it.action is QuickLaunchAction.CodedAction || it.action.elementType?.category == ElementCategory.MANAGEMENT
+        it.action is QuickLaunchAction.CodedAction || it.action is QuickLaunchAction.GraphModeAction ||
+            it.action.elementType?.category == ElementCategory.MANAGEMENT
     }
     val careItems = state.availableStaticItems.filter {
         it.action.elementType?.category in setOf(ElementCategory.CAREPORTAL, ElementCategory.DEVICE)
