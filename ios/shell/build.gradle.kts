@@ -185,8 +185,8 @@ val IOS_APP_VERSION = "4.1.1"
  * a clone that has never run it still builds with the project's own defaults.
  */
 val generateIosVersionXcconfig = tasks.register<GenerateVersionXcconfigTask>("generateIosVersionXcconfig") {
-    // Not Versions.appVersion (4.0.1 since the upstream merge): TestFlight already has 4.1.0 builds, and it
-    // shows the highest version as the current app, so a 4.0.1 build stayed hidden behind them (2026-12-03).
+    // Not Versions.appVersion (4.0.2 since 2026-12-30): TestFlight already has 4.1.0 builds, and it
+    // shows the highest version as the current app, so a 4.0.x build stayed hidden behind them (2026-12-03).
     // Keep this above 4.1.0; Android keeps Versions.appVersion.
     version.set(IOS_APP_VERSION)
     buildNumber.set(GenerateVersionXcconfigTask.buildNumberFor(System.currentTimeMillis()))

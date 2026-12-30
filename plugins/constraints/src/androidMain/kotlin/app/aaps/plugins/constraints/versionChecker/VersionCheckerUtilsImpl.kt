@@ -109,8 +109,8 @@ class VersionCheckerUtilsImpl(
         val version: String? = AllowedVersions.findByApi(definition, Build.VERSION.SDK_INT)
         compareWithCurrentVersion(newVersion = version, currentVersion = config().VERSION_NAME)
 
-        // App expiration: not for this fork (2026-12-03, per explicit request). Its version name is "4.0.1" like upstream master,
-        // so upstream's end date for its own 4.0.1 would otherwise be taken as this build's. The expiry already no longer
+        // App expiration: not for this fork (2026-12-03, per explicit request). Its version name is "4.0.2" like upstream master,
+        // so upstream's end date for its own 4.0.2 would otherwise be taken as this build's. The expiry already no longer
         // limits the loop (see VersionCheckerPlugin); this also stops the expiry notices.
     }
 

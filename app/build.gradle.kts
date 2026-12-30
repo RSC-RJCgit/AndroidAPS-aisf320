@@ -28,7 +28,8 @@ fun generateDate(): String {
     return stringBuilder.toString()
 }
 
-// 2026-12-03, per explicit request: the version name is "4.0.1" like upstream master, but this fork is a dev build, the same
+// 2026-12-30, per explicit request: the version name is "4.0.2" like upstream master (it was "4.0.1"; aapsclient2 now expects
+// 4.0.2), but this fork is a dev build, the same
 // rule as ConfigImpl.isDev(). Only a beta or rc name counts as a release, which must be built with everything committed.
 fun isMaster(): Boolean = Versions.appVersion.contains("-beta") || Versions.appVersion.contains("-rc")
 

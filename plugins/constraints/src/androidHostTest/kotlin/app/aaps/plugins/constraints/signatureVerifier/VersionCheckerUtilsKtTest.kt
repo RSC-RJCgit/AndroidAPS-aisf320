@@ -115,8 +115,8 @@ class VersionCheckerUtilsKtTest : TestBase() {
     }
 
     /**
-     * This fork never takes an end date (2026-12-03): its version name is "4.0.1" like upstream master, so upstream's end
-     * date for its own 4.0.1 would otherwise apply to it.
+     * This fork never takes an end date (2026-12-03): its version name is "4.0.2" like upstream master, so upstream's end
+     * date for its own 4.0.2 would otherwise apply to it.
      */
     @Test
     fun `no expiry warning is posted for this fork`() {
