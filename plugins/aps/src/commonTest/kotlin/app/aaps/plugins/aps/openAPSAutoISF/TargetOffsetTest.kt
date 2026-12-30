@@ -7,15 +7,47 @@ import kotlin.test.assertTrue
 
 class TargetOffsetTest {
 
+    /**
+     * The band is built on the profile's target and on nothing else (2026-12-30, per explicit request).
+     *
+     * Until then the base was a table of hard-coded hours whenever a temp target was set, and no test covered that
+     * branch, which is how the table could drift away from the profile's schedule without anything going red.
+     */
+    @Test
+    fun theBandSitsOnTheProfileTarget() {
+        val low = targetOffset(
+            smbDeliveryRatioMax = 0.5,
+            todOffsetMgdl = 0.0,
+            mildOffsetZero = false,
+            profileTargetBg = 86.4, // 4.8 mmol
+            bg = 95.0,
+            cob = 0.0,
+            carbAgeMin = 363.0,
+        )
+        assertEquals(86.4, low.targetBgOrig)
+        assertEquals(95.4, low.targetBgOffset)
+
+        // A different profile target moves the band with it, by the same amount and nothing else.
+        val high = targetOffset(
+            smbDeliveryRatioMax = 0.5,
+            todOffsetMgdl = 0.0,
+            mildOffsetZero = false,
+            profileTargetBg = 97.2, // 5.4 mmol
+            bg = 95.0,
+            cob = 0.0,
+            carbAgeMin = 363.0,
+        )
+        assertEquals(97.2, high.targetBgOrig)
+        assertEquals(106.2, high.targetBgOffset)
+    }
+
     @Test
     fun mildOffsetZeroClearsTheRatioOffset() {
         val open = targetOffset(
             smbDeliveryRatioMax = 0.5,
             todOffsetMgdl = 0.0,
             mildOffsetZero = false,
-            tempTargetSet = false,
-            minBg = 90.0,
-            hour = 12,
+            profileTargetBg = 90.0,
             bg = 95.0,
             cob = 0.0,
             carbAgeMin = 363.0,
@@ -28,9 +60,7 @@ class TargetOffsetTest {
             smbDeliveryRatioMax = 0.5,
             todOffsetMgdl = 0.0,
             mildOffsetZero = true,
-            tempTargetSet = false,
-            minBg = 90.0,
-            hour = 12,
+            profileTargetBg = 90.0,
             bg = 95.0,
             cob = 0.0,
             carbAgeMin = 363.0,
@@ -42,9 +72,7 @@ class TargetOffsetTest {
             smbDeliveryRatioMax = 0.5,
             todOffsetMgdl = 0.0,
             mildOffsetZero = true,
-            tempTargetSet = false,
-            minBg = 90.0,
-            hour = 12,
+            profileTargetBg = 90.0,
             bg = 85.0,
             cob = 0.0,
             carbAgeMin = 363.0,
@@ -58,9 +86,7 @@ class TargetOffsetTest {
             smbDeliveryRatioMax = 1.0,
             todOffsetMgdl = 0.0,
             mildOffsetZero = false,
-            tempTargetSet = false,
-            minBg = 90.0,
-            hour = 12,
+            profileTargetBg = 90.0,
             bg = 100.0,
             cob = 20.0,
             carbAgeMin = 10.0,
@@ -85,9 +111,7 @@ class TargetOffsetTest {
             smbDeliveryRatioMax = 0.5,
             todOffsetMgdl = 0.4 * 18.0,
             mildOffsetZero = false,
-            tempTargetSet = false,
-            minBg = 90.0,
-            hour = 1,
+            profileTargetBg = 90.0,
             bg = 95.0,
             cob = 0.0,
             carbAgeMin = 363.0,
@@ -101,9 +125,7 @@ class TargetOffsetTest {
             smbDeliveryRatioMax = 0.5,
             todOffsetMgdl = 0.0,
             mildOffsetZero = false,
-            tempTargetSet = false,
-            minBg = 90.0,
-            hour = 12,
+            profileTargetBg = 90.0,
             bg = 95.0,
             cob = 0.0,
             carbAgeMin = 363.0,

@@ -620,6 +620,8 @@ open class OpenAPSAutoISFPlugin(
             minutesrunning = tb?.getPassedDurationToTimeInMinutes(now)
         )
         var minBg = hardLimits.verifyHardLimits(Round.roundTo(profile.getTargetLowMgdl(), 0.1), InterfacesStrings.profile_low_target, HardLimits.LIMIT_MIN_BG)
+        // The profile's own target, kept before a temp target can replace minBg below. The SMB offset band is built on it.
+        val profileTargetBg = minBg
         var maxBg = hardLimits.verifyHardLimits(Round.roundTo(profile.getTargetHighMgdl(), 0.1), InterfacesStrings.profile_high_target, HardLimits.LIMIT_MAX_BG)
         var targetBg = hardLimits.verifyHardLimits(profile.getTargetMgdl(), CoreUiStrings.temp_target_value, HardLimits.LIMIT_TARGET_BG)
         var isTempTarget = false
@@ -669,6 +671,7 @@ open class OpenAPSAutoISFPlugin(
             max_daily_basal = profile.getMaxDailyBasal(),
             max_basal = constraintsChecker.getMaxBasalAllowed(profile).also { inputConstraints.copyReasons(it) }.value(),
             min_bg = minBg,
+            profile_target_bg = profileTargetBg,
             max_bg = maxBg,
             target_bg = targetBg,
             carb_ratio = profile.getIc(),

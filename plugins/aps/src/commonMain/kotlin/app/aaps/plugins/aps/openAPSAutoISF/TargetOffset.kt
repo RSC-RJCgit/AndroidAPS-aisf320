@@ -10,18 +10,17 @@ internal data class TargetOffset(
     val offsetSoZeroSmb: Boolean,
 )
 
-// Same hour table UKF uses when a temp target is already set. With no temp target, the profile minimum is the base.
-internal fun targetBgOrigMgdl(tempTargetSet: Boolean, minBg: Double, hour: Int): Double = when {
-    !tempTargetSet -> minBg
-    hour >= 22 -> 5.2 * 18.0
-    hour in 20 until 22 -> 5.2 * 18.0
-    hour in 16 until 20 -> 5.0 * 18.0
-    hour in 10 until 16 -> 5.0 * 18.0
-    hour in 8 until 10 -> 5.0 * 18.0
-    hour in 6 until 8 -> 5.0 * 18.0
-    hour in 5 until 6 -> 5.0 * 18.0
-    else -> 5.4 * 18.0
-}
+/**
+ * The base of the SMB offset band: the target of the profile itself, in mg/dL (2026-12-30, per explicit request).
+ *
+ * This was a table of hard-coded hours, used whenever a temp target was set, with the profile minimum used only when
+ * none was. The table's hours were a copy of the profile's own target schedule, taken at some point and never updated,
+ * so it had drifted: it agreed with the profile in four of its eight windows and sat 0.2 mmol high all day against a
+ * profile targeting 4.8. Reading `profile_target_bg` follows the schedule and cannot go out of step again.
+ *
+ * A temp target still does not move this band. [profileTargetBg] is captured before a temp target replaces `min_bg`.
+ */
+internal fun targetBgOrigMgdl(profileTargetBg: Double): Double = profileTargetBg
 
 // Signed mmol added to the SMB offset. Each clock window has its own stored value.
 internal fun todOffsetMmol(
@@ -63,16 +62,14 @@ internal fun targetOffset(
     smbDeliveryRatioMax: Double,
     todOffsetMgdl: Double,
     mildOffsetZero: Boolean,
-    tempTargetSet: Boolean,
-    minBg: Double,
-    hour: Int,
+    profileTargetBg: Double,
     bg: Double,
     cob: Double,
     carbAgeMin: Double,
     smbOffsetOverrideMmol: Double? = null,
 ): TargetOffset {
     val varOffset = varOffsetMgdl(smbDeliveryRatioMax, todOffsetMgdl, mildOffsetZero, smbOffsetOverrideMmol)
-    val targetBgOrig = targetBgOrigMgdl(tempTargetSet, minBg, hour)
+    val targetBgOrig = targetBgOrigMgdl(profileTargetBg)
     val targetBgOffset = min(targetBgOrig + varOffset, 126.0)
     val lowCob = cob == 0.0 || (cob < 5.0 && carbAgeMin > 120.0)
     return TargetOffset(

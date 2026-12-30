@@ -2135,19 +2135,15 @@ class DetermineBasalAutoISF(
         // 2026-12-26, per explicit request: it is worked out here instead, before Rule A, because the HP gates now read it
         // too, in place of fixed mmol numbers that knew nothing about where the loop is aiming. Two different values come out
         // of it, and the gates do not share one: Rule A asks whether the prediction is under the TRUE TARGET (targetBgOrig,
-        // the hour table value with a temp target and the profile minimum without it), because Rule A blocks the SMB outright.
+        // the profile's own target, which a temp target does not move), because Rule A blocks the SMB outright.
         // The little walking cut and BsUpAM ask about the SMB TARGET OFFSET, which is what an SMB has to clear.
-        val offsetHour = if (hour in 0..23) hour
-        else Instant.fromEpochMilliseconds(currentTime).toLocalDateTime(AppTimeZone.current()).hour
         val carbAgeMin = if (meal_data.carbs > 0.0) round((systemTime - meal_data.lastCarbTime) / 60000.0, 2) else 363.0
         val offset = targetOffset(
             smbDeliveryRatioMax = profile.smb_delivery_ratio_max,
             todOffsetMgdl = todOffsetMgdl,
             mildOffsetZero = mildOffsetZero,
             smbOffsetOverrideMmol = smbOffsetOverrideMmol,
-            tempTargetSet = profile.temptargetSet,
-            minBg = profile.min_bg,
-            hour = offsetHour,
+            profileTargetBg = profile.profile_target_bg,
             bg = bg,
             cob = meal_data.mealCOB,
             carbAgeMin = carbAgeMin,

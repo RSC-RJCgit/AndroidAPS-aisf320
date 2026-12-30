@@ -63,5 +63,13 @@ data class OapsProfileAutoIsf(
     var smb_max_range_extension: Double,
     var enableSMB_EvenOn_OddOff_always: Boolean,
     var iob_threshold_percent: Int,
-    var profile_percentage: Int
+    var profile_percentage: Int,
+    /**
+     * The target of the profile itself, in mg/dL, with no temp target applied (2026-12-30, per explicit request).
+     *
+     * [min_bg] holds the target in force, so a temp target replaces it. The SMB offset band is built on the profile's
+     * own target instead, which this keeps reachable. It used to be a table of hard-coded hours that copied the
+     * profile's schedule and then went out of step with it.
+     */
+    var profile_target_bg: Double = 0.0
 )
