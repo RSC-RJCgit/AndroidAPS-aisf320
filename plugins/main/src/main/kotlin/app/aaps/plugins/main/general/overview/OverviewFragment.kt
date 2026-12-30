@@ -151,7 +151,6 @@ import app.aaps.core.ui.extensions.toVisibility
 import app.aaps.core.ui.extensions.toVisibilityKeepSpace
 import app.aaps.core.ui.toast.ToastUtils
 import app.aaps.core.ui.UIRunnable
-import app.aaps.core.utils.Aaps333NewestApk
 import app.aaps.plugins.main.databinding.DialogQuickWizardMaxBolusBinding
 import app.aaps.plugins.main.databinding.OverviewFragmentBinding
 import app.aaps.plugins.main.general.overview.graphData.GraphData
@@ -1804,12 +1803,12 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         // command revision without depending on an NS round-trip or TT. The receiving handler writes
         // a route/device-specific AcLTx Note when it accepts that queued trigger.
         ANYDESK_LOCAL_TEST("Send AnyDesk restart (local test)", 5.180),
-        // 2026-09-02: copy newest pump APK to AAPS3 (Live) or AAPS333 (Virtual) newest/ and keep
-        // the newest 20 archive APKs in that folder. No Shizuku. Virtual-safe (does not replace AAPS).
-        STAGE_AAPS333_NEWEST("Stage newest APK (keep 20)", 5.202),
-        // 2026-09-02: stage first, then Shizuku pm install -r of that staged file.
-        // Live runs immediately (EventAutoIsfDirectTtCode 5.200). Client relays TT 5.200.
-        INSTALL_AAPS333_SHIZUKU("Install newest AAPS333 APK (Shizuku)", 5.200),
+        // 2026-12-30: the two APK rows ("Stage newest APK (keep 20)", 5.202, and "Install newest AAPS333
+        // APK (Shizuku)", 5.200) are gone, per explicit request ("never use"). 5.200 is 93.6 mg/dL, the
+        // same value as a profile target of 5.2 mmol, so a rule that set a target at the profile target
+        // read as this command. The 15-minute AutoApkInstall in OpenAPSAutoISFPlugin.kt still updates the
+        // virtual phone by itself. The loop phone keeps its direct EventAutoIsfDirectTtCode 5.200/5.202
+        // handlers, which only a press on its own screen can reach.
         // 2026-09-12, Virtual-only best-effort "attempt to start Shizuku" (see AdbWirelessStarter.kt in
         // plugins:aps). Only meaningful pressed directly on Virtual's own screen (the immediate
         // EventAutoIsfDirectTtCode listener there is Virtual-gated). If pressed from Client this still
@@ -1998,8 +1997,6 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 BasalDirectAction.UKF1_DOSING_TOGGLE,
                 BasalDirectAction.LOCATION_SMS_TOGGLE,
                 BasalDirectAction.LOCATION_SMS_THIS_PHONE,
-                BasalDirectAction.STAGE_AAPS333_NEWEST,
-                BasalDirectAction.INSTALL_AAPS333_SHIZUKU,
                 BasalDirectAction.ADB_START_ATTEMPT,
                 BasalDirectAction.FAST_RISE_TOGGLE,
                 BasalDirectAction.LOW_REBOUND_GUARD_TOGGLE,
@@ -2089,49 +2086,11 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         if (config.AAPSCLIENT) mirroredListSetting(key.key) { mirroredBoolean(it) }
         else "Current: ${if (preferences.get(key)) "ON" else "OFF"}"
 
-    // Names / sidecar / cache only. Never listFiles (Download or ApkDownload) or open
-    // the 90MB APK here — that is what paused Live on List2 clicks and starved Client.
-    private fun list2NewestNnn(): Long? {
-        val ctx = context ?: return preferences.get(LongKey.ApsAutoIsfApkNewestNnn).takeIf { it > 0L }
-        val cache = preferences.get(LongKey.ApsAutoIsfApkNewestNnn).takeIf { it > 0L }?.toInt()
-        return Aaps333NewestApk.cheapNewestNnn(ctx.packageManager, ctx.packageName, cache)?.toLong()
-    }
-
-    private fun newestApkSummaryForList2(code: Double): String {
-        if (config.AAPSCLIENT) {
-            val mirrored = mirroredAutoIsfSettings()
-            if (mirrored.isEmpty()) loopListLine(code.toString())?.let { return it }
-            val newest = mirrored[LongKey.ApsAutoIsfApkNewestNnn.key]?.toLongOrNull()?.takeIf { it > 0 }
-            val running = Aaps333NewestApk.featureNumber(mirrored["configuration_version"])
-            val age = mirroredSettingsAge()
-            return when {
-                mirrored.isEmpty() -> "Pump snapshot not received yet$age"
-                newest != null && running != null -> "Pump newest APK: $newest  (pump running $running)$age"
-                newest != null -> "Pump newest APK: $newest$age"
-                running != null -> "Pump newest APK: unknown  (pump running $running)$age"
-                else -> "Pump version not in snapshot$age"
-            }
-        }
-        val ctx = context ?: return "Newest: unavailable"
-        val cache = preferences.get(LongKey.ApsAutoIsfApkNewestNnn).takeIf { it > 0L }?.toInt()
-        list2NewestNnn()?.let { preferences.put(LongKey.ApsAutoIsfApkNewestNnn, it) }
-        return Aaps333NewestApk.newestSummary(ctx.packageManager, ctx.packageName, cache)
-    }
-
-    private fun list2ActionLabel(action: BasalDirectAction): String {
-        if (action != BasalDirectAction.INSTALL_AAPS333_SHIZUKU && action != BasalDirectAction.STAGE_AAPS333_NEWEST) {
-            return action.label
-        }
-        val newest = if (config.AAPSCLIENT) {
-            val mirrored = mirroredAutoIsfSettings()
-            loopListValue(action.clientRelayMmol.toString())?.substringAfter("Newest: ", "")?.toLongOrNull()
-                ?: mirrored[LongKey.ApsAutoIsfApkNewestNnn.key]?.toLongOrNull()?.takeIf { it > 0 }
-                ?: Aaps333NewestApk.featureNumber(mirrored["configuration_version"])?.toLong()
-        } else {
-            list2NewestNnn()?.also { preferences.put(LongKey.ApsAutoIsfApkNewestNnn, it) }
-        }
-        return if (newest != null) "${action.label} — $newest" else action.label
-    }
+    // 2026-12-30: list2NewestNnn(), newestApkSummaryForList2() and list2ActionLabel() went with the two
+    // APK rows above. They only read the newest archive number so those rows could show it. The number
+    // itself is still kept on the phone that has it: OpenAPSAutoISFPlugin.rememberNewestApkNnnFromDisk()
+    // writes LongKey.ApsAutoIsfApkNewestNnn. It is no longer sent to the Client, because only those two
+    // rows read it there.
 
     private fun basalDirectActionConfirmation(action: BasalDirectAction): String {
         if (action == BasalDirectAction.LOCATION_SMS_THIS_PHONE) {
@@ -2140,20 +2099,6 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 "$current\n\nThis tap does reach Live (TT 5.204). Live turns sending ON or OFF and stores its own Android model — you do not type a model number. Client only relays the tap. The HmEnt/HmLve SMS, CarePortal notes and AnyDesk still come from Live, not from this Client phone."
             else
                 "$current\n\nTurn ON or OFF whether THIS loop phone may send location SMS, CarePortal notes and AnyDesk. ON stores this phone's Android model; OFF clears it so nobody sends."
-        }
-        if (action == BasalDirectAction.STAGE_AAPS333_NEWEST) {
-            val newest = newestApkSummaryForList2(action.clientRelayMmol)
-            return if (config.AAPSCLIENT)
-                "$newest\n\nRelay TT 5.202 to Live: copy the newest pump APK to that phone's AAPS3 or AAPS333 newest/ folder and delete older archive APKs so 20 remain. Does not install. If AAPS cannot see the folder, Live also asks Tasker (StageAapsNewestApk) to copy. If a temporary target is already on, this waits 5 minutes and retries instead of replacing it."
-            else
-                "$newest\n\nIf Drive is authorised, try Drive/AAPS for the newest pump APK. Then copy from AAPS3 or AAPS333 / ApkDownload to newest/ (keep 20). Tasker StageAapsNewestApk copies if AAPS cannot see the folder. Does not install or need Shizuku."
-        }
-        if (action == BasalDirectAction.INSTALL_AAPS333_SHIZUKU) {
-            val newest = newestApkSummaryForList2(action.clientRelayMmol)
-            return if (config.AAPSCLIENT)
-                "$newest\n\nRelay TT 5.200 to Live: stage the newest pump APK (keep 20), then Shizuku pm install -r. No system Install sheet if Shizuku is running and AAPS is granted. Live AAPS will restart. If a temporary target is already on, this waits 5 minutes and retries instead of replacing it."
-            else
-                "$newest\n\nStage the newest pump APK (keep 20), fire Tasker task StageAapsNewestApk, then Shizuku pm install -r if Shizuku is up. If Shizuku is not running the file is still staged (ApkSz) and Tasker still runs. A successful install kills this process; the same Shizuku shell then starts MainActivity again."
         }
         if (action != BasalDirectAction.ANYDESK_RESTART || !config.AAPSCLIENT) {
             val question = rh.gs(R.string.run_question, action.label)
@@ -2181,8 +2126,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             val mainEntries = actionEntries.filter { it !in tail }
             val tailEntries = actionEntries.filter { it in tail }
             // Numbered by place on screen (2026-10-07), as in the KMP lists.
-            val labels = (mainEntries.map { list2ActionLabel(it) } + list2SteppedEntries.map { it.label } +
-                tailEntries.map { list2ActionLabel(it) } + graphToggleEntries.map { it.label })
+            val labels = (mainEntries.map { it.label } + list2SteppedEntries.map { it.label } +
+                tailEntries.map { it.label } + graphToggleEntries.map { it.label })
                 .mapIndexed { index, label -> "${index + LIST2_FIRST_NUMBER}. $label" }
             val adapter = object : ArrayAdapter<String>(act, 0, labels) {
                 override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
@@ -2213,7 +2158,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                 OKDialog.showConfirmation(
                                     act,
                                     act.getString(app.aaps.core.ui.R.string.confirmation),
-                                    basalDirectActionConfirmation(action),
+                                    appliesToPhoneLine(bothOffered = false) + "\n\n" + basalDirectActionConfirmation(action),
                                     Runnable { runBasalDirectAction(action); showBasalDirectActionListDialog() },
                                     Runnable { showBasalDirectActionListDialog() }
                                 )
@@ -2232,7 +2177,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                             OKDialog.showConfirmation(
                                 act,
                                 act.getString(app.aaps.core.ui.R.string.confirmation),
-                                basalDirectActionConfirmation(action),
+                                appliesToPhoneLine(bothOffered = false) + "\n\n" + basalDirectActionConfirmation(action),
                                 Runnable { runBasalDirectAction(action); showBasalDirectActionListDialog() },
                                 Runnable { showBasalDirectActionListDialog() }
                             )
@@ -2244,7 +2189,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                             val remoteLine = basalDirectActionCurrentValue(action) ?: loopValueUnavailable()
                             androidx.appcompat.app.AlertDialog.Builder(act)
                                 .setTitle(action.label)
-                                .setMessage("$remoteLine\n$localLine")
+                                .setMessage(appliesToPhoneLine(bothOffered = true) + "\n\n$remoteLine\n$localLine")
                                 .setPositiveButton(R.string.direct_list_loop_phone) { _, _ ->
                                     runBasalDirectAction(action)
                                     showBasalDirectActionListDialog()
@@ -2369,7 +2314,9 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 val which = index - 1
                 val reset = which % 2 == 1
                 val remote = client && which >= 2
-                val whereText = if (!client) "" else if (remote) " (on the loop phone)" else " (on this phone only)"
+                // 2026-12-30, per explicit request: a master said nothing at all here, so the title names the
+                // phone on every phone, as Lists 1 and 2 now do in their message.
+                val whereText = if (!client) " (on this phone)" else if (remote) " (on the loop phone)" else " (on this phone only)"
                 androidx.appcompat.app.AlertDialog.Builder(act)
                     .setTitle((if (reset) "Graph back to normal" else "Clean graph, no text") + whereText)
                     .setMessage(
@@ -2751,7 +2698,11 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         is TtCode.Single  ->
                             androidx.appcompat.app.AlertDialog.Builder(act)
                                 .setTitle(entry.label)
-                                .also { builder -> entry.currentValue?.let { reader -> builder.setMessage(displayedTtCurrentValue(entry, reader) + thisPhoneValueLine(reader, entry.value)) } }
+                                // The which-phone line is always there; the value lines only when there is a value to show.
+                                .setMessage(
+                                    appliesToPhoneLine(localListCodeAllowed(entry.value)) +
+                                        (entry.currentValue?.let { reader -> "\n\n" + displayedTtCurrentValue(entry, reader) + thisPhoneValueLine(reader, entry.value) } ?: "")
+                                )
                                 // Added 2026-08-23: OK used to just apply and drop back to the plain
                                 // Overview screen -- only Cancel returned to this list. Now both do.
                                 // Client (2026-11-05, per explicit request): OK becomes "Loop phone" (the relay) and settings rows add "This phone".
@@ -3262,6 +3213,26 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
     // change this phone's own preference (no SMS, note or TT). Everything else is relayed to the loop phone only.
     private fun localListCodeAllowed(vararg mmol: Double): Boolean = config.AAPSCLIENT && ClientLocalListCodes.supports(*mmol)
 
+    /**
+     * One line saying which phone a List 1 or List 2 row is about to change, shown in every
+     * confirmation (2026-12-30, per explicit request).
+     *
+     * List 3 already said this, both on its own rows and in the confirmation title. Lists 1 and 2
+     * said it only where a value happened to be there to show, so a row with no value asked
+     * "Run this?" without saying where it would land.
+     *
+     * [bothOffered] is true when the popup carries a "Loop phone" and a "This phone" button, which
+     * only happens on a Client ([localListCodeAllowed] needs `config.AAPSCLIENT`). A master has one
+     * phone, so it always reads "this phone".
+     */
+    private fun appliesToPhoneLine(bothOffered: Boolean): String = rh.gs(
+        when {
+            !config.AAPSCLIENT -> R.string.direct_list_applies_this_phone
+            bothOffered       -> R.string.direct_list_applies_pick_phone
+            else              -> R.string.direct_list_applies_loop_phone
+        }
+    )
+
     private fun thisPhoneValueLine(reader: () -> String, vararg mmol: Double): String =
         if (localListCodeAllowed(*mmol)) "\n" + rh.gs(R.string.direct_list_this_phone_value, reader().removePrefix("Current: ")) else ""
 
@@ -3302,6 +3273,10 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         val container = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(48, 24, 48, 0)
+            addView(TextView(act).apply {
+                text = appliesToPhoneLine(onApplyHere != null)
+                setPadding(0, 0, 0, 16)
+            })
             entry.currentValue?.let { reader ->
                 addView(TextView(act).apply {
                     text = displayedTtCurrentValue(entry, reader) + if (onApplyHere != null) thisPhoneValueLine(reader, entry.down, entry.up) else ""

@@ -750,7 +750,8 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                         applyLocationSmsThisPhoneToggle()
                     } else if (kotlin.math.abs(event.mmol - 5.200) <= 0.0000001) {
                         // Shizuku / Tasker install must not run on the List2 UI thread.
-                        // Client still uses the 5.200 relay TT consumed in ShizukuApkInstallTT below.
+                        // This button is the only way in now: the 5.200 relay TT was removed on 2026-12-30,
+                        // because the profile target of 5.200 mmol matched it (see the note further down).
                         Schedulers.io().scheduleDirect { installNewestAaps333Apk("list2-direct") }
                     } else if (kotlin.math.abs(event.mmol - 5.202) <= 0.0000001) {
                         // Stage+prune only — Virtual can test copy/keep-20 without replacing AAPS.
@@ -4884,8 +4885,6 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         "Ukf1DosingToggleTT" -> 5.196
         "LocationSmsToggleTT" -> 5.198
         "LocationSmsThisPhoneTT" -> 5.204
-        "ShizukuApkInstallTT" -> 5.200
-        "StageAaps333NewestTT" -> 5.202
         "FastRiseToggleTT" -> 5.226
         "LowReboundGuardToggleTT" -> 5.228
         "T3UnrestrictedToggleTT" -> 5.230
@@ -5724,21 +5723,14 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             markRun("AnyDeskRestartActionTT")
         }
 
-        // --- ShizukuApkInstallTT: List2 "Install newest AAPS333 APK (Shizuku)". Live List2 fires
-        // immediately via EventAutoIsfDirectTtCode 5.200; Client relays this 5.200 TT. 5-min
-        // throttle so a double-tap cannot start two pm installs.
-        if (readyToRun("ShizukuApkInstallTT", 5) && activeTtNear(5.200, 0.0001)) {
-            cancelCurrentTempTarget()
-            installNewestAaps333Apk("list2-tt")
-            markRun("ShizukuApkInstallTT")
-        }
-
-        // --- StageAaps333NewestTT: List2 "Stage newest APK (keep 20)". Copy + prune only.
-        if (readyToRun("StageAaps333NewestTT", 5) && activeTtNear(5.202, 0.0001)) {
-            cancelCurrentTempTarget()
-            stageNewestAaps333Apk("list2-tt")
-            markRun("StageAaps333NewestTT")
-        }
+        // 2026-12-30: the relay-TT routes for the APK commands are gone, per explicit request ("never use").
+        // ShizukuApkInstallTT matched a TT of 5.200 mmol and StageAaps333NewestTT one of 5.202. The profile
+        // target here is 5.200 mmol exactly, and mmolToMgdl() uses 18.0, so StuckHighRescue's own hold-open
+        // TT (the profile target, 30 min, reason AUTOMATION) matched the install code every time. On 30 Dec
+        // at 02:15:54 and 02:45:56 it cancelled that TT after 11 seconds and ran an install attempt (notes
+        // ApkSt, ApkSz), and HighPP130Off then dropped the 130% boost because no TT was left.
+        // The List2 buttons still work: they come in as EventAutoIsfDirectTtCode 5.200/5.202, which a real
+        // button press raises and a therapeutic TT cannot. The 15-minute AutoApkInstall below is untouched.
 
         // Every 15 min on Live and Virtual: stage newest/, then Shizuku-install only if the
         // archive NNN is strictly higher than the running APK and no install started in the

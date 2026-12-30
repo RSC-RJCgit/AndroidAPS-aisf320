@@ -3,7 +3,6 @@ package app.aaps.plugins.aps.openAPSAutoISF
 import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.DoubleKey
 import app.aaps.core.keys.IntKey
-import app.aaps.core.keys.LongKey
 import app.aaps.core.keys.StringKey
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.keys.readTier
@@ -74,10 +73,8 @@ internal fun autoIsfListValues(preferences: Preferences, runningProfile: String)
     toggle(5.194, BooleanKey.ApsAutoIsfUamBoostEnabled)
     toggle(5.196, BooleanKey.ApsAutoIsfUseUkf1ForDosing)
     toggle(5.198, BooleanKey.AutomationCodedLocationsEnabled)
-    val newestApk = preferences.get(LongKey.ApsAutoIsfApkNewestNnn).takeIf { it > 0 }
-    val apk = newestApk?.let { "Newest: $it" } ?: "Newest: unknown"
-    put("5.2", apk)
-    put("5.202", apk)
+    // 2026-12-30: "5.2" and "5.202" (the newest archive number) are not sent any more. Only the two
+    // List 2 APK rows read them, and those rows are gone.
     put("5.208", if (preferences.get(IntKey.ApsAutoIsfAdbConnectPort) > 0) "Port configured" else "Port not set")
     put("5.204", onOff(preferences.get(StringKey.AutomationLocationSmsDeviceModel).isNotBlank()))
     toggle(5.206, BooleanKey.ApsAutoIsfUseLiveStepsOnVirtual)
