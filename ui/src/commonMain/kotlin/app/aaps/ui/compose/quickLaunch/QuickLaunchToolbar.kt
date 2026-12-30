@@ -39,6 +39,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -228,7 +229,10 @@ private fun ToolbarIconButton(
                 // S/U/D chips. A tap steps to the next mode, handled where the toolbar reports the click.
                 Text(
                     text = graphModeLetter(),
-                    style = MaterialTheme.typography.labelLarge,
+                    // 2026-12-30, per explicit request: much larger than a CodedAction's short label. One letter has the
+                    // whole button to itself, where "AlarmsOff" has to fit, so it can be read at a glance.
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
                     color = resolveItemColor(item),
                     maxLines = 1,
                     modifier = Modifier.clearAndSetSemantics { contentDescription = item.label }

@@ -14,6 +14,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.AlertDialog
@@ -414,6 +419,11 @@ fun BgGraphCompose(
      * triangles, the carb marks and the Tier 3 boost "B".
      */
     superClean: Boolean = false,
+    /**
+     * Opens the day strip sheet (2026-12-30, per explicit request). The pencil sits on the "HP2= " line, because that is
+     * the line the strip is drawn beside. Null where no strip is shown, and then no pencil is drawn.
+     */
+    onEditNav24h: (() -> Unit)? = null,
     /** Press and hold to see the values at a reading. Null turns it off. */
     inspect: GraphInspectState? = null,
     /** Filled with this graph's layout on each draw, for the time-based scroll and zoom sync (see ChartGeometry). */
@@ -1295,7 +1305,7 @@ fun BgGraphCompose(
     }
     // The hypoprediction line again (2026-11-24, per explicit request): its own line under the main graph on a master and a
     // client, Detailed, Simple and super clean. See HypoPredictionLine.
-    HypoPredictionLine(autoIsfGraph, nowTimestamp, stripStyle)
+    HypoPredictionLine(autoIsfGraph, nowTimestamp, stripStyle, onEditNav24h)
     // Hypoprediction line and insulin totals row (2026-11-19): in their own function, see BgGraphBottomStrip
     if (!superClean) BgGraphBottomStrip(topBandLines, graphDisplay.bgGraphInsulinColumns, visibleTimeRange, nowTimestamp, rawBasalData, treatments, stripStyle)
     }
@@ -1308,7 +1318,12 @@ fun BgGraphCompose(
  * 4.5 mmol, and "--" when there is no value at all (no AutoISF row in the graph range), so a missing value is visible too.
  */
 @Composable
-private fun HypoPredictionLine(autoIsfGraph: AutoIsfGraphData, nowTimestamp: Long, style: TextStyle) {
+private fun HypoPredictionLine(
+    autoIsfGraph: AutoIsfGraphData,
+    nowTimestamp: Long,
+    style: TextStyle,
+    onEditNav24h: (() -> Unit)? = null
+) {
     val hp = autoIsfGraph.hypoPrediction
     val ageMin = autoIsfGraph.hypoPredictionAt?.let { ((nowTimestamp - it) / 60_000L).coerceAtLeast(0L) }
     val text = when {
@@ -1316,13 +1331,40 @@ private fun HypoPredictionLine(autoIsfGraph: AutoIsfGraphData, nowTimestamp: Lon
         ageMin != null && ageMin > 15L -> "HP2= ${oneDecimalText(hp)} (${ageMin}m old)"
         else                           -> "HP2= ${oneDecimalText(hp)}"
     }
-    Text(
-        text = text,
-        style = style,
-        color = if (hp != null && hp < 4.5) Color(0xFFFF4040) else MaterialTheme.colorScheme.onSurface,
-        maxLines = 1,
-        modifier = Modifier.fillMaxWidth().padding(start = 36.dp, top = 2.dp)
-    )
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = 36.dp, top = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = text,
+            style = style,
+            color = if (hp != null && hp < 4.5) Color(0xFFFF4040) else MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            modifier = Modifier.weight(1f, fill = false)
+        )
+        if (onEditNav24h != null) {
+            Spacer(Modifier.width(4.dp))
+            Nav24hEditButton(onClick = onEditNav24h)
+        }
+    }
+}
+
+/** The pencil beside "HP2= ", which opens the day strip sheet (2026-12-30, per explicit request). */
+@Composable
+private fun Nav24hEditButton(onClick: () -> Unit) {
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier.size(20.dp),
+        colors = IconButtonDefaults.iconButtonColors(
+            contentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+        )
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Edit,
+            contentDescription = stringResource(UiStrings.nav24h_title),
+            modifier = Modifier.size(14.dp)
+        )
+    }
 }
 
 /** The line styles of the BG graph layers, built by [rememberBgGraphLines]. */

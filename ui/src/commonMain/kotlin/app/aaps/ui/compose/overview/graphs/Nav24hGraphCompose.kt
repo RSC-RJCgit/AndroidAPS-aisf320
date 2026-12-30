@@ -17,6 +17,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.aaps.core.ui.compose.LocalPreferences
+import app.aaps.core.keys.BooleanNonKey
 import app.aaps.core.interfaces.overview.graph.BgRange
 import app.aaps.core.interfaces.overview.graph.BolusType
 import app.aaps.core.ui.compose.AapsTheme
@@ -44,6 +46,7 @@ fun Nav24hGraphCompose(
     val bgReadings by viewModel.bgReadingsFlow.collectAsStateWithLifecycle()
     val treatments by viewModel.treatmentGraphFlow.collectAsStateWithLifecycle()
     val iobData by viewModel.iobGraphFlow.collectAsStateWithLifecycle()
+    val basalData by viewModel.basalGraphFlow.collectAsStateWithLifecycle()
     val targetData by viewModel.targetLineFlow.collectAsStateWithLifecycle()
     val chartConfig by viewModel.chartConfigFlow.collectAsStateWithLifecycle()
 
@@ -59,6 +62,15 @@ fun Nav24hGraphCompose(
     val insulinColor = AapsTheme.elementColors.insulin
     val carbsColor = AapsTheme.elementColors.carbs
     val iobColor = AapsTheme.generalColors.iobPrediction
+    val basalColor = AapsTheme.elementColors.tempBasal
+    // 2026-12-30, per explicit request: each layer can be switched off from the pencil on the "HP2= " line. The bands are
+    // worked out below from the layers that are on, so switching one off gives its room to the others.
+    val preferences = LocalPreferences.current
+    val showBg by preferences.observe(BooleanNonKey.Nav24hShowBg).collectAsStateWithLifecycle()
+    val showTarget by preferences.observe(BooleanNonKey.Nav24hShowTarget).collectAsStateWithLifecycle()
+    val showTreatments by preferences.observe(BooleanNonKey.Nav24hShowTreatments).collectAsStateWithLifecycle()
+    val showIob by preferences.observe(BooleanNonKey.Nav24hShowIob).collectAsStateWithLifecycle()
+    val showBasal by preferences.observe(BooleanNonKey.Nav24hShowBasal).collectAsStateWithLifecycle()
     // On the black background the frame and the current-time line have to be light in both themes, so they are not taken
     // from the theme either: in the light theme onSurface is nearly black and both lines disappeared.
     val frameColor = Color.White
@@ -110,11 +122,17 @@ fun Nav24hGraphCompose(
         val height = size.height
         if (width <= 0f || height <= 0f) return@Canvas
 
-        // Three strips: glucose on top, the treatment markers in the middle, the IOB line along the bottom.
-        val bgBottom = height * 0.70f
-        val markerTop = height * 0.70f
-        val markerBottom = height * 0.84f
-        val iobTop = height * 0.84f
+        // Glucose on top, the treatment markers under it, then the IOB and basal lines along the bottom. The shares below
+        // are the old fixed 0.70 / 0.14 / 0.16 split (2026-12-30, per explicit request), but a layer that is switched off
+        // gives its share to the rest instead of leaving a gap.
+        val bgShare = if (showBg || showTarget) 0.70f else 0f
+        val markerShare = if (showTreatments) 0.14f else 0f
+        val lineShare = if (showIob || showBasal) 0.16f else 0f
+        val shareTotal = (bgShare + markerShare + lineShare).takeIf { it > 0f } ?: 1f
+        val bgBottom = height * (bgShare / shareTotal)
+        val markerTop = bgBottom
+        val markerBottom = markerTop + height * (markerShare / shareTotal)
+        val iobTop = markerBottom
 
         fun x(timestamp: Long): Float = ((timestamp - rangeStart) / span).toFloat() * width
 
@@ -138,7 +156,7 @@ fun Nav24hGraphCompose(
         }
 
         // Target line, a step through the stored transition points
-        val targets = targetData.targets.filter { it.timestamp in rangeStart..rangeEnd }
+        val targets = if (!showTarget) emptyList() else targetData.targets.filter { it.timestamp in rangeStart..rangeEnd }
         if (targets.isNotEmpty()) {
             val path = Path()
             var started = false
@@ -159,7 +177,7 @@ fun Nav24hGraphCompose(
 
         // Glucose dots
         val dotRadius = 1.2.dp.toPx()
-        bgReadings.forEach { reading ->
+        if (showBg) bgReadings.forEach { reading ->
             if (reading.timestamp < rangeStart || reading.timestamp > rangeEnd) return@forEach
             val color = when (reading.range) {
                 BgRange.HIGH -> highColor
@@ -172,19 +190,19 @@ fun Nav24hGraphCompose(
         // Treatment markers, no labels: SMB a diamond, a bolus a triangle, carbs a dot
         val markerMid = (markerTop + markerBottom) / 2f
         val markerSize = (markerBottom - markerTop) * 0.4f
-        treatments.boluses.forEach { bolus ->
+        if (showTreatments) treatments.boluses.forEach { bolus ->
             if (!bolus.isValid || bolus.timestamp < rangeStart || bolus.timestamp > rangeEnd) return@forEach
             val px = x(bolus.timestamp)
             if (bolus.bolusType == BolusType.SMB) drawDiamond(px, markerMid, markerSize * 0.8f, insulinColor)
             else drawTriangle(px, markerMid, markerSize, insulinColor)
         }
-        treatments.carbs.forEach { carb ->
+        if (showTreatments) treatments.carbs.forEach { carb ->
             if (!carb.isValid || carb.timestamp < rangeStart || carb.timestamp > rangeEnd) return@forEach
             drawCircle(color = carbsColor, radius = markerSize * 0.5f, center = Offset(x(carb.timestamp), markerMid))
         }
 
         // IOB line along the bottom, on its own scale around zero
-        val iobPoints = iobData.iob.filter { it.timestamp in rangeStart..rangeEnd }
+        val iobPoints = if (!showIob) emptyList() else iobData.iob.filter { it.timestamp in rangeStart..rangeEnd }
         if (iobPoints.isNotEmpty()) {
             val iobHeight = height - iobTop
             val iobMax = maxOf(iobPoints.maxOf { it.value }, 0.0)
@@ -197,6 +215,25 @@ fun Nav24hGraphCompose(
                 if (index == 0) path.moveTo(px, py) else path.lineTo(px, py)
             }
             drawPath(path, color = iobColor, style = Stroke(width = 1.dp.toPx()))
+        }
+
+        // 2026-12-30, per explicit request: the basal rate actually delivered, as a step line in the same bottom band as
+        // IOB. Its own scale, so the shape reads on a strip this short even when the rate never gets near the maximum.
+        val basalPoints = if (!showBasal) emptyList() else basalData.actualBasal.filter { it.timestamp in rangeStart..rangeEnd }
+        if (basalPoints.isNotEmpty()) {
+            val basalHeight = height - iobTop
+            val basalTop = basalData.scaleTop.takeIf { it > 0.0 }
+                ?: maxOf(basalPoints.maxOf { it.value }, basalData.maxBasal, 0.1)
+            val path = Path()
+            basalPoints.forEachIndexed { index, point ->
+                val px = x(point.timestamp)
+                val py = (iobTop + basalHeight - (point.value / basalTop).coerceIn(0.0, 1.0) * basalHeight).toFloat()
+                if (index == 0) path.moveTo(px, py) else path.lineTo(px, py)
+                // A basal rate holds until the next point, so the line steps rather than slopes.
+                val nextX = basalPoints.getOrNull(index + 1)?.let { x(it.timestamp) } ?: width
+                path.lineTo(nextX, py)
+            }
+            drawPath(path, color = basalColor, style = Stroke(width = 1.dp.toPx()))
         }
 
         // The current time

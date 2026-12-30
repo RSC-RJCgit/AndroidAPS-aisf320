@@ -20,6 +20,8 @@ enum class IntNonKey(
     SensorCycleOffset("sensor_cycle_offset", 0),
     /** Where the quick-launch bar was dragged to, in pixels from the top left of the screen area; -1 = its normal place at the
      *  bottom (2026-11-27, per explicit request). Portrait, this phone only. */
+    /** Height of the 24 hour navigator strip in dp (2026-12-30, per explicit request). 56 is what it always drew at. */
+    Nav24hHeightDp("nav24h_height_dp", 56),
     QuickLaunchX("quick_launch_x", -1),
     QuickLaunchY("quick_launch_y", -1),
     // Statistics, Pod tab: how many of the newest pods to skip

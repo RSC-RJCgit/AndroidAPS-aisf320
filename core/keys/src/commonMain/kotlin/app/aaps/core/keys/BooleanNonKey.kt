@@ -111,6 +111,15 @@ enum class BooleanNonKey(
     ApsAutoIsfUpstreamGraphs("autoisf_upstream_graphs", false, exportable = false),
     FitIobCobToWindow("fit_iob_cob_to_window", true, exportable = false),
 
+    // The layers of the 24 hour navigator strip (2026-12-30, per explicit request), each switched from the pencil on the
+    // "HP2= " line. Display only, this phone only. The strip keeps its own height in IntNonKey.Nav24hHeightDp.
+    Nav24hShowBg("nav24h_show_bg", true, exportable = false),
+    Nav24hShowTarget("nav24h_show_target", true, exportable = false),
+    Nav24hShowTreatments("nav24h_show_treatments", true, exportable = false),
+    Nav24hShowIob("nav24h_show_iob", true, exportable = false),
+    // Off by default: the strip drew no basal before this, so nothing changes until it is switched on.
+    Nav24hShowBasal("nav24h_show_basal", false, exportable = false),
+
     // The one card that says AAPS has its own BG alarms now, shown once after the update (`_docs/ALARMS.md`, step 2).
     BgAlarmsIntroShown("bg_alarms_intro_shown", false, exportable = false),
 

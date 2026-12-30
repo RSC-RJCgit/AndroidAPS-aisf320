@@ -184,6 +184,11 @@ private val GRAPH_EDIT_BUTTON_SIZE = 28.dp
 // screen edge (2026-12-19, per explicit request). The same 36 dp the graph labels in this file use to clear the value axis.
 private val NAV24H_START_INDENT = 36.dp
 
+// 2026-12-30, per explicit request: the range the pencil on the "HP2= " line offers for the strip's height. The floor is
+// where the three bands still read; above the ceiling it stops being a strip and becomes another graph.
+internal const val NAV24H_MIN_HEIGHT_DP = 32
+internal const val NAV24H_MAX_HEIGHT_DP = 160
+
 /**
  * The day navigator's right margin (2026-12-20, per explicit request).
  *
@@ -315,6 +320,8 @@ fun GraphsSection(
     // firing wrong corrections (this caused the secondary graphs to visibly "dance"/flash on the
     // first attempt at this).
     var bgViewportResetTrigger by remember { mutableIntStateOf(0) }
+    // 2026-12-30, per explicit request: the day strip sheet, opened by the pencil on the "HP2= " line.
+    var editingNav24h by remember { mutableStateOf(false) }
     // Vico zooms on every mouse wheel event by itself, about the pointer, even when the event was already
     // consumed. On desktop that added a second zoom to each Ctrl + wheel step (too much per notch) and moved
     // the time at the right edge. Desktop zoom goes only through zoomStep below; Vico's direct zoom calls
@@ -776,13 +783,16 @@ fun GraphsSection(
 
     // 2026-11-28, per explicit request: a D/S/U switch builds another main graph, which kept no place or opened elsewhere. As on a
     // return to the foreground, it follows the current time again and puts now on the right edge, once the new graph has its
-    // layout; the sync above copies that to the other graphs.
+    // layout; the sync above copies that to the other graphs. Since 2026-12-30 a change of window size counts too, see below.
+    // 2026-12-30, per explicit request: the window size belongs in this key as much as the mode does. An iPhone Duo
+    // opening or closing rebuilds the graph without changing the mode, so a key of the mode alone never fired and the
+    // graph stayed where it was, which is the right-hand end. A rotation is the same kind of change.
     val graphModeKey = when {
         upstreamMode -> "U"
         simpleGraphs -> "S"
         else         -> "D"
-    }
-    // The mode last placed (a plain holder, not state): the first composition and a recomposition in the same mode move nothing
+    } + " ${windowSize.width}x${windowSize.height}"
+    // The layout last placed (a plain holder, not state): the first composition and a recomposition in the same layout move nothing
     val placedGraphMode = remember { arrayOf(graphModeKey) }
     LaunchedEffect(bgScrollState, graphModeKey) {
         if (graphModeKey == placedGraphMode[0]) return@LaunchedEffect
@@ -838,7 +848,14 @@ fun GraphsSection(
             // 2026-11-18, per explicit request: once a finger has touched the graphs since this run started, the guard is done.
             // A new reading had set followNow again and the guard then pulled a scrolled-back view to now (iPhone 06:59:24).
             if (lastTouchMs[0] >= startedAt) continue
-            if (!followNow || range == null || sinceInteraction < INTERACTION_GRACE_MS) continue
+            // 2026-12-30, per explicit request: an interaction from BEFORE this run started belonged to the graph that
+            // has gone, and must not hold the guard off. lastInteractionMs lives on the view model and so survives a
+            // rebuild, while INTERACTION_GRACE_MS is 5 min and the guard itself only lives 3 (STARTUP_GUARD_MS), so a
+            // touch anywhere in the 5 min before the rebuild switched the guard off for the whole of its life. Any
+            // scroll, zoom or tap on the day strip did it, on every platform. The touch test above already compares
+            // against startedAt; this now does the same, and still yields to a finger that is working now.
+            val interactedThisRun = graphViewModel.lastInteractionMs >= startedAt
+            if (!followNow || range == null || (interactedThisRun && sinceInteraction < INTERACTION_GRACE_MS)) continue
             // The lower graphs (IOB, the secondary graphs, graph 5, the belt) start from their own first-layout positions,
             // such as 2043 px = about 14 hours back, and nothing copies the main graph's place onto them until the main
             // graph moves. While nothing has been touched, put every one of them on the main graph's place.
@@ -1707,6 +1724,7 @@ fun GraphsSection(
                 cleanGraphHidesTextLines = cleanGraphHidesTextLines,
                 bgOverlays = if (simpleGraphs) simpleBgOverlays(graphConfig.bgOverlays) else graphConfig.bgOverlays,
                 superClean = simpleGraphs,
+                onEditNav24h = if (showNav24h && !fitWholeWindow) ({ editingNav24h = true }) else null,
                 scrollState = bgScrollState,
                 zoomState = bgZoomState,
                 geometryHolder = bgGeometry,
@@ -1853,10 +1871,13 @@ fun GraphsSection(
                 onDismiss = { editingBgOverlays = false }
             )
         }
+        if (editingNav24h) Nav24hBottomSheet(onDismiss = { editingNav24h = false })
         // The 24 hour navigator strip (2026-12-18, per explicit request), in the style of LoopFollow. It draws the whole
         // loaded window and never scrolls or zooms itself; a touch or a drag moves the main graph, and the sync above
         // carries the other graphs with it. Directly under the main graph, above the IOB graph (2026-12-19, per
         // explicit request): it used to sit under the IOB graph.
+        // 2026-12-30, per explicit request: the strip's own height, set from the pencil on the "HP2= " line.
+        val nav24hHeightDp by LocalPreferences.current.observe(IntNonKey.Nav24hHeightDp).collectAsStateWithLifecycle()
         if (showNav24h && !fitWholeWindow && derivedTimeRange != null) {
             Nav24hGraphCompose(
                 viewModel = graphViewModel,
@@ -1888,7 +1909,8 @@ fun GraphsSection(
                     // what the labels in this file already use to clear it.
                     .padding(start = NAV24H_START_INDENT, end = NAV24H_END_INDENT)
                     // 2026-12-20, per explicit request: lower than it was (84 dp), closer to LoopFollow's own strip.
-                    .height(56.dp * graphHeightScale * desktopGraphScale)
+                    // 2026-12-30: 56 dp is now only the default; the pencil on the "HP2= " line changes it.
+                    .height(nav24hHeightDp.dp * graphHeightScale * desktopGraphScale)
             )
         }
         // Fixed IOB graph (Graph 1) with optional Activity overlay
@@ -2312,6 +2334,63 @@ private fun GraphZoomButtons(zoomStep: (Int) -> Unit, modifier: Modifier = Modif
 }
 
 /** Small pencil icon button overlaid on a graph */
+/**
+ * What the 24 hour navigator strip draws, and how tall it is (2026-12-30, per explicit request). Opened by the pencil on
+ * the "HP2= " line, which is the line the strip sits beside.
+ *
+ * Not [GraphSeriesBottomSheet], which works on [SeriesType]: of the five layers here only IOB is one, and widening that
+ * enum, which drives the real chart series, for a strip this small would be the wrong way round.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun Nav24hBottomSheet(onDismiss: () -> Unit) {
+    val preferences = LocalPreferences.current
+    val sheetState = rememberModalBottomSheetState()
+    val layers = listOf(
+        BooleanNonKey.Nav24hShowBg to UiStrings.nav24h_layer_bg,
+        BooleanNonKey.Nav24hShowTarget to UiStrings.nav24h_layer_target,
+        BooleanNonKey.Nav24hShowTreatments to UiStrings.nav24h_layer_treatments,
+        BooleanNonKey.Nav24hShowIob to UiStrings.nav24h_layer_iob,
+        BooleanNonKey.Nav24hShowBasal to UiStrings.nav24h_layer_basal
+    )
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .boundedHeight()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+        ) {
+            Text(text = stringResource(UiStrings.nav24h_title), style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(12.dp))
+            val height by preferences.observe(IntNonKey.Nav24hHeightDp).collectAsStateWithLifecycle()
+            NumberInputRow(
+                labelRef = CoreUiStrings.graph_height,
+                value = height.toDouble(),
+                onValueChange = { preferences.put(IntNonKey.Nav24hHeightDp, it.toInt()) },
+                valueRange = NAV24H_MIN_HEIGHT_DP.toDouble()..NAV24H_MAX_HEIGHT_DP.toDouble(),
+                step = 8.0,
+                formatAsInt = true
+            )
+            Spacer(Modifier.height(8.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(bottom = 16.dp)
+            ) {
+                for ((key, label) in layers) {
+                    val on by preferences.observe(key).collectAsStateWithLifecycle()
+                    FilterChip(
+                        selected = on,
+                        onClick = { preferences.put(key, !on) },
+                        label = { Text(stringResource(label)) }
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun GraphEditButton(
     onClick: () -> Unit,

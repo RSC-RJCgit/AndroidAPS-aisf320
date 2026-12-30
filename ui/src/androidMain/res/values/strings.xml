@@ -574,6 +574,12 @@
     <string name="graph_mode_upstream_short" comment="One letter on the chip that puts the graphs in upstream mode, which draws them with upstream AndroidAPS code. Keep it to one letter.">U</string>
     <string name="graph_mode_detailed_short" comment="One letter on the chip that puts the graphs in detailed mode. Keep it to one letter.">D</string>
     <string name="graph_mode_name" comment="Name of the quick launch button that steps the graphs through simple, upstream and detailed">Graph mode</string>
+    <string name="nav24h_title">Day strip</string>
+    <string name="nav24h_layer_bg" comment="Chip that turns the glucose dots on the day strip on or off">Glucose</string>
+    <string name="nav24h_layer_target" comment="Chip for the target line on the day strip">Target</string>
+    <string name="nav24h_layer_treatments" comment="Chip for the bolus, SMB and carb markers on the day strip">Treatments</string>
+    <string name="nav24h_layer_iob" comment="Chip for the IOB line on the day strip">IOB</string>
+    <string name="nav24h_layer_basal" comment="Chip for the basal rate line on the day strip">Basal</string>
     <string name="graph_mode_simple_name" comment="Spoken name of the S chip, for screen readers">Simple graphs</string>
     <string name="graph_mode_upstream_name" comment="Spoken name of the U chip, for screen readers">Upstream graphs</string>
     <string name="graph_mode_detailed_name" comment="Spoken name of the D chip, for screen readers">Detailed graphs</string>
