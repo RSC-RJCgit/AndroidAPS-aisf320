@@ -2,11 +2,11 @@ package app.aaps.plugins.aps.openAPSAutoISF
 
 import kotlin.math.roundToInt
 
-// MJ4 and MJ5 are one-shot test states. Each one returns MJ to NOMJremains.
-// MJ5 also switches to Standard for 30 minutes. The caller does that.
-internal fun mj4ShouldClear(ready: Boolean, mj4: Boolean): Boolean = ready && mj4
+// 2026-12-31, per explicit request (same as 3426): the one-shot test states MJ4, MJ5 and MJ6 are gone, with the blocks that
+// cleared each of them. Every MJ state but NOMJremains is now a real one, so a gate can read `!NOMJremains`.
 
-internal fun mj5ShouldClear(ready: Boolean, mj5: Boolean): Boolean = ready && mj5
+/** True while MJ holds one of the removed test states, so the plugin can put it back to NOMJremains. */
+internal fun mjStateWasRemoved(state: String): Boolean = state == "MJ4" || state == "MJ5" || state == "MJ6"
 
 // Leaves MJ3. Block 1 is 12:00 until 21:04 when glucose is at least 10.5 mmol.
 // Block 2 is midnight until 01:00 with no glucose check. Returns the block name, or null.

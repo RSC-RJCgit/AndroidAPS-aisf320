@@ -27,11 +27,12 @@ internal fun persistentRiseShouldFire(
     holding: Boolean,
     persistentMinutes: Double,
     onLowCurrent: Boolean,
-    mjActive: Boolean,
+    /** True while an MJ cycle runs: every MJ state but NOMJremains, so MJ2 and MJ3 count (2026-12-31). */
+    mjCycleOn: Boolean,
     steps5: Int,
     steps30: Int,
 ): Boolean {
-    if (!ready || !boostOn || !holding || onLowCurrent || mjActive) return false
+    if (!ready || !boostOn || !holding || onLowCurrent || mjCycleOn) return false
     if (persistentMinutes < 10.0) return false
     if (steps5 > 20 || steps30 > 100) return false
     val daytime = minuteInWindow(minuteOfDay, 8 * 60 + 30, 0)

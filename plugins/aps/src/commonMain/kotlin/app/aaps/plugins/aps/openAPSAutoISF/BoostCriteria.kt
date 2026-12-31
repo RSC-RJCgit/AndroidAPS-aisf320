@@ -38,7 +38,8 @@ internal fun mildBoostShouldFire(
     minutesSinceNormalBolus: Int,
     recentAlarmHypo: Boolean,
     onLowProfile: Boolean,
-    mjActive: Boolean,
+    /** True while an MJ cycle runs: every MJ state but NOMJremains, so MJ2 and MJ3 count (2026-12-31). */
+    mjCycleOn: Boolean,
     steps5: Int,
     steps30: Int,
     smbIntervalSec: Double,
@@ -72,7 +73,7 @@ internal fun mildBoostShouldFire(
         rawDelta1FloorOk &&
         (mealLeftover || rawDelta1 < 14.4 * stackK) &&
         !onLowProfile &&
-        !mjActive &&
+        !mjCycleOn &&
         readyBg3 &&
         steps5 <= 20 &&
         // 2026-11-24, per explicit request: at 10.0 mmol and above, S30 may be up to 500 once walking has stopped
@@ -102,7 +103,8 @@ internal fun bg3BoostShouldFire(
     iobChange5: Double,
     smbCount5: Int,
     onLowProfile: Boolean,
-    mjActive: Boolean,
+    /** True while an MJ cycle runs: every MJ state but NOMJremains, so MJ2 and MJ3 count (2026-12-31). */
+    mjCycleOn: Boolean,
     steps5: Int,
     steps30: Int,
     steps60: Int,
@@ -128,7 +130,7 @@ internal fun bg3BoostShouldFire(
         rawDelta5 >= 14.4 * stackK &&
         rawDelta1FloorOk &&
         !onLowProfile &&
-        !mjActive &&
+        !mjCycleOn &&
         readyMild &&
         steps5 <= 20 &&
         steps30 <= 100 &&

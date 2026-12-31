@@ -37,7 +37,7 @@ object CodedAutomationNames {
         "HigherIsfRangeWeightUpTT", "LibreOffsetDownTT", "LibreOffsetUpTT", "LibreOver12Backfill",
         "LibreSlopeDownTT", "LibreSlopeUpTT", "LibreSpecialShadowMetricsLog", "LibreUkf1ToggleTT",
         "LibreUkf2ToggleTT", "LocationSmsThisPhoneTT", "LocationSmsToggleTT", "LowBgTierAReset",
-        "LowBgTierAResetScan", "LowReboundGuardToggleTT", "MJ2old", "MJ3old", "MJ4", "MJ5", "MJoff", "MJrecentCurrProfAcce", "MildBoostDownTT",
+        "LowBgTierAResetScan", "LowReboundGuardToggleTT", "MJ2old", "MJ3old", "MJoff", "MJrecentCurrProfAcce", "MildBoostDownTT",
         "MildBoostUpTT", "MjKotlinButtonsToggleTT", "MjRestoreActionTT", "MjStartActionTT", "MjStateActiveTT",
         "MjStateMj2TT", "MjStateMj3TT", "MjStateNoMjTT", "MoreMJ", "MorningRoleSwap", "NightAcce", "NightFrSkip",
         "NightIobCeiling", "NoSmb", "Not50Recently", "OffHighProf", "OldPod2", "OvernightDuraRescue", "PP50Off",
@@ -52,7 +52,7 @@ object CodedAutomationNames {
         "SmbDeliveryDownTT", "SmbDeliveryUpTT", "SmbOffsetDownTT", "SmbOffsetUpTT", "StageAaps333NewestTT",
         "StepsSteroidsOff", "SteroidIncrease130ActionTT", "SteroidIncrease150ActionTT", "SteroidIncrease190ActionTT",
         "SteroidIncrease250ActionTT", "SteroidIncrease300ActionTT", "SteroidKotlinButtonToggleTT", "SteroidStartActionTT",
-        "SteroidTurnOffActionTT", "StuckHighRescue", "StuckRisingSlowly", "Sub75HeavyDelivery", "T80Off3ok", "TT57Reversal", "Test3",
+        "SteroidTurnOffActionTT", "StuckHighRescue", "StuckRisingSlowly", "Sub75HeavyDelivery", "T80Off3ok", "TT57Reversal",
         "Tier3BoostToggleTT", "T3UnrestrictedToggleTT", "TodOffset0002DownTT", "TodOffset0002UpTT", "TodOffset0204DownTT", "TodOffset0204UpTT",
         "TodOffset0406DownTT", "TodOffset0406UpTT", "TodOffset0609DownTT", "TodOffset0609UpTT",
         "TodOffset0912DownTT", "TodOffset0912UpTT", "TodOffset1218DownTT", "TodOffset1218UpTT",
@@ -63,7 +63,7 @@ object CodedAutomationNames {
     )
 
     /** Registry names with no coded body in this app (checked 2026-11-16, 183 of 188 have one). A native one is never blocked. */
-    val NOT_CODED_HERE: Set<String> = setOf("LibreSpecialShadowMetricsLog", "LibreUkf2ToggleTT", "Test3", "UkfSet1DeltaMetricsLog")
+    val NOT_CODED_HERE: Set<String> = setOf("LibreSpecialShadowMetricsLog", "LibreUkf2ToggleTT", "UkfSet1DeltaMetricsLog")
 
     fun classify(nativeTitle: String): MatchType {
         val normalizedTitle = normalize(nativeTitle)

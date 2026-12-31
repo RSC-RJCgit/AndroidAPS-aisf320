@@ -123,7 +123,8 @@ internal fun tt57MildConfirmed(
     iobChange5: Double,
     smbCount5: Int,
     onLowProfile: Boolean,
-    mjActive: Boolean,
+    /** True while an MJ cycle runs: every MJ state but NOMJremains, so MJ2 and MJ3 count (2026-12-31). */
+    mjCycleOn: Boolean,
     readyBg3: Boolean,
     steps5: Int,
     steps30: Int,
@@ -140,7 +141,7 @@ internal fun tt57MildConfirmed(
         ((iobChange5 > 0.40 * stackK * scale && delta >= 5.4 * stackK) || suppressed) &&
         rawDelta5 >= 5.4 * stackK && rawDelta5 < 14.4 * stackK &&
         rawFloor && rawDelta1 < 14.4 * stackK &&
-        !onLowProfile && !mjActive && readyBg3 &&
+        !onLowProfile && !mjCycleOn && readyBg3 &&
         steps5 <= 20 && steps30 <= 100 &&
         !(bg < 135.1 && iobChange5 > 0.8)
 }

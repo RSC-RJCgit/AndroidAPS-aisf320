@@ -9,9 +9,15 @@ import kotlin.test.assertTrue
 class EveningTest {
 
     @Test
-    fun mj4ClearsThatState() {
-        assertTrue(mj4ShouldClear(ready = true, mj4 = true))
-        assertFalse(mj5ShouldClear(ready = true, mj5 = false))
+    fun theRemovedTestStatesAreRecognised() {
+        // 2026-12-31: MJ4, MJ5 and MJ6 are gone, so a value left over on a phone is put back to NOMJremains
+        assertTrue(mjStateWasRemoved("MJ4"))
+        assertTrue(mjStateWasRemoved("MJ5"))
+        assertTrue(mjStateWasRemoved("MJ6"))
+        assertFalse(mjStateWasRemoved("MJ2"))
+        assertFalse(mjStateWasRemoved("MJ3"))
+        assertFalse(mjStateWasRemoved("MJ active"))
+        assertFalse(mjStateWasRemoved("NOMJremains"))
     }
 
     @Test

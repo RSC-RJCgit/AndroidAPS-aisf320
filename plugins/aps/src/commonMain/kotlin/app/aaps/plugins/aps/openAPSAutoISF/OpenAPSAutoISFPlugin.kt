@@ -2445,7 +2445,10 @@ open class OpenAPSAutoISFPlugin(
         val profileName = profileFunction.getOriginalProfileName()
         val lowName = preferences.get(StringKey.ApsAutoIsfLowProfileName)
         val onLowProfile = profileName == lowName
-        val mjActive = statesOn && states().inState("MJ", "MJ active")
+        // 2026-12-31, per explicit request (same as 3426): the boost gates hold for the whole MJ cycle, MJ2 and MJ3 included,
+        // not only "MJ active". The profile ladder already refused to step up for all three states, so the two halves of the
+        // code now use one window. The test states are gone, so every value but NOMJremains is a real MJ state.
+        val mjCycleOn = statesOn && !states().inState("MJ", "NOMJremains")
         val rawDelta1 = ukfDelta1
         val interval = smbInterval5Sec(now)
         val iobChange5 = iobAt(now) - iobAt(now - 5 * 60_000L)
@@ -2474,7 +2477,7 @@ open class OpenAPSAutoISFPlugin(
             iobChange5 = iobChange5,
             smbCount5 = smbCount5(now),
             onLowProfile = onLowProfile,
-            mjActive = mjActive,
+            mjCycleOn = mjCycleOn,
             steps5 = steps5,
             steps30 = steps30,
             steps60 = steps60(now),
@@ -2503,7 +2506,7 @@ open class OpenAPSAutoISFPlugin(
             minutesSinceNormalBolus = lastBolusMin,
             recentAlarmHypo = recentAlarm,
             onLowProfile = onLowProfile,
-            mjActive = mjActive,
+            mjCycleOn = mjCycleOn,
             steps5 = steps5,
             steps30 = steps30,
             smbIntervalSec = interval,
@@ -3089,7 +3092,7 @@ open class OpenAPSAutoISFPlugin(
                 holding = holding,
                 persistentMinutes = clock.persistentMinutes,
                 onLowCurrent = profileFunction.getOriginalProfileName() == lowName,
-                mjActive = statesOn && states().inState("MJ", "MJ active"),
+                mjCycleOn = statesOn && !states().inState("MJ", "NOMJremains"),
                 steps5 = steps5,
                 steps30 = steps30,
             )
@@ -4121,7 +4124,7 @@ open class OpenAPSAutoISFPlugin(
                 iobChange5 = iobAt(now) - iobAt(now - 5 * 60_000L),
                 smbCount5 = smbCount5(now),
                 onLowProfile = profileFunction.getOriginalProfileName() == lowName,
-                mjActive = statesOn && store.inState("MJ", "MJ active"),
+                mjCycleOn = statesOn && !store.inState("MJ", "NOMJremains"),
                 readyBg3 = runMarks.ready(RunMark.BOLUS_GIVEN_BG3, 5, now),
                 steps5 = steps5(now),
                 steps30 = steps30(now),
@@ -6559,7 +6562,7 @@ open class OpenAPSAutoISFPlugin(
         aapsLogger.debug(LTag.APS, "SemiTwilight block $semi")
     }
 
-    // MJ4, MJ5, and MJoff run before MoreMJ, so a clear in this loop closes MoreMJ for 65 minutes.
+    // MJoff runs before MoreMJ, so a clear in this loop closes MoreMJ for 65 minutes.
     // MJ2 and MJ3 advance the night cycle before MJ recent reads it. MoreMJ and the morning role step come after.
     // The morning step does not count a second change. That counter belongs to a later profile-batch rule.
     private suspend fun applyMjCycle(
@@ -6576,24 +6579,14 @@ open class OpenAPSAutoISFPlugin(
         steps180: Int,
     ) {
         val store = states()
-        if (mj4ShouldClear(
-                ready = runMarks.ready(RunMark.MJ4, 5, now),
-                mj4 = statesOn && store.inState("MJ", "MJ4"),
-            ) && statesOn && store.hasStateValues("MJ")
-        ) {
+        // 2026-12-31, per explicit request (same as 3426): MJ4, MJ5 and MJ6 are gone, so a value left over on a phone that
+        // ran an older build is put back here. The state list only ever gains values, never loses one, so the three are
+        // still selectable, and nothing else would clear them now. Without this, `!NOMJremains` would read true for ever and
+        // the boost automations would stay off with nothing to say why. See [mjStateWasRemoved].
+        if (statesOn && store.hasStateValues("MJ") && mjStateWasRemoved(store.getState("MJ"))) {
+            val gone = store.getState("MJ")
             store.setState("MJ", "NOMJremains")
-            runMarks.mark(RunMark.MJ4, now)
-            aapsLogger.debug(LTag.APS, "MJ4 cleared")
-        }
-        if (mj5ShouldClear(
-                ready = runMarks.ready(RunMark.MJ5, 5, now),
-                mj5 = statesOn && store.inState("MJ", "MJ5"),
-            ) && statesOn && store.hasStateValues("MJ")
-        ) {
-            switchToStandardAtSharedTier(now, 30, automation = "MJ5")
-            store.setState("MJ", "NOMJremains")
-            runMarks.mark(RunMark.MJ5, now)
-            aapsLogger.debug(LTag.APS, "MJ5 cleared, standard for 30 min")
+            aapsLogger.info(LTag.APS, "MJ was \"$gone\", a state that is gone -- put back to \"NOMJremains\"")
         }
         if (mj2OldShouldFire(
                 ready = runMarks.ready(RunMark.MJ2_OLD, 5, now),

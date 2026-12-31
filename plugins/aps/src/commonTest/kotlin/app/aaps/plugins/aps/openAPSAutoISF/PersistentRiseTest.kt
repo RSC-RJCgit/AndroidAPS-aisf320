@@ -26,7 +26,7 @@ class PersistentRiseTest {
                 holding = true,
                 persistentMinutes = 10.0,
                 onLowCurrent = false,
-                mjActive = false,
+                mjCycleOn = false,
                 steps5 = 0,
                 steps30 = 0,
             )
@@ -47,7 +47,7 @@ class PersistentRiseTest {
                 holding = false,
                 persistentMinutes = clock.persistentMinutes,
                 onLowCurrent = false,
-                mjActive = false,
+                mjCycleOn = false,
                 steps5 = 0,
                 steps30 = 0,
             )
@@ -68,7 +68,7 @@ class PersistentRiseTest {
         holding = true,
         persistentMinutes = 12.0,
         onLowCurrent = false,
-        mjActive = false,
+        mjCycleOn = false,
         steps5 = 10,
         steps30 = 40,
     )

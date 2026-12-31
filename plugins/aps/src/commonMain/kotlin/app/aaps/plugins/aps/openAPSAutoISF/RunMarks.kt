@@ -56,8 +56,6 @@ internal object RunMark {
     const val MJ2_OLD = "MJ2old"
     const val MJ3_OLD = "MJ3old"
     const val MJ_OFF = "MJoff"
-    const val MJ4 = "MJ4"
-    const val MJ5 = "MJ5"
     const val EARLY_DAWN = "EarlyDawnSlowRise"
     const val EVENING_IOB_CEILING = "EveningIobCeiling"
     const val EVENING_TH = "EveningTH"
