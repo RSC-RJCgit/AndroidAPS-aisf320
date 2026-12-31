@@ -2739,13 +2739,19 @@ class DetermineBasalAutoISF @Inject constructor(
                 // this same block's 1.5/1.9 amount taper (the when-branch below is either/or).
                 val postUamBstLate = uamBoostRecent && !uamBoostEnhancedCandidateThisCycle
                 val laterRiseAfterBoost = !riseHold && (postUamBstLate || iobHighNoCob)
+                // 2026-12-31, per explicit request: RiseRelief only waives this halving while the insulin on
+                // board is still low, see riseReliefWaivesLateFastRise.
+                val riseReliefWaivesLate = riseReliefActive && riseReliefWaivesLateFastRise(IOB, profile.max_iob)
                 if (hpBudgetActive && (fastRiseNow || postUamBstLate) && microBolus > 0.0) {
                     rT.reason.append(" late FastRise skipped (HpBudget, HP2 ${round(hp2NowMmol ?: 0.0, 1)}) ")
                 }
-                if (riseReliefActive && !hpBudgetActive && (fastRiseNow || postUamBstLate) && microBolus > 0.0) {
+                if (riseReliefWaivesLate && !hpBudgetActive && (fastRiseNow || postUamBstLate) && microBolus > 0.0) {
                     rT.reason.append(" late FastRise skipped (RiseRelief, HP2 ${round(hp2NowMmol ?: 0.0, 1)}) ")
                 }
-                if ((fastRiseNow || postUamBstLate) && microBolus > 0.0 && !hpBudgetActive && !riseReliefActive) {
+                if (riseReliefActive && !riseReliefWaivesLate && (fastRiseNow || postUamBstLate) && microBolus > 0.0) {
+                    rT.reason.append(" RiseRelief held back, IOB ${round(IOB, 2)} of ${round(profile.max_iob, 2)} U ")
+                }
+                if ((fastRiseNow || postUamBstLate) && microBolus > 0.0 && !hpBudgetActive && !riseReliefWaivesLate) {
                     val lateFastRiseFactor = when {
                         laterRiseAfterBoost -> if ((recentHp1Mmol(currentTime) ?: 0.0) >= 6.0) 0.70 else 0.50
                         smbSum30Min >= 1.9 -> 0.50
@@ -3082,3 +3088,27 @@ internal fun nightSmbRatioFloor(ratio: Double, hour: Int, bgMgdl: Double, deltaM
 
 internal const val NIGHT_SMB_RATIO_FLOOR = 0.3
 internal const val NIGHT_SMB_LOW_IOB_U = 1.0
+
+/** Above this share of max IOB, RiseRelief stops waiving the late fast-rise halving. */
+internal const val RISE_RELIEF_IOB_SHARE = 0.45
+
+/**
+ * Is RiseRelief still allowed to waive the late fast-rise halving? (2026-12-31, per explicit request.)
+ *
+ * RiseRelief turns the halving off for any rise over 8.0 mmol/L, and had no insulin-on-board condition of its own.
+ * Measured on the live phone on 31 December, it opened at 10:46 with 2.97 U on board and stayed open to 11:15,
+ * by which time 5.13 U was on board and 2.15 U of the day's 3.45 U had been given between 8.5 and 11.4 mmol/L.
+ * Glucose peaked at 11.37 and then fell to 3.6.
+ *
+ * The relief is meant for the start of a rise, where the halving holds back a loop that has not yet given much.
+ * Once the insulin is stacked, the same relief keeps the brake off at exactly the point where the doses already
+ * given have not shown up yet, so this closes it again. [maxIob] of 0 or less means the share is not known, and
+ * then the relief is left as it was.
+ *
+ * Only the late fast-rise halving reads this. The other user of `DetermineBasalAutoISF.riseReliefActive`, the
+ * HardStack guard, is left as it was.
+ */
+internal fun riseReliefWaivesLateFastRise(iob: Double, maxIob: Double): Boolean {
+    if (maxIob <= 0.0) return true
+    return iob < RISE_RELIEF_IOB_SHARE * maxIob
+}
