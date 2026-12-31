@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.aaps.core.keys.BooleanNonKey
+import app.aaps.core.keys.StringNonKey
 import app.aaps.core.keys.IntNonKey
 import app.aaps.core.ui.compose.LocalPreferences
 import app.aaps.ui.UiStrings
@@ -350,7 +351,9 @@ internal val LocalOverviewLandscapeChips = compositionLocalOf<MutableState<Boole
 internal val LocalHideGraphModeChips = compositionLocalOf { false }
 
 /** The graph modes in the order the one button steps through them. */
-private val GRAPH_MODES = listOf("S", "U", "D")
+// 2026-12-31, per explicit request: the quick launch button steps S to D to U, so the two graph modes used most often
+// are next to each other.
+private val GRAPH_MODES = listOf("S", "D", "U")
 
 /**
  * The letter of the graph mode in force: "S" (simple), "U" (upstream) or "D" (detailed).
@@ -381,7 +384,7 @@ internal fun graphModeNextLetter(): String {
     return GRAPH_MODES[(GRAPH_MODES.indexOf(current) + 1) % GRAPH_MODES.size]
 }
 
-/** Steps the graphs to the next mode, S to U to D and round again. This device only. */
+/** Steps the graphs to the next mode, S to D to U and round again. This device only. */
 internal fun stepGraphMode(preferences: Preferences) {
     val current = when {
         preferences.get(BooleanNonKey.ApsAutoIsfSimpleGraphs)   -> "S"
@@ -392,8 +395,17 @@ internal fun stepGraphMode(preferences: Preferences) {
     setGraphMode(preferences, next)
 }
 
-/** Puts the graphs in mode "S" (simple), "U" (upstream) or "D" (detailed). This device only. */
+/**
+ * Puts the graphs in mode "S" (simple), "U" (upstream) or "D" (detailed), and keeps it as the mode you picked, so the
+ * overview comes back to it (2026-12-31, per explicit request). This device only.
+ */
 internal fun setGraphMode(preferences: Preferences, mode: String) {
+    preferences.put(StringNonKey.ApsAutoIsfGraphModeChosen, if (mode in GRAPH_MODES) mode else "D")
+    applyGraphMode(preferences, mode)
+}
+
+/** Puts the graphs in [mode] without changing the mode you picked, for the wide landscape layout. This device only. */
+internal fun applyGraphMode(preferences: Preferences, mode: String) {
     when (mode) {
         "S"  -> {
             preferences.put(BooleanNonKey.ApsAutoIsfUpstreamGraphs, false)

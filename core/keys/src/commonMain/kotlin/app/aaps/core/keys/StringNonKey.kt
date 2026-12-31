@@ -285,5 +285,12 @@ enum class StringNonKey(
     UploaderBatteryUnplugged("uploader_battery_unplugged", "", exportable = false),
     /** The phone's 5-minute step bins as "bin:count,...", so S30/S60/S180 survive an app restart (2026-12-12). This phone only. */
     PhoneStepBins("phone_step_bins", "", exportable = false),
+    /**
+     * The graph mode you picked yourself (2026-12-31, per explicit request): "S", "U", "D", or "" before the first pick. The
+     * overview comes back to it when it opens, so the mode survives a restart. The wide landscape layout still opens in
+     * Detailed (see `rememberGraphDisplayPreferences`), and it does not write over this, so your pick comes back when you
+     * leave that layout. This phone only.
+     */
+    ApsAutoIsfGraphModeChosen("autoisf_graph_mode_chosen", "", exportable = false),
 
 }

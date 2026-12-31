@@ -82,11 +82,13 @@ import app.aaps.core.interfaces.overview.graph.SeriesType
 import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.BooleanNonKey
 import app.aaps.core.keys.IntNonKey
+import app.aaps.core.keys.StringNonKey
 import app.aaps.core.keys.interfaces.TextRef
 import app.aaps.core.ui.compose.LocalConfig
 import app.aaps.core.keys.interfaces.AppPlatform
 import app.aaps.core.ui.CoreUiStrings
 import app.aaps.ui.compose.boundedHeight
+import app.aaps.ui.compose.overview.applyGraphMode
 import app.aaps.ui.compose.overview.chips.largeModeOn
 import app.aaps.ui.compose.overview.graphs.upstream.BgGraphCompose as UpstreamBgGraphCompose
 import app.aaps.ui.compose.overview.graphs.upstream.SecondaryGraphCompose as UpstreamSecondaryGraphCompose
@@ -2618,9 +2620,17 @@ private fun rememberGraphDisplayPreferences(wideLandscape: Boolean): GraphDispla
     val startPreferences = LocalPreferences.current
     val fitIobCob by startPreferences.observe(BooleanNonKey.FitIobCobToWindow).collectAsStateWithLifecycle()
     LaunchedEffect(wideLandscape) {
-        if (!wideLandscape) return@LaunchedEffect
-        startPreferences.put(BooleanNonKey.ApsAutoIsfSimpleGraphs, false)
-        startPreferences.put(BooleanNonKey.ApsAutoIsfUpstreamGraphs, false)
+        if (wideLandscape) {
+            // 2026-12-04, per explicit request: wide landscape opens in Detailed. Since 2026-12-31 it no longer writes over the
+            // mode you picked, which is kept in StringNonKey.ApsAutoIsfGraphModeChosen, so your pick comes back below.
+            startPreferences.put(BooleanNonKey.ApsAutoIsfSimpleGraphs, false)
+            startPreferences.put(BooleanNonKey.ApsAutoIsfUpstreamGraphs, false)
+        } else {
+            // 2026-12-31, per explicit request: every other layout comes back to the mode you picked, also after a restart.
+            // Blank means nothing is picked yet, and then the graphs are left as they are.
+            val chosen = startPreferences.get(StringNonKey.ApsAutoIsfGraphModeChosen)
+            if (chosen.isNotEmpty()) applyGraphMode(startPreferences, chosen)
+        }
     }
     val simpleGraphsNow by startPreferences.observe(BooleanNonKey.ApsAutoIsfSimpleGraphs).collectAsStateWithLifecycle()
     val upstreamGraphsNow by startPreferences.observe(BooleanNonKey.ApsAutoIsfUpstreamGraphs).collectAsStateWithLifecycle()
