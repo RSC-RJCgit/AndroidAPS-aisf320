@@ -4710,9 +4710,20 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
      * nothing to tier A", it meant tier A became a Low profile, so every later escalation to Standard tier A put a reduction
      * on while the note and the log still said Standard. `mjTierAStep` already answers None on an empty name, so the caller
      * only has to stop filling the blank in.
+     *
+     * 2026-12-31, per explicit request: MJ now uses the Low tier C profile, so it no longer needs a role of its own picked.
+     * The MJ tier A role stays as the override: when it is set it wins, so one cycle can use something else without moving
+     * the Low ladder. Both blank still means MJ leaves Standard tier A alone. Note what this brings back on purpose: while
+     * MJ runs, the bottom rung of the Standard ladder holds a Low profile, so a later step up to Standard tier A puts a
+     * reduction on while the note still says Standard. That was the reason for the 29 December change above. It is wanted
+     * here, and it is now an explicit Low rung by name rather than whatever the blank role happened to borrow.
+     *
+     * Low tier C also reaches this phone faster. The MJ tier A role travels the SetRole Note channel only, which takes 40
+     * to 70 minutes; Low tier C travels the coded-duration channel (57), which lands in minutes. See [setRoleKeysInOrder].
      */
     private fun mjTierAProfileName(): String =
         preferences.get(StringKey.ApsAutoIsfMjTierAProfileName).trim()
+            .ifEmpty { preferences.get(StringKey.ApsAutoIsfLowTierCProfileName).trim() }
 
     private fun applyMjStandardTierA() {
         val tierA = preferences.get(StringKey.ApsAutoIsfStandardTierAProfileName).trim()

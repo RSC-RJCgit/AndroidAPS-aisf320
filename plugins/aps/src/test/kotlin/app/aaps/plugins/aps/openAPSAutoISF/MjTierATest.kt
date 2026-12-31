@@ -58,4 +58,19 @@ class MjTierATest {
         assertThat(mjTierAStep(mjOn = true, mjProfileName = "Profile110", currentTierA = " Profile130 ", saved = ""))
             .isEqualTo(MjTierAStep.Hold(use = "Profile110", own = "Profile130"))
     }
+
+    @Test
+    fun aRoleChangedWhileMjRunsStillGivesTheFirstProfileBack() {
+        // 2026-12-31: the role may be set to something else while MJ holds tier A. Then currentTierA is MJ's own profile,
+        // so the mark has to stay as it was or Profile130 would never come back.
+        val step = mjTierAStep(mjOn = true, mjProfileName = "Profile120", currentTierA = "Profile110", saved = "=Profile130")
+        assertThat(step).isEqualTo(MjTierAStep.Hold(use = "Profile120", own = "Profile130"))
+    }
+
+    @Test
+    fun aMarkWithoutTheSignIsKeptTheSameWay() {
+        // The 3426 app wrote "=<name>" and this port wrote a bare name; both are a mark
+        val step = mjTierAStep(mjOn = true, mjProfileName = "Profile120", currentTierA = "Profile110", saved = "Profile130")
+        assertThat(step).isEqualTo(MjTierAStep.Hold(use = "Profile120", own = "Profile130"))
+    }
 }
