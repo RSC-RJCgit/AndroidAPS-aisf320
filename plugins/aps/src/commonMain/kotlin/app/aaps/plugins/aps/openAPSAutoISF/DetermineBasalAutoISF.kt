@@ -777,6 +777,59 @@ internal fun lateFastRiseTaper(
 }
 
 /**
+ * The walking brake on a late fast rise (2026-12-31, per explicit request): while a fast rise is running, glucose is over
+ * 8.0 mmol/L or the insulin on board is already over a share of max IOB, and more than [FAST_RISE_WALKING_STEPS_60] steps
+ * were counted in the last hour, the SMB is cut to [FAST_RISE_WALKING_SHARE] of its full size.
+ *
+ * [alreadyCutTo] is what [lateFastRiseTaper] already multiplied the SMB by, so the two together land on the share and never
+ * below it. A taper that already took the SMB under the share is left alone. The cut is applied after the taper, and also
+ * on the HpBudget path, because HpBudget and RiseRelief do not shrink the taper, they skip it: a branch inside it would be
+ * jumped over on the cycles that need it most.
+ *
+ * 31 December Live 10:46-11:15 is the case this is for. 2.0 U of SMB went in between 8.5 and 11.4 mmol/L with 692 to 962
+ * steps counted in the hour, glucose peaked at 11.4 and then fell to 3.25. Both of the older steps cuts were off for every
+ * one of those cycles, because `stepBrakesOff` was on from 10:46: it turns the steps cuts off on a fast rise over 8.0
+ * mmol/L, which is this exact shape. So this cut is deliberately not gated on `stepBrakesOff`. It is the first rule here
+ * that uses a high step count to cut the loop's own SMB on a high, rather than to hold back a boost.
+ *
+ * The first burst of a rise is left alone on purpose. On 31 December 1.05 U went in at 10:23-10:27 with only 183 to 459
+ * steps in the hour, under the gate, and that burst was wanted.
+ *
+ * The hour window is coarse. At 10:43-10:50 the 5-minute count was already 0 while the hour still read 774, so the cut
+ * stays on for up to an hour after the walk stops. That is wanted here, because the sensitivity from a walk outlasts it.
+ */
+internal fun fastRiseWalkingCut(
+    microBolus: Double,
+    fastRise: Boolean,
+    bgMgdl: Double,
+    iob: Double,
+    maxIob: Double,
+    steps60: Int,
+    alreadyCutTo: Double = 1.0,
+): SmbStepResult {
+    if (!fastRise || microBolus <= 0.0) return SmbStepResult(microBolus, "")
+    if (bgMgdl <= 144.1 /* 8.0 mmol */ && iob <= FAST_RISE_WALKING_IOB_SHARE * maxIob) return SmbStepResult(microBolus, "")
+    if (steps60 <= FAST_RISE_WALKING_STEPS_60) return SmbStepResult(microBolus, "")
+    if (alreadyCutTo <= FAST_RISE_WALKING_SHARE) return SmbStepResult(microBolus, "")
+    val cut = microBolus * (FAST_RISE_WALKING_SHARE / alreadyCutTo)
+    return SmbStepResult(
+        cut,
+        " FastRise walking (Steps60M $steps60): x${twoDecimals(FAST_RISE_WALKING_SHARE)} of the full SMB, " +
+            "${twoDecimals(microBolus)} -> ${twoDecimals(cut)} ",
+        stepCut = microBolus - cut
+    )
+}
+
+/** The share of the full SMB that is left on a late fast rise while walking (see [fastRiseWalkingCut]). */
+internal const val FAST_RISE_WALKING_SHARE = 0.30
+
+/** Steps in the last hour above which the walking brake holds (see [fastRiseWalkingCut]). */
+internal const val FAST_RISE_WALKING_STEPS_60 = 500
+
+/** The share of max IOB above which the walking brake holds even under 8.0 mmol/L, as in the fast-rise tiers. */
+internal const val FAST_RISE_WALKING_IOB_SHARE = 0.12
+
+/**
  * The 2.1 U per 30 min SMB cap. Since 2026-10-26 (per explicit request, "Mcap") the normal boluses of the last 30 minutes
  * ([bolusSum30]) count in it too, so SMBs pause after a large meal bolus; [smbSum30] itself stays SMB only, because other
  * rules read it. Replayed over 5-26 Oct: 0.87 U a day held back, incl. 2.05 U after the 26 Oct, 1.95 U after the 12 Oct and 1.95 U after the 22 Oct meal boluses that were followed by a low, and none before a BG above 12 within 4 hours.
@@ -985,6 +1038,13 @@ internal fun afterFastRiseSmb(input: AfterFastRiseInput): SmbStepResult {
         val before = smb
         if (smb > budget) smb = budget
         reason.append(" HpBudget: HP2 ${twoDecimals(input.hypoPrediction2 ?: 0.0)} allows ${twoDecimals(budget)}U, SMB ${twoDecimals(before)} -> ${twoDecimals(smb)} (30/10min caps off) ")
+        // HpBudget skips the late taper, so the walking brake has to run here too, see fastRiseWalkingCut
+        val walkingBrake = fastRiseWalkingCut(
+            smb, input.fastRiseNow || input.uamBoostRecent, input.bg, input.iob, input.maxIob, input.steps60
+        )
+        smb = walkingBrake.microBolus
+        reason.append(walkingBrake.reason)
+        stepCut += walkingBrake.stepCut
         val sub75 = sub75CooldownCut(smb, input.sub75Cooldown, input.bg)
         smb = sub75.microBolus
         reason.append(sub75.reason)
@@ -992,6 +1052,9 @@ internal fun afterFastRiseSmb(input: AfterFastRiseInput): SmbStepResult {
         if (!smb.isFinite() || smb <= 0.0) smb = 0.0
         return SmbStepResult(smb, reason.toString(), console.toString(), stepCut)
     }
+    // What the late taper below multiplied the SMB by, so the walking cut after it knows what is left to take
+    var taperedTo = 1.0
+    val beforeTaper = smb
     // 2026-12-31, per explicit request: RiseRelief only waives this halving while the insulin on board is still
     // low, see riseReliefWaivesLateFastRise.
     if (input.riseReliefActive && riseReliefWaivesLateFastRise(input.iob, input.maxIob)) {
@@ -1005,7 +1068,15 @@ internal fun afterFastRiseSmb(input: AfterFastRiseInput): SmbStepResult {
         )
         smb = taper.microBolus
         reason.append(taper.reason)
+        taperedTo = if (beforeTaper > 0.0) smb / beforeTaper else 1.0
     }
+    // The walking brake on a late fast rise, after the taper on purpose, see fastRiseWalkingCut
+    val walkingBrake = fastRiseWalkingCut(
+        smb, input.fastRiseNow || input.uamBoostRecent, input.bg, input.iob, input.maxIob, input.steps60, taperedTo
+    )
+    smb = walkingBrake.microBolus
+    reason.append(walkingBrake.reason)
+    stepCut += walkingBrake.stepCut
     if (input.firstRiseBoost) {
         // A2: the first UAM boost of a rise skips both caps; it still counts in them for the SMBs after it
         reason.append(" UamBst1st: 30/10min caps not applied ")
