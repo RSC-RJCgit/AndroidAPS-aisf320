@@ -47,7 +47,9 @@ internal fun mjTierAStep(
     val tierA = currentTierA.trim()
     if (mjOn) {
         if (wanted.isEmpty() || tierA == wanted) return MjTierAStep.None
-        return MjTierAStep.Hold(use = wanted, own = tierA)
+        // 2026-12-31, per explicit request: a mark that is already there is kept. The role may be changed while MJ holds tier
+        // A, and then [currentTierA] is MJ's own profile, not the one to give back. Saving it again would lose the first one.
+        return MjTierAStep.Hold(use = wanted, own = if (saved.isEmpty()) tierA else saved.removePrefix(MJ_TIER_A_MARK))
     }
     // Any mark counts, with or without the leading sign: the 3426 app wrote "=<name>" and this port wrote a bare name, so
     // an MJ cycle that was already running when the app was updated is still given its profile back.
