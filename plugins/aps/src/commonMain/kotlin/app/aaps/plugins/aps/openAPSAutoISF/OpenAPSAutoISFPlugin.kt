@@ -6268,6 +6268,9 @@ open class OpenAPSAutoISFPlugin(
             carePortalNote(if (carbsHeld) "EvCapR" else "EvCap", smsText = lastSmsText)
             aapsLogger.debug(LTag.APS, "Evening IOB ceiling -> $cap")
         }
+        // 2026-12-31, per explicit request: a sustained rise that is already over the SMB offset target also holds the
+        // ceiling up, see nightRiseAboveOffsetTarget. Only this ceiling reads it. The other users of
+        // nightRiseHoldsIobLimit are left as they were.
         val holdAboveIob = nightRiseHoldsIobLimit(
             delta = delta,
             shortDelta = shortDelta,
@@ -6275,6 +6278,12 @@ open class OpenAPSAutoISFPlugin(
             bg = bg,
             bolusAgeMinutes = minutesSinceLastMealEvent(now),
             carbAgeMinutes = minutesSinceLastMealEvent(now),   // same single meal-event age (2026-10-04)
+        ) || nightRiseAboveOffsetTarget(
+            delta = delta,
+            shortDelta = shortDelta,
+            longDelta = longDelta,
+            bg = bg,
+            targetBgOffsetMgdl = determineBasalAutoISF.lastTargetBgOffsetMgdl,
         )
         // While the rise holds the limit up, check every loop. Insulin on board moves, and a
         // five minute wait would let it pass the percent again. The ordinary drop to 22% stays

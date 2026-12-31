@@ -144,3 +144,31 @@ internal fun semiTwilightBlock(
         else -> null
     }
 }
+
+/**
+ * A sustained overnight rise that has already passed the SMB offset target (2026-12-31, per explicit request).
+ *
+ * [nightRiseHoldsIobLimit] opens only when glucose is over 9.5 mmol/L or a meal event is under 150 minutes old.
+ * Measured on the live phone on 31 December, the 02:00 rise ran from 5.3 to 8.6 mmol/L with no meal, so neither branch
+ * opened. The ceiling held 22% of max IOB, which was 1.67 U, and the insulin on board sat pinned at 1.66 to 1.72 U
+ * from 02:41 while the loop was still asking for more. The rise peaked at 8.64, short of the 9.5 bar.
+ *
+ * The offset target is the level an SMB has to clear before it is given at all, so glucose above it is already past
+ * the point where the band holds dosing back. It follows the profile schedule and the time-of-day offset, so this
+ * moves with them and does not need a second number kept in step.
+ *
+ * The delta bars are the same as [nightRiseHoldsIobLimit]. A [targetBgOffsetMgdl] of 0 means the offset is not known
+ * yet, and then this never opens.
+ */
+internal fun nightRiseAboveOffsetTarget(
+    delta: Double,
+    shortDelta: Double,
+    longDelta: Double,
+    bg: Double,
+    targetBgOffsetMgdl: Double,
+): Boolean {
+    if (delta <= 0.2 * 18.0182) return false
+    if (shortDelta <= 0.2 * 18.0182) return false
+    if (longDelta <= 0.1 * 18.0182) return false
+    return targetBgOffsetMgdl > 0.0 && bg > targetBgOffsetMgdl
+}

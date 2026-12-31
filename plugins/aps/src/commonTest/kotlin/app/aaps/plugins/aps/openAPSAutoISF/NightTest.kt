@@ -275,4 +275,70 @@ class NightTest {
             steroidsOff = true,
             acce = 0.50,
         )
+
+    // The numbers below are the live phone's 31 December rise, read from the log: the ceiling held 22% of a 7.6 U max
+    // IOB, which is 1.672 U, and the insulin on board pinned there from 02:41 while glucose went on to 8.64 mmol/L.
+
+    @Test
+    fun aRiseOverTheOffsetTargetHoldsTheCeilingUpWhenTheOldBarsCannot() {
+        // 02:34 on 31 December: 7.22 mmol/L, offset target 5.8, no meal that night.
+        val delta = 0.50 * 18.0182
+        val shortDelta = 0.47 * 18.0182
+        val longDelta = 0.30 * 18.0182
+        val bg = 7.22 * 18.0182
+        assertFalse(
+            nightRiseHoldsIobLimit(
+                delta = delta, shortDelta = shortDelta, longDelta = longDelta, bg = bg,
+                bolusAgeMinutes = 400, carbAgeMinutes = 400,
+            )
+        )
+        assertTrue(
+            nightRiseAboveOffsetTarget(
+                delta = delta, shortDelta = shortDelta, longDelta = longDelta, bg = bg,
+                targetBgOffsetMgdl = 5.8 * 18.0182,
+            )
+        )
+    }
+
+    @Test
+    fun aRiseStillUnderTheOffsetTargetDoesNotHoldTheCeilingUp() {
+        // 02:23 on 31 December: 6.19 mmol/L against an offset target of 6.2, so the band still zeroes the SMB.
+        assertFalse(
+            nightRiseAboveOffsetTarget(
+                delta = 0.31 * 18.0182, shortDelta = 0.26 * 18.0182, longDelta = 0.15 * 18.0182,
+                bg = 6.19 * 18.0182, targetBgOffsetMgdl = 6.2 * 18.0182,
+            )
+        )
+    }
+
+    @Test
+    fun anUnknownOffsetTargetNeverHoldsTheCeilingUp() {
+        assertFalse(
+            nightRiseAboveOffsetTarget(
+                delta = 0.50 * 18.0182, shortDelta = 0.47 * 18.0182, longDelta = 0.30 * 18.0182,
+                bg = 7.22 * 18.0182, targetBgOffsetMgdl = 0.0,
+            )
+        )
+    }
+
+    @Test
+    fun theCeilingStepsUpOnceTheRiseHoldsItAndTheIobIsAtTheCap() {
+        fun ceiling(hold: Boolean) = nightIobCeiling(
+            ready = true,
+            minuteOfDay = 2 * 60 + 54,
+            steps60 = 0,
+            iobTh = 22,
+            acce = 0.35,
+            cobSustained = false,
+            holdAboveIob = hold,
+            iob = 1.72,
+            maxIob = 7.6,
+            reduction = 1.0,
+        )
+        // Without the hold the ceiling just stays at 22%, which is the pin seen on 31 December.
+        assertNull(ceiling(false))
+        // With it the percent steps above the insulin already on board, so the next loop has room.
+        assertEquals(23, ceiling(true)?.iob)
+        assertTrue(23 / 100.0 * 7.6 > 1.72)
+    }
 }
