@@ -48,8 +48,6 @@
     <string name="smscommunicator_alarmhypo1numbers_summary">+XXXXXXXXXX;+YYYYYYYYYY — these numbers additionally receive the AlarmHypo1 alert, on top of (not instead of) the general automation broadcast</string>
     <string name="smscommunicator_alarmhypo2numbers">AlarmHypo2-alert numbers</string>
     <string name="smscommunicator_alarmhypo2numbers_summary">+XXXXXXXXXX;+YYYYYYYYYY — these numbers additionally receive the AlarmHypo2 alert, on top of (not instead of) the general automation broadcast</string>
-    <string name="smscommunicator_test3numbers">Test3-alert numbers (testing)</string>
-    <string name="smscommunicator_test3numbers_summary">+XXXXXXXXXX;+YYYYYYYYYY — these numbers receive an SMS when the Test3 automation fires, for testing the targeted-numbers mechanism itself</string>
     <string name="smscommunicator_pod2numbers">Pod2-alert numbers</string>
     <string name="smscommunicator_pod2numbers_summary">+XXXXXXXXXX;+YYYYYYYYYY — these numbers additionally receive the Pod2 (78-hour pod) alert, on top of (not instead of) the general automation broadcast</string>
     <string name="smscommunicator_deadpodnumbers">DeadPod-alert numbers</string>

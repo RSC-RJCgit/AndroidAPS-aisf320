@@ -4674,9 +4674,21 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
      * window is "MJ active" and "MJ2" only. MJ3 comes a night after MJ2 and ends the cycle, so the role goes back for it. An
      * MJ role left empty keeps the Low tier C profile this rule used before, so nothing changes until one is picked.
      */
-    /** True while MJ is "MJ active", "MJ2" or "MJ3". */
-    private fun mjTierLimitOn(): Boolean =
-        checkAutomationState("MJ", "MJ active") || checkAutomationState("MJ", "MJ2") || checkAutomationState("MJ", "MJ3")
+    /**
+     * True while an MJ cycle runs, which is every MJ state but NOMJremains (2026-12-31, per explicit request).
+     *
+     * One cycle is about three days: "MJ active" on the first, "MJ2" from 02:10-03:10 the next morning, "MJ3" from
+     * 01:05-02:05 the morning after, and MJoff ends it. Before this, the boost automations read "MJ active" only, so for
+     * two of those three days the profile ladder refused to step up because MJ said you were sensitive, while the boosts
+     * were free to fire extra insulin on a rise. The two halves now use the same window.
+     *
+     * The one-shot test states MJ4, MJ5 and MJ6 are gone, which is what lets this read `!NOMJremains`. A value left over on
+     * the phone is cleared by [clearRemovedMjStates].
+     */
+    private fun mjCycleOn(): Boolean = !checkAutomationState("MJ", "NOMJremains")
+
+    /** True while MJ is "MJ active", "MJ2" or "MJ3". The same window as [mjCycleOn] now that the test states are gone. */
+    private fun mjTierLimitOn(): Boolean = mjCycleOn()
 
     /** The letter of [name]: 0 = A, 1 = B, 2 = C, on the Standard ladder first, then the Low ladder. -1 when on neither. */
     private fun tierIndexOf(name: String): Int {
@@ -4848,7 +4860,11 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     private data class RequiredAutomationState(val values: List<String>, val defaultValue: String? = null)
 
     private val REQUIRED_AUTOMATION_STATES: Map<String, RequiredAutomationState> = mapOf(
-        "MJ" to RequiredAutomationState(listOf("NOMJremains", "MJ active", "MJ2", "MJ3", "MJ4", "MJ5", "MJ6"), defaultValue = "NOMJremains"),
+        // 2026-12-31, per explicit request: MJ4, MJ5 and MJ6 are gone. They were one-shot test states, each setting itself back
+        // to NOMJremains, and they made "MJ is on" mean two different things. Now every value but NOMJremains is a real MJ
+        // state, so a gate can read `!NOMJremains`, see [mjCycleOn]. A value left over on the phone is cleared by
+        // [clearRemovedMjStates], because this map only ever adds values, never removes them.
+        "MJ" to RequiredAutomationState(listOf("NOMJremains", "MJ active", "MJ2", "MJ3"), defaultValue = "NOMJremains"),
         "Steroids" to RequiredAutomationState(listOf("Steroids Off", "SteroidsON"), defaultValue = "Steroids Off"),
         "LowBG" to RequiredAutomationState(listOf("50recent", "NO50rec"), defaultValue = "NO50rec"),
         // Added 2026-08-28: LowBG=50recent is written by six different places (both Alarm hypo tiers,
@@ -4909,6 +4925,24 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
 
     private fun ensureRequiredAutomationStatesDeclared() {
         REQUIRED_AUTOMATION_STATES.forEach { (stateName, required) -> ensureStateDeclared(stateName, required) }
+        clearRemovedMjStates()
+    }
+
+    /**
+     * Puts MJ back to NOMJremains while it holds one of the removed test states (2026-12-31, per explicit request).
+     *
+     * MJ4, MJ5 and MJ6 were taken out of [REQUIRED_AUTOMATION_STATES], and the blocks that set each of them back to
+     * NOMJremains were taken out with them. [ensureStateDeclared] only ever adds values to a state's list and never removes
+     * one, so the three are still selectable on a phone that has run an older build, and a phone could be sitting in one of
+     * them right now. Without this, [mjCycleOn] would read true for ever and the boost automations would stay off with
+     * nothing to say why. Runs at the start of each loop run, with the rest of the state bootstrap.
+     */
+    private fun clearRemovedMjStates() {
+        val current = automationStateService.getState("MJ")
+        if (current != "MJ4" && current != "MJ5" && current != "MJ6") return
+        if (!automationStateService.getStateValues("MJ").contains("NOMJremains")) return
+        automationStateService.setState("MJ", "NOMJremains")
+        aapsLogger.info(LTag.APS, "MJ was \"$current\", a state that is gone -- put back to \"NOMJremains\"")
     }
 
     // Ready for later conditions that could otherwise re-fire every loop cycle (down to 1-minute cycles)
@@ -6975,7 +7009,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 && (mealLeftoverRise || rawDelta5 < 14.4 * stackK) /* bg3 owns >= 0.80 unless leftover-meal rise and bg3 did not fire */
                 && rawDelta1FloorOk && (mealLeftoverRise || rawDelta1 < 14.4 * stackK) /* same upper band as rawDelta5 */
                 && profileFunction.getOriginalProfileName() != preferences.get(StringKey.ApsAutoIsfLowProfileName)   // not on the MJ/night profile (bare name -- see sourceRoleRung()'s 2026-09-14 doc comment)
-                && !mjActive()               // and MJ must not be in an active cycle (was: == NOMJremains)
+                && !mjCycleOn()              // and no MJ cycle may be running, MJ2 and MJ3 included (2026-12-31)
                 // Cross-cooldown with bg3: same reasoning as bg3's mirror check above — lastBolusMin/
                 // lastCarbMin don't see either automation's own SMB delivery, so without this a bg3 fire's
                 // IOB bump could sit inside mild's iobChange5 window and look like a fresh rise. 5 min
@@ -7096,7 +7130,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 // sustained 12+mmol plateau where bg3 was the only mechanism strict enough to have
                 // helped. bg1/bg2 above have no analogous ceiling (bg2 only has a FLOOR, g >= 180.2).
                 && profileName != preferences.get(StringKey.ApsAutoIsfLowProfileName)
-                && !mjActive()
+                && !mjCycleOn()
                 // Cross-cooldown with mild: lastBolusMin/lastCarbMin only track manual boluses
                 // (BS.Type.NORMAL), never SMB -- without this, bg3's own IOB bump from a mild fire
                 // ~minutes ago could sit inside bg3's next 5-min iobChange5 window.
@@ -7224,7 +7258,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         // above); this just watches for those same Notes arriving via normal NS sync and applies the
         // identical local setAutomationState() call once per Note, exactly as if that button had been
         // pressed on THIS device. Deliberately a one-time seed, not a continuous mirror: after this call,
-        // Virtual's own existing automations (MJ2old/MJ3old/MJ4/MJ5/MJ6/MoreMJ etc.) evolve the state
+        // Virtual's own existing automations (MJ2old/MJ3old/MJoff/MoreMJ etc.) evolve the state
         // independently from there, same as always. Does not touch the AIV "MJ" column's own recording
         // path at all -- that is unrelated to this block.
         run {
@@ -7413,38 +7447,6 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         }
 
         if (preferences.get(BooleanKey.ApsAutoIsfCustomAutomationsEnabled)) {
-
-        // Code port of the "Test" automation (MJ=MJ4). Self-guarding: state change prevents re-fire.
-        // 5-min floor throttle (see readyToRun() usage note near its declaration).
-        if (readyToRun("MJ4", 5) && checkAutomationState("MJ", "MJ4")) {
-            addCarePortalNote("A1")
-            setAutomationState("MJ", "NOMJremains")
-            markRun("MJ4")
-        }
-
-        // Code port of the "Test2" automation (MJ=MJ5): also switches to Current ProfileReal for 30 min.
-        if (readyToRun("MJ5", 5) && checkAutomationState("MJ", "MJ5")) {
-            addCarePortalNote("A1")
-            switchToStandardAtSharedTier(30)
-            setAutomationState("MJ", "NOMJremains")
-            markRun("MJ5")
-        }
-
-        // Code port of the "Test3" automation (MJ=MJ6): validates the state-check -> notification ->
-        // state-set mechanics, including the graph-announcement fix (addGraphAnnouncement). Original
-        // screenshot's "Min interval (min): 1" is below the 5-min floor now applied across all ported
-        // automations that lack their own interval, so this uses 5 rather than 1.
-        // Self-guarding: the state-set action moves MJ away from MJ6, so it fires once per cycle
-        // that reaches MJ6.
-        if (readyToRun("Test3", 5) && checkAutomationState("MJ", "MJ6")) {
-            uiInteraction.addNotification(id = 9002, text = "_____Test3", level = Notification.URGENT)
-            addGraphAnnouncement("_____Test3")
-            // Test3 has no general-broadcast SMS of its own — this call exists purely to test the
-            // targeted-numbers mechanism (SmsTest3Numbers) in isolation.
-            sendSmsToNumbers("Test3", StringKey.SmsTest3Numbers)
-            setAutomationState("MJ", "NOMJremains")
-            markRun("Test3")
-        }
 
         // --- MJ2 old: advances MJ state from "MJ active" → MJ2 at 02:10–03:10 AM ---
         if (readyToRun("MJ2old", 5) && checkAutomationState("MJ", "MJ active") && isTimeBetween(2, 10, 3, 10)) {
@@ -9759,7 +9761,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 && ((iobChange5 > 0.85 * stackK * thresholdScale && d >= 10.8 * stackK) || deliverySuppressedBg3)
                 && rawDelta5 >= 14.4 * stackK && rawDelta1FloorOkBg3
                 // g <= 171.2 ceiling removed 2026-08-30, mirroring the real bg3 gate above.
-                && profileName != preferences.get(StringKey.ApsAutoIsfLowProfileName) && !mjActive()
+                && profileName != preferences.get(StringKey.ApsAutoIsfLowProfileName) && !mjCycleOn()
                 && readyToRun("BolusGivenMild", 5) && movementOk
                 && (recentSteps60Minutes < 300 || recentSteps30Minutes <= 100)   // mirrors bg3BasicCriteriaMet (2026-09-26)
                 && (deliverySuppressedBg3 || glucoseStatus.longAvgDelta > 7.2 /* 0.4 mmol */)
@@ -9770,7 +9772,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 && (iobChange5 > 0.40 * stackK * thresholdScale || mealLeftoverRise) && d >= 5.4 * stackK
                 && rawDelta5 >= 5.4 * stackK && (mealLeftoverRise || rawDelta5 < 14.4 * stackK)
                 && rawDelta1FloorOkMild && (mealLeftoverRise || rawDelta1 < 14.4 * stackK)
-                && profileName != preferences.get(StringKey.ApsAutoIsfLowProfileName) && !mjActive()
+                && profileName != preferences.get(StringKey.ApsAutoIsfLowProfileName) && !mjCycleOn()
                 && readyToRun("BolusGivenBg3", 5)
                 && recentSteps5Minutes <= 20 && recentSteps30Minutes <= (if (g >= 180.2) 500 else 100) // mirrors BMild's guard (2026-11-24)
                 && !(g < 135.1 && iobChange5 > 0.8) // mirrors mild's own new sub-7.5mmol rate ceiling above
@@ -9902,7 +9904,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 mildRawDelta1FloorOk && mildRawDelta1 < 14.4 * mildStackK &&
                 // getOriginalProfileName() -- see sourceRoleRung()'s 2026-09-14 doc comment.
                 profileFunction.getOriginalProfileName() != preferences.get(StringKey.ApsAutoIsfLowProfileName) &&
-                !mjActive() &&
+                !mjCycleOn() &&
                 readyToRun("BolusGivenBg3", 5) &&
                 recentSteps5Minutes <= 20 && recentSteps30Minutes <= 100 &&
                 !(g < 135.1 && mildIobChange5 > 0.8) // mirrors mild's own new sub-7.5mmol rate ceiling above
@@ -9993,7 +9995,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 (minutesSinceLastMealEvent() ?: Int.MAX_VALUE) >= MEAL_BOOST_CAP_MINUTES &&
                 // getOriginalProfileName() -- see sourceRoleRung()'s 2026-09-14 doc comment.
                 profileFunction.getOriginalProfileName() != preferences.get(StringKey.ApsAutoIsfLowProfileName) &&
-                !mjActive() &&
+                !mjCycleOn() &&
                 recentSteps5Minutes <= 20 && recentSteps30Minutes <= 100
             ) {
                 if (activeTtMgdl() != null) cancelCurrentTempTarget()

@@ -1406,12 +1406,6 @@ class SmsCommunicatorPlugin @Inject constructor(
             )
             addPreference(
                 AdaptiveStringPreference(
-                    ctx = context, stringKey = StringKey.SmsTest3Numbers, summary = R.string.smscommunicator_test3numbers_summary, title = R.string.smscommunicator_test3numbers,
-                    validatorParams = DefaultEditTextValidator.Parameters(testType = EditTextValidator.TEST_MULTI_PHONE)
-                )
-            )
-            addPreference(
-                AdaptiveStringPreference(
                     ctx = context, stringKey = StringKey.SmsPod2Numbers, summary = R.string.smscommunicator_pod2numbers_summary, title = R.string.smscommunicator_pod2numbers,
                     validatorParams = DefaultEditTextValidator.Parameters(testType = EditTextValidator.TEST_MULTI_PHONE)
                 )
