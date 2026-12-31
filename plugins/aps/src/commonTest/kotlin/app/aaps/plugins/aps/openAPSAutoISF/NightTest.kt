@@ -341,4 +341,22 @@ class NightTest {
         assertEquals(23, ceiling(true)?.iob)
         assertTrue(23 / 100.0 * 7.6 > 1.72)
     }
+
+    @Test
+    fun aRaiseIsSkippedWhileTheNightCeilingOwnsTheWindow() {
+        // 29 December 03:10 Live: a boost raised iobTH to 70 and the night cap pulled it back in the same loop run
+        assertTrue(iobThRaiseBlocked(level = 70, current = 22, minuteOfDay = 3 * 60 + 10, steps60 = 0))
+    }
+
+    @Test
+    fun aLoweringWriteIsNeverSkipped() {
+        assertFalse(iobThRaiseBlocked(level = 18, current = 22, minuteOfDay = 3 * 60, steps60 = 0))
+        assertFalse(iobThRaiseBlocked(level = 22, current = 22, minuteOfDay = 3 * 60, steps60 = 0))
+    }
+
+    @Test
+    fun outsideTheWindowOrWhileUpAndAboutTheRaiseStands() {
+        assertFalse(iobThRaiseBlocked(level = 70, current = 22, minuteOfDay = 8 * 60, steps60 = 0))
+        assertFalse(iobThRaiseBlocked(level = 70, current = 22, minuteOfDay = 3 * 60, steps60 = 100))
+    }
 }

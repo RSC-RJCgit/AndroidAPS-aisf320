@@ -306,6 +306,27 @@ open class OpenAPSAutoISFPlugin(
     val smbMaxRangeExtension; get() = preferences.get(DoubleKey.ApsAutoIsfSmbMaxRangeExtension)
     private val enableSMB_EvenOn_OddOff_always; get() = preferences.get(BooleanKey.ApsAutoIsfSmbOnEvenTarget) // for profile target
     val iobThresholdPercent; get() = preferences.get(IntKey.ApsAutoIsfIobThPercent)
+
+    /** The minute of the day and the hour's step count of the loop run in progress, for [raiseIobTh] only. Set in invoke(). */
+    private var cycleMinuteOfDay: Int = -1
+    private var cycleSteps60: Int = 0
+
+    /**
+     * Writes iobTH to [level], unless that would raise it while NightIobCeiling owns the window. See [iobThRaiseBlocked] for
+     * what this is for and why it changes no insulin.
+     *
+     * Only for a write that raises iobTH, or may. A write that deliberately lowers it still goes straight to the preference.
+     * The window and the step count come from the start of the loop run, which is close enough for a guard that only skips a
+     * write that would be undone in the same run.
+     */
+    private fun raiseIobTh(level: Int) {
+        val current = iobThresholdPercent
+        if (cycleMinuteOfDay >= 0 && iobThRaiseBlocked(level, current, cycleMinuteOfDay, cycleSteps60)) {
+            aapsLogger.debug(LTag.APS, "iobTH raise to $level% skipped: NightIobCeiling owns 00:00-06:00, iobTH stays $current%")
+            return
+        }
+        if (current != level) preferences.put(IntKey.ApsAutoIsfIobThPercent, level)
+    }
     private val exerciseMode; get() = SMBDefaults.exercise_mode
     private val highTemptargetRaisesSensitivity; get() = preferences.get(BooleanKey.ApsAutoIsfHighTtRaisesSens)
     val normalTarget = Constants.NORMAL_TARGET_MGDL
@@ -846,6 +867,8 @@ open class OpenAPSAutoISFPlugin(
         val minuteOfDay = Instant.fromEpochMilliseconds(now).toLocalDateTime(AppTimeZone.current()).let { it.hour * 60 + it.minute }
         val stepSample = if (usesLiveSteps()) freshLiveSteps(now)
         else persistenceLayer.getLastStepsCountFromTimeToTime(now - 30 * 60 * 1000L, now)
+        cycleMinuteOfDay = minuteOfDay
+        cycleSteps60 = stepSample?.steps60min ?: 0
         val statesOn = preferences.get(BooleanKey.AutomationStatesEnabled)
         // Master switch for the coded automations (2026-10-19, per explicit request). Off: every coded automation below is
         // skipped and the dosing extras passed to determine_basal are neutral. Kept: remote toggles, relay notes, SetRole,
@@ -2615,7 +2638,7 @@ open class OpenAPSAutoISFPlugin(
         ) {
             val iobBaseline = preferences.get(IntKey.ApsAutoIsfIobThPercentNormal)
             if (70 <= iobBaseline) {
-                preferences.put(IntKey.ApsAutoIsfIobThPercent, 70)
+                raiseIobTh(70)
                 runMarks.mark(RunMark.IOB_TH_DAYTIME_FLOOR, now)
                 sendAutoSms("iobTHfloor: iobTH ${iobThNow}->70%", noteTag = true)
                 carePortalNote("THfloor", smsText = lastSmsText)
@@ -2656,7 +2679,7 @@ open class OpenAPSAutoISFPlugin(
         )
         if (extraBlock != null) {
             val iobBaseline = preferences.get(IntKey.ApsAutoIsfIobThPercentNormal)
-            if (50 <= iobBaseline) preferences.put(IntKey.ApsAutoIsfIobThPercent, 50)
+            if (50 <= iobBaseline) raiseIobTh(50)
             applyExtra50State()
             runMarks.mark(RunMark.EXTRA50, now)
             sendAutoSms("Extra50% [b$extraBlock]: g=${decimals(bg / 18.016, 1)} d=${decimals(delta / 18.016, 2)}", noteTag = true)
@@ -4243,7 +4266,7 @@ open class OpenAPSAutoISFPlugin(
                 if (saved != null) switchToStandardFor(saved, 30, now, note = "AutoISF: COff1-$th Set50 restore", endsReduction = true)
                 else switchToStandardAtSharedTier(now, 30, automation = "CarbsTHoff $th")
             }
-            preferences.put(IntKey.ApsAutoIsfIobThPercent, 70)
+            raiseIobTh(70)
             preferences.put(DoubleKey.ApsAutoIsfPpWeight, preferences.get(DoubleKey.ApsAutoIsfPpWeightNormal))
             restoreSmbBaselineUnlessBoosted()
             noRecent50()
@@ -5065,12 +5088,12 @@ open class OpenAPSAutoISFPlugin(
         val now = dateUtil.now()
         if (start) {
             preferences.put(DoubleKey.ApsAutoIsfBgAccelWeight, 0.35)
-            preferences.put(IntKey.ApsAutoIsfIobThPercent, 70)
+            raiseIobTh(70)
             switchToLowAtSharedTier(now, "AutoISF: MJ", evenOnSteroid = true)
             setMjState("MJ active", "Injection MJ 0.35_.70", "MJ active")
         } else {
             preferences.put(DoubleKey.ApsAutoIsfBgAccelWeight, 0.50)
-            preferences.put(IntKey.ApsAutoIsfIobThPercent, 70)
+            raiseIobTh(70)
             switchToStandardAtSharedTier(now, evenOnSteroid = true, automation = "MJ button")
             setMjState("NOMJremains", "MJ dose 4+ days old", "NOMJremains")
         }
@@ -6129,7 +6152,7 @@ open class OpenAPSAutoISFPlugin(
         if (statesOn && store.hasStateValues("Steroids")) store.setState("Steroids", "Steroids Off")
         switchToLowAtSharedTier(now, "AutoISF: steps steroids off", evenOnSteroid = true)
         preferences.put(DoubleKey.ApsAutoIsfBgAccelWeight, preferences.get(DoubleKey.ApsAutoIsfBgAccelWeightNormal))
-        preferences.put(IntKey.ApsAutoIsfIobThPercent, 50)
+        raiseIobTh(50)
         runMarks.mark(RunMark.STEPS_STEROIDS_OFF, now)
         sendAutoSms("Steps Steroids OFF")
         aapsLogger.debug(LTag.APS, "Steps steroids off")
@@ -6489,7 +6512,7 @@ open class OpenAPSAutoISFPlugin(
         val hp = ukf.delta5?.let { hypoPrediction2Mmol(bg, shortDelta, it, iob, cob) }
         if (evening != null) {
             preferences.put(DoubleKey.ApsAutoIsfBgAccelWeight, 0.45)
-            preferences.put(IntKey.ApsAutoIsfIobThPercent, 45)
+            raiseIobTh(45)
             if (eveningThShouldSwitchLow(minuteOfDay, hp)) {
                 switchToLowAtSharedTier(now, "AutoISF: evening low")
             }
@@ -6641,7 +6664,7 @@ open class OpenAPSAutoISFPlugin(
         )
         if (tune) {
             preferences.put(DoubleKey.ApsAutoIsfBgAccelWeight, 0.50)
-            preferences.put(IntKey.ApsAutoIsfIobThPercent, 70)
+            raiseIobTh(70)
             val rescue = preferences.get(LongNonKey.ApsAutoIsfOvernightRescueUntil) > now
             if (mjRecentShouldSwitchLow(tune, minuteOfDay, hp, rescue)) {
                 switchToLowAtSharedTier(now, "AutoISF: MJ recent low")
@@ -6915,7 +6938,7 @@ open class OpenAPSAutoISFPlugin(
         )
         if (prepare != null) {
             preferences.put(DoubleKey.ApsAutoIsfBgAccelWeight, 0.07)
-            preferences.put(IntKey.ApsAutoIsfIobThPercent, 50)
+            raiseIobTh(50)
             preferences.put(DoubleKey.ApsAutoIsfSmbDeliveryRatio, preferences.get(DoubleKey.ApsAutoIsfSmbDeliveryBaseline))
             preferences.put(DoubleKey.ApsAutoIsfPpWeight, preferences.get(DoubleKey.ApsAutoIsfPpWeightNormal))
             // 2026-10-07: the Low rung of the tier being run (see lowNameForRunning), not just Low current, which can lag.
@@ -6970,7 +6993,7 @@ open class OpenAPSAutoISFPlugin(
         )
         if (gentle != null) {
             preferences.put(DoubleKey.ApsAutoIsfBgAccelWeight, 0.02)
-            preferences.put(IntKey.ApsAutoIsfIobThPercent, 50)
+            raiseIobTh(50)
             runMarks.mark(RunMark.GENTLE_HYPO_RISK, now)
             aapsLogger.debug(LTag.APS, "GentleHypoRisk block $gentle")
         }
@@ -7429,7 +7452,7 @@ open class OpenAPSAutoISFPlugin(
             aapsLogger.info(LTag.APS, "$note: acceleration weight back to its baseline ${decimals(baselineAcce, 2)}")
         }
         if (preferences.get(IntKey.ApsAutoIsfIobThPercent) < REDUCTION_IOB_TH_RESTORE) {
-            preferences.put(IntKey.ApsAutoIsfIobThPercent, REDUCTION_IOB_TH_RESTORE)
+            raiseIobTh(REDUCTION_IOB_TH_RESTORE)
             aapsLogger.info(LTag.APS, "$note: iobTH back to $REDUCTION_IOB_TH_RESTORE%")
         }
     }
@@ -8104,7 +8127,7 @@ open class OpenAPSAutoISFPlugin(
         preferences.put(StringNonKey.ApsAutoIsfActivityPrevRung, "")
         preferences.put(StringNonKey.ApsAutoIsfActivityPrevLowRole, "")
         val iobBaseline = preferences.get(IntKey.ApsAutoIsfIobThPercentNormal)
-        if (70 <= iobBaseline) preferences.put(IntKey.ApsAutoIsfIobThPercent, 70)
+        if (70 <= iobBaseline) raiseIobTh(70)
         else aapsLogger.debug(LTag.APS, "Activity off left the IOB threshold alone, 70 is above the baseline")
         runMarks.mark(RunMark.ACTIVITY_OFF, now)
         sendAutoSms("Activity 70_0.70 0.35 Acce${if (highFastRiseNow) " (fast rise BG ${decimals(bg / 18.0182, 1)})" else ""}", noteTag = true)
@@ -8404,7 +8427,7 @@ open class OpenAPSAutoISFPlugin(
     // The post-meal weight returns to its baseline unless a boost mark is still inside 15 minutes.
     private fun applyUsual2(now: Long) {
         val iobBaseline = preferences.get(IntKey.ApsAutoIsfIobThPercentNormal)
-        if (70 <= iobBaseline) preferences.put(IntKey.ApsAutoIsfIobThPercent, 70)
+        if (70 <= iobBaseline) raiseIobTh(70)
         val acceBaseline = preferences.get(DoubleKey.ApsAutoIsfBgAccelWeightNormal)
         if (0.50 <= acceBaseline) preferences.put(DoubleKey.ApsAutoIsfBgAccelWeight, 0.50)
         val recentBoost = ppWeightBoostMarks.any { runMarks.recent(it, 15, now) }

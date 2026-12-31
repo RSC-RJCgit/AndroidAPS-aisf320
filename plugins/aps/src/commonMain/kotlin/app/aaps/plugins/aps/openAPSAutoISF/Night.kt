@@ -172,3 +172,16 @@ internal fun nightRiseAboveOffsetTarget(
     if (longDelta <= 0.1 * 18.0182) return false
     return targetBgOffsetMgdl > 0.0 && bg > targetBgOffsetMgdl
 }
+
+/**
+ * True when a write that would raise iobTH must be skipped, because NightIobCeiling owns the window (2026-12-31, per explicit
+ * request, same as 3426): 00:00 to 06:00, and not while the hour's step count says you are up and about (the same
+ * `steps60 >= 100` that block stands down on).
+ *
+ * A boost used to raise iobTH to 70 and the night ceiling pulled it back in the same loop run. 3426 Live, 29 December 03:10
+ * to 03:39: BMild fired three times and the night cap answered each one, nine notes in half an hour. The raise never reached
+ * a dosing decision, because the APS calculation reads iobTH near the start of the run, before either write. So this changes
+ * no insulin. It stops a write that was undone before anything could read it.
+ */
+internal fun iobThRaiseBlocked(level: Int, current: Int, minuteOfDay: Int, steps60: Int): Boolean =
+    level > current && minuteInWindow(minuteOfDay, 0, 6 * 60) && steps60 < 100
