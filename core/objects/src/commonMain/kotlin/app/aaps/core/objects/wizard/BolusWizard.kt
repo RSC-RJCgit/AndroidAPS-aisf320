@@ -899,11 +899,15 @@ class BolusWizard(
         if (icNote.isNotEmpty()) aapsLogger.info(LTag.CORE, "Warsaw dose:$icNote $partPlanned U -> $sizedPlanned U")
         val walkFactor = walkingFactorNow()
         val walkingPlanned = if (walkFactor < 1.0) Round.roundTo(sizedPlanned * walkFactor, step) else sizedPlanned
+        // 2026-12-31, per explicit request (same as 3426): under 9.0 mmol only half the part goes in now, see
+        // fpuBelowNineFactor. The other half is held with the walking cut and the insulinReq remainder below, not dropped.
+        val belowNineFactor = fpuBelowNineFactor(status?.glucose)
+        val belowNinePlanned = if (belowNineFactor < 1.0) Round.roundTo(walkingPlanned * belowNineFactor, step) else walkingPlanned
         // 2026-11-20, per explicit request: the full insulinReq cap, not half the gap; the rest is checked again (onCappedRemainder)
         // 2026-11-26, per explicit request (same as 3426): no insulinReq cap at BG 6.5 or more (7.5 until 27 Nov) with HP1 6.0 or more
         // 2026-11-29, per explicit request (same as 3426): the cap stays while Delta or SDelta is below zero (see fpuCapWaiverAllowed)
         val capWaived = followUpCapWaived() && fpuCapWaiverAllowed(status?.delta, status?.shortAvgDelta)
-        val dose = if (capWaived) walkingPlanned else cappedFollowUpDose(walkingPlanned, step, halfReduction = false)
+        val dose = if (capWaived) belowNinePlanned else cappedFollowUpDose(belowNinePlanned, step, halfReduction = false)
         if (dose == null || dose <= 0.0) {
             WarsawCarryOver.add(token, carried)   // not used now: stays for this part's next check or the next part
             return if (dose == null) "insulinReq missing or stale" else "insulinReq cap is below one pump step"
@@ -916,6 +920,8 @@ class BolusWizard(
         val capRemaining = Round.roundTo(max(0.0, sizedPlanned - dose), 0.001)
         if (walkFactor < 1.0)
             aapsLogger.info(LTag.CORE, "Warsaw dose: ${delayedDoseWalkingLevel(walkFactor)} (steps), dose x$walkFactor, ${Round.roundTo(sizedPlanned - walkingPlanned, 0.001)} U held")
+        if (belowNineFactor < 1.0)
+            aapsLogger.info(LTag.CORE, "Warsaw dose: BG under 9.0 mmol, dose x$belowNineFactor, ${Round.roundTo(walkingPlanned - belowNinePlanned, 0.001)} U held")
         deliverLaterDose(cycle, dose, source, rh.gs(InterfacesStrings.wizard_warsaw_dose), "Warsaw dose") {
             preferences.put(LongNonKey.ApsAutoIsfLastDelayedBolusAt, dateUtil.now())
             if (capRemaining >= step / 2.0) onCappedRemainder(capRemaining / icFactor, liveIob + dose)
