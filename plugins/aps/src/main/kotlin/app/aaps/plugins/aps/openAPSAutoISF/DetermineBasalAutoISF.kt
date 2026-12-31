@@ -3090,7 +3090,7 @@ internal const val NIGHT_SMB_RATIO_FLOOR = 0.3
 internal const val NIGHT_SMB_LOW_IOB_U = 1.0
 
 /** Above this share of max IOB, RiseRelief stops waiving the late fast-rise halving. */
-internal const val RISE_RELIEF_IOB_SHARE = 0.45
+internal const val RISE_RELIEF_IOB_SHARE = 0.36
 
 /**
  * Is RiseRelief still allowed to waive the late fast-rise halving? (2026-12-31, per explicit request.)
@@ -3102,8 +3102,10 @@ internal const val RISE_RELIEF_IOB_SHARE = 0.45
  *
  * The relief is meant for the start of a rise, where the halving holds back a loop that has not yet given much.
  * Once the insulin is stacked, the same relief keeps the brake off at exactly the point where the doses already
- * given have not shown up yet, so this closes it again. [maxIob] of 0 or less means the share is not known, and
- * then the relief is left as it was.
+ * given have not shown up yet, so this closes it again. On the live settings max IOB is 9.5 U, so the share is
+ * 3.42 U, which is over the 2.97 U the relief opened at and under the 3.47 U of the next cycle. It is a share and
+ * not a number of units, so it follows max IOB. [maxIob] of 0 or less means the share is not known, and then the
+ * relief is left as it was.
  *
  * Only the late fast-rise halving reads this. The other user of `DetermineBasalAutoISF.riseReliefActive`, the
  * HardStack guard, is left as it was.
