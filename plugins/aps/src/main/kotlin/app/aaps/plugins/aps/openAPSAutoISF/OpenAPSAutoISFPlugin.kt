@@ -3838,6 +3838,27 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         return overNineFive || recentMeal
     }
 
+    /**
+     * A sustained overnight rise that has already passed the SMB offset target (2026-12-31, per explicit request).
+     *
+     * `nightRiseHoldsIobLimit` opens only when glucose is over 9.5 mmol/L or a meal event is under 150 minutes old.
+     * Measured on this phone on 31 December, the 02:00 rise ran from 5.3 to 8.6 mmol/L with no meal, so neither branch
+     * opened. The ceiling held 22% of max IOB, which was 1.67 U, and the insulin on board sat pinned at 1.66 to 1.72 U
+     * from 02:41 while the loop was still asking for more. The rise peaked at 8.64, short of the 9.5 bar.
+     *
+     * The offset target is the level an SMB has to clear before it is given at all, so glucose above it is already
+     * past the point where the band holds dosing back. It follows the profile schedule and the time-of-day offset, so
+     * this moves with them. Only the night IOB ceiling reads this. The other users of `nightRiseHoldsIobLimit` are
+     * left as they were.
+     */
+    private fun nightRiseAboveOffsetTarget(delta: Double, shortDelta: Double, longDelta: Double, bg: Double): Boolean {
+        if (delta <= 0.2 * 18.0182) return false
+        if (shortDelta <= 0.2 * 18.0182) return false
+        if (longDelta <= 0.1 * 18.0182) return false
+        val offset = determineBasalAutoISF.lastTargetBgOffsetMgdl
+        return offset > 0.0 && bg > offset
+    }
+
     // Smallest whole percent whose unit value is strictly above the insulin already on board.
     // Null when that percent would have to be 100 or more.
     private fun iobPercentStrictlyAbove(iob: Double, maxIob: Double, reduction: Double): Int? {
@@ -10854,6 +10875,11 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             // A fast rise keeps the percent strictly above the insulin already on board.
             // Check every loop while that hold is on. The ordinary drop to 22% stays on the 5 minute mark.
             val riseHold = nightRiseHoldsIobLimit(
+                glucoseStatus.delta,
+                glucoseStatus.shortAvgDelta,
+                glucoseStatus.longAvgDelta,
+                glucoseStatus.glucose,
+            ) || nightRiseAboveOffsetTarget(
                 glucoseStatus.delta,
                 glucoseStatus.shortAvgDelta,
                 glucoseStatus.longAvgDelta,
