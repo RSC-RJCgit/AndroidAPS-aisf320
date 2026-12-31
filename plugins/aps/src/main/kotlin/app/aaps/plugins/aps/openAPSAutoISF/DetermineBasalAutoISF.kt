@@ -2751,6 +2751,8 @@ class DetermineBasalAutoISF @Inject constructor(
                 if (riseReliefActive && !riseReliefWaivesLate && (fastRiseNow || postUamBstLate) && microBolus > 0.0) {
                     rT.reason.append(" RiseRelief held back, IOB ${round(IOB, 2)} of ${round(profile.max_iob, 2)} U ")
                 }
+                // What the halving below multiplied the SMB by, so the walking cut after it knows what is left to take.
+                var lateFastRiseApplied = 1.0
                 if ((fastRiseNow || postUamBstLate) && microBolus > 0.0 && !hpBudgetActive && !riseReliefWaivesLate) {
                     val lateFastRiseFactor = when {
                         laterRiseAfterBoost -> if ((recentHp1Mmol(currentTime) ?: 0.0) >= 6.0) 0.70 else 0.50
@@ -2760,6 +2762,7 @@ class DetermineBasalAutoISF @Inject constructor(
                     }
                     if (lateFastRiseFactor < 1.0) {
                         val beforeLateFastRise = microBolus
+                        lateFastRiseApplied = lateFastRiseFactor
                         microBolus *= lateFastRiseFactor
                         val why = if (laterRiseAfterBoost)
                             "after UamBst/high-IOB IOB ${round(IOB, 2)}"
@@ -2767,6 +2770,27 @@ class DetermineBasalAutoISF @Inject constructor(
                             "SMB30 ${round(smbSum30Min, 2)}U"
                         rT.reason.append(" late FastRise $why: x${round(lateFastRiseFactor, 2)} ${round(beforeLateFastRise, 2)} -> ${round(microBolus, 2)} ")
                     }
+                }
+
+                // 2026-12-31, per explicit request: the walking brake on a late fast rise, see fastRiseWalkingFactor. It sits
+                // after the halving above on purpose. HpBudget and RiseRelief do not shrink that halving, they skip the whole
+                // block, so a branch inside it would be jumped over on the cycles that need it most.
+                val fastRiseWalkingExtra = fastRiseWalkingFactor(
+                    fastRise = fastRiseNow || postUamBstLate,
+                    bgMgdl = bg,
+                    iob = IOB,
+                    maxIob = profile.max_iob,
+                    steps60 = Steps60M,
+                    alreadyCutTo = lateFastRiseApplied
+                )
+                if (fastRiseWalkingExtra < 1.0 && microBolus > 0.0) {
+                    val beforeWalkingCut = microBolus
+                    microBolus *= fastRiseWalkingExtra
+                    stepCutDirect += (beforeWalkingCut - microBolus).coerceAtLeast(0.0)
+                    rT.reason.append(
+                        " FastRise walking (Steps60M ${Steps60M ?: 0}): x${round(FAST_RISE_WALKING_SHARE, 2)} of the full SMB, " +
+                            "${round(beforeWalkingCut, 2)} -> ${round(microBolus, 2)} "
+                    )
                 }
 
                 // Do not gate the final allowance on fastRiseNow: at the end of the Aug 8 event the raw
@@ -3114,3 +3138,49 @@ internal fun riseReliefWaivesLateFastRise(iob: Double, maxIob: Double): Boolean 
     if (maxIob <= 0.0) return true
     return iob < RISE_RELIEF_IOB_SHARE * maxIob
 }
+
+/**
+ * The walking brake on a late fast rise (2026-12-31, per explicit request): while a fast rise is running, glucose is over
+ * 8.0 mmol/L or the insulin on board is already over a share of max IOB, and more than [FAST_RISE_WALKING_STEPS_60] steps
+ * were counted in the last hour, the SMB is cut to [FAST_RISE_WALKING_SHARE] of its full size.
+ *
+ * This returns the extra factor to multiply by, not the share itself. [alreadyCutTo] is what the late fast-rise halving
+ * above already multiplied the SMB by, so the two together land on the share and never below it. A halving that already
+ * took the SMB under the share is left alone.
+ *
+ * 31 December Live 10:46-11:15 is the case this is for. 2.0 U of SMB went in between 8.5 and 11.4 mmol/L with 692 to 962
+ * steps counted in the hour, glucose peaked at 11.4 and then fell to 3.25. Both of the older steps cuts (HIGH STEPS and the
+ * low-steps fast-rise trim) were off for every one of those cycles, because `stepBrakesOff` was on from 10:46: it turns the
+ * steps cuts off on a fast rise over 8.0 mmol/L, which is this exact shape. So this cut is deliberately not gated on
+ * `stepBrakesOff`. It is the first rule here that uses a high step count to cut the loop's own SMB on a high, rather than
+ * to hold back a boost.
+ *
+ * The first burst of a rise is left alone on purpose. On 31 December 1.05 U went in at 10:23-10:27 with only 183 to 459
+ * steps in the hour, under the gate, and that burst was wanted.
+ *
+ * The hour window is coarse. At 10:43-10:50 the 5-minute count was already 0 while the hour still read 774, so the cut
+ * stays on for up to an hour after the walk stops. That is wanted here, because the sensitivity from a walk outlasts it.
+ */
+internal fun fastRiseWalkingFactor(
+    fastRise: Boolean,
+    bgMgdl: Double,
+    iob: Double,
+    maxIob: Double,
+    steps60: Int?,
+    alreadyCutTo: Double = 1.0,
+): Double {
+    if (!fastRise) return 1.0
+    if (bgMgdl <= 144.1 /* 8.0 mmol */ && iob <= FAST_RISE_WALKING_IOB_SHARE * maxIob) return 1.0
+    if ((steps60 ?: 0) <= FAST_RISE_WALKING_STEPS_60) return 1.0
+    if (alreadyCutTo <= FAST_RISE_WALKING_SHARE) return 1.0
+    return FAST_RISE_WALKING_SHARE / alreadyCutTo
+}
+
+/** The share of the full SMB that is left on a late fast rise while walking (see fastRiseWalkingFactor). */
+internal const val FAST_RISE_WALKING_SHARE = 0.30
+
+/** Steps in the last hour above which the walking brake holds (see fastRiseWalkingFactor). */
+internal const val FAST_RISE_WALKING_STEPS_60 = 500
+
+/** The share of max IOB above which the walking brake holds even under 8.0 mmol/L, as in the fast-rise tiers. */
+internal const val FAST_RISE_WALKING_IOB_SHARE = 0.12
