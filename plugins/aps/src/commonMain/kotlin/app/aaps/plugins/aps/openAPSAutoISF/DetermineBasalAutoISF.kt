@@ -992,9 +992,14 @@ internal fun afterFastRiseSmb(input: AfterFastRiseInput): SmbStepResult {
         if (!smb.isFinite() || smb <= 0.0) smb = 0.0
         return SmbStepResult(smb, reason.toString(), console.toString(), stepCut)
     }
-    if (input.riseReliefActive) {
+    // 2026-12-31, per explicit request: RiseRelief only waives this halving while the insulin on board is still
+    // low, see riseReliefWaivesLateFastRise.
+    if (input.riseReliefActive && riseReliefWaivesLateFastRise(input.iob, input.maxIob)) {
         reason.append(" late FastRise skipped (RiseRelief, HP2 ${twoDecimals(input.hypoPrediction2 ?: 0.0)}) ")
     } else {
+        if (input.riseReliefActive) {
+            reason.append(" RiseRelief held back, IOB ${twoDecimals(input.iob)} of ${twoDecimals(input.maxIob)} U ")
+        }
         val taper = lateFastRiseTaper(
             smb, input.fastRiseNow, input.iob, input.maxIob, input.cob, input.smbSum30, input.uamBoostRecent, input.riseHold, input.hp1Mmol
         )
