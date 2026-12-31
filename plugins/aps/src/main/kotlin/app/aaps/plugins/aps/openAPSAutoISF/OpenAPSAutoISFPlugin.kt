@@ -562,6 +562,36 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     private val uamBoostInsulinReqPct; get() = smb_delivery_ratio * 100
     private val enableSMB_EvenOn_OddOff_always; get() = preferences.get(BooleanKey.ApsAutoIsfSmbOnEvenTarget) // for profile target
     val iobThresholdPercent; get() = preferences.get(IntKey.ApsAutoIsfIobThPercent)
+
+    /**
+     * True while NightIobCeiling owns iobTH: 00:00 to 06:00, and not while the hour's step count says you are up and about
+     * (the same `recentSteps60Minutes >= 100` that block stands down on). See the NightIobCeiling block.
+     */
+    private fun nightIobThCeilingOwnsNow(): Boolean = isTimeBetween(0, 0, 6, 0) && recentSteps60Minutes < 100
+
+    /**
+     * Writes iobTH to [level], unless that would raise it while NightIobCeiling owns the window (2026-12-31, per explicit
+     * request). Then nothing is written and iobTH stays as it is.
+     *
+     * Before this, a boost raised iobTH to 70 and NightIobCeiling pulled it back in the same loop run, a second later.
+     * Measured on the live phone, 29 December 03:10 to 03:39: BMild fired at 03:10, 03:15 and 03:21 and NtCap answered each
+     * time, nine notes in half an hour. The raise never reached a dosing decision, because the APS calculation reads iobTH
+     * near the start of the run, well before either write. So this changes no insulin; it stops a write that was undone
+     * before anything could read it, and with it the pair of notes that made it look like a fight.
+     *
+     * One real difference: a tighter value another overnight block owns (TwilightTH15Acce's 15, say) used to be lost to the
+     * raise and come back as the night cap's 22. It now survives, which is the behaviour the NightIobCeiling block's own
+     * comment describes.
+     *
+     * Only for a write that raises iobTH, or may. A write that deliberately lowers it still goes straight to the preference.
+     */
+    private fun raiseIobTh(level: Int) {
+        if (nightIobThCeilingOwnsNow() && level > iobThresholdPercent) {
+            aapsLogger.debug(LTag.APS, "iobTH raise to $level% skipped: NightIobCeiling owns 00:00-06:00, iobTH stays $iobThresholdPercent%")
+            return
+        }
+        if (iobThresholdPercent != level) preferences.put(IntKey.ApsAutoIsfIobThPercent, level)
+    }
     private val exerciseMode; get() = SMBDefaults.exercise_mode
     private val highTemptargetRaisesSensitivity; get() = preferences.get(BooleanKey.ApsAutoIsfHighTtRaisesSens)
     val mgdlHalfBasalExerciseTarget; get() = preferences.get(UnitDoubleKey.ApsAutoIsfHalfBasalExerciseTarget) * if (profileFunction.getUnits() == GlucoseUnit.MMOL) GlucoseUnit.MMOLL_TO_MGDL else 1.0
@@ -868,7 +898,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 rxBus.send(EventNewNotification(NotificationUserMessage("MJ", Notification.URGENT)))
                 addGraphAnnouncement("MJ")
                 setBgAccelIsfWeight(0.35)
-                preferences.put(IntKey.ApsAutoIsfIobThPercent, 70)
+                raiseIobTh(70)
                 switchToLowAtSharedTier(evenOnSteroid = true)
                 setAutomationState("MJ", "MJ active")
                 addCarePortalNote("MJ active")
@@ -878,7 +908,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 sendSms("MJ dose 4+ days old")
                 switchToStandardAtSharedTier(evenOnSteroid = true)
                 setBgAccelIsfWeight(0.50)
-                preferences.put(IntKey.ApsAutoIsfIobThPercent, 70)
+                raiseIobTh(70)
                 setAutomationState("MJ", "NOMJremains")
                 addCarePortalNote("NOMJremains")
             }
@@ -1026,7 +1056,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 if (steroidsUseTierC()) restoreTierCAfterSteroids(always = true)
                 else switchProfileIfNeeded(preferences.get(StringKey.ApsAutoIsfSteroid100ProfileName))
                 sendSms("Steroids are ON.. press to turn OFF? 71_0.71", noteTag = true)
-                preferences.put(IntKey.ApsAutoIsfIobThPercent, 71)
+                raiseIobTh(71)
                 setBgAccelIsfWeight(0.71)
                 setAutomationState("Steroids", "Steroids Off")
                 addCarePortalNote("SteroidsOff", smsText = lastSmsText)
@@ -2585,7 +2615,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             aapsLogger.info(LTag.APS, "$automation: acceleration weight back to its baseline ${round(baselineAcce, 2)}")
         }
         if (preferences.get(IntKey.ApsAutoIsfIobThPercent) < REDUCTION_IOB_TH_RESTORE) {
-            preferences.put(IntKey.ApsAutoIsfIobThPercent, REDUCTION_IOB_TH_RESTORE)
+            raiseIobTh(REDUCTION_IOB_TH_RESTORE)
             aapsLogger.info(LTag.APS, "$automation: iobTH back to $REDUCTION_IOB_TH_RESTORE%")
         }
     }
@@ -7517,7 +7547,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             val p50block = when { p50b1->"1"; p50b2->"2"; p50b3->"3"; p50b4->"4"; else->null }
             if (p50block != null) {
                 setBgAccelIsfWeight(0.07)
-                preferences.put(IntKey.ApsAutoIsfIobThPercent, 50)
+                raiseIobTh(50)
                 setSmbDeliveryRatio(preferences.get(DoubleKey.ApsAutoIsfSmbDeliveryBaseline))   // restore delivery baseline: hypo protection must not
                                             // keep BolusGiven's strengthened SMB delivery
                 preferences.put(DoubleKey.ApsAutoIsfPpWeight, preferences.get(DoubleKey.ApsAutoIsfPpWeightNormal))   // restore ppWeight baseline
@@ -8104,7 +8134,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
 
                 if (ghBlock != null && ghExtraOk) {
                     setBgAccelIsfWeight(0.02)
-                    preferences.put(IntKey.ApsAutoIsfIobThPercent, 50)
+                    raiseIobTh(50)
                     val ghSmsText = "GentleHypoRisk [b$ghBlock]: g=${String.format("%.1f", g / 18.016)} d=${String.format("%.2f", d / 18.016)}" +
                         " UKFrawG=${ukfG?.let { String.format("%.1f", it / 18.016) } ?: "--"}" +
                         " UKFrawD1=${ukfD1?.let { String.format("%.2f", it / 18.016) } ?: "--"}" +
@@ -8307,7 +8337,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             && glucoseStatus.delta >= 0.0
         ) {
             val prevTh = iobThresholdPercent
-            preferences.put(IntKey.ApsAutoIsfIobThPercent, 70)
+            raiseIobTh(70)
             sendSms("iobTHfloor: iobTH ${prevTh}->70%", noteTag = true)
             addCarePortalNote("THfloor", smsText = lastSmsText)
             aapsLogger.debug(LTag.APS, "iobTHDaytimeFloor: restored iobTH $prevTh -> 70 (g=${String.format("%.1f", glucoseStatus.glucose / 18.016)}mmol)")
@@ -8333,7 +8363,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             val xBlock = when { xb1 -> "1"; xb2 -> "2"; xb3 -> "3"; else -> null }
             if (xBlock != null) {
                 setBgAccelIsfWeight(0.07)
-                preferences.put(IntKey.ApsAutoIsfIobThPercent, 50)
+                raiseIobTh(50)
                 applyCurrentProfileAt100("Extra50")
                 setAutomationState("LowBG", "50recent")
                 sendSms("Extra50% [b$xBlock]: g=${String.format("%.1f", g / 18.016)} d=${String.format("%.2f", d / 18.016)}", noteTag = true)
@@ -9376,7 +9406,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 preferences.put(StringKey.ApsAutoIsfActivityPrevRung, "")
                 preferences.put(StringKey.ApsAutoIsfActivityPrevLowRole, "")
                 setBgAccelIsfWeight(0.35)
-                preferences.put(IntKey.ApsAutoIsfIobThPercent, 70)
+                raiseIobTh(70)
                 sendSms("Activity 70_0.70 0.35 Acce${if (aoB4 && !(aoB1 || aoB2 || aoB3)) " (fast rise BG ${round(g / 18.0182, 1)})" else ""}", noteTag = true)
                 addCarePortalNote("ActOff", smsText = lastSmsText)   // careportal note (SMS-only before, so no careportal trail): logs the Activity 50% exit (TT cancel, profile 100, acce 0.35, iobTH 70)
                 markRun("ActivityOff")
@@ -9612,7 +9642,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 if (bBlock == "3") markRun("BolusGivenBg3")
                 sendSms("BolusGiven71 [b$bBlock]: g=${String.format(Locale.getDefault(), "%.1f", g / 18.016)} iobTH=$iobTH")
                 cancelCurrentTempTarget()
-                preferences.put(IntKey.ApsAutoIsfIobThPercent, 71)
+                raiseIobTh(71)
                 switchToStandardAtSharedTier(30)
                 setBgAccelIsfWeight(preferences.get(DoubleKey.ApsAutoIsfBgAccelWeightNormal))
                 addCarePortalNote("Giv-$bBlock")
@@ -10221,7 +10251,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 // 2026-11-30, per explicit request: a pending two-tier drop first, else a Set50 from a Steroid tier profile
                 if (!restoreSteroidDropAtUsual2(u2block, g)) restoreSet50SteroidAtUsual2(u2block, g)
             } else if (u2block != null) {
-                preferences.put(IntKey.ApsAutoIsfIobThPercent, 70)
+                raiseIobTh(70)
                 setBgAccelIsfWeight(0.50)
                 restoreSmbDeliveryBaselineUnlessBoostThisCycle()   // daytime "back to usual" recovery restores delivery baseline
                 preferences.put(DoubleKey.ApsAutoIsfPpWeight, preferences.get(DoubleKey.ApsAutoIsfPpWeightNormal))   // restore ppWeight baseline
@@ -10263,7 +10293,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 // Not 22:00-06:00 (2026-11-22, per explicit request): the night stays on the Low profile (OffHighProf,
                 // MJrecentCurrProfAcce, NightAcce, EveningTH), which otherwise switched straight back. The rest still applies.
                 switchCoff1ToStandard(ctBlock)
-                preferences.put(IntKey.ApsAutoIsfIobThPercent, 70)
+                raiseIobTh(70)
                 preferences.put(DoubleKey.ApsAutoIsfPpWeight, preferences.get(DoubleKey.ApsAutoIsfPpWeightNormal))
                 restoreSmbDeliveryBaselineUnlessBoostThisCycle()   // daytime recovery restores delivery baseline
                 setAutomationState("LowBG", "NO50rec")
@@ -10379,7 +10409,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 if ((isTimeBetween(22, 0, 6, 0) || (hpMj != null && hpMj < 5.0)) && !rescueActive) switchToLowAtSharedTier()
                 sendSms("MJ recent CurrProf Acce HP2=${hpMj?.let { String.format("%.1f", it) } ?: "--"}", noteTag = true)
                 setBgAccelIsfWeight(0.50)
-                preferences.put(IntKey.ApsAutoIsfIobThPercent, 70)
+                raiseIobTh(70)
                 aapsLogger.debug(LTag.APS, "MJrec ran with MJ=$mjForRecent")
                 addCarePortalNote("MJrec", smsText = lastSmsText)
                 markRun("MJrecentCurrProfAcce")
@@ -11737,7 +11767,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 // at BG 10.7-11.3 anyway, so the lower value only takes effect in the low-side evening
                 // cases where this automation already ran. The stacking itself is addressed by the
                 // escalating anti-stack trim in DetermineBasalAutoISF.kt.
-                preferences.put(IntKey.ApsAutoIsfIobThPercent, 45)
+                raiseIobTh(45)
                 // Profile switch now HP2-GATED rather than unconditional. Parking on the low/MJ-night
                 // profile from 20:00 was suppressing overnight corrections: the low profile's weaker
                 // basal/ISF persists all night once switched, and BasalUp (the only switch back to
@@ -12097,7 +12127,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 setAutomationState("Steroids", "Steroids Off")
                 switchToLowAtSharedTier(evenOnSteroid = true)
                 setBgAccelIsfWeight(preferences.get(DoubleKey.ApsAutoIsfBgAccelWeightNormal))
-                preferences.put(IntKey.ApsAutoIsfIobThPercent, 50)
+                raiseIobTh(50)
                 addCarePortalNote("Steps Steroids OFF")
                 markRun("StepsSteroidsOff")
             }
