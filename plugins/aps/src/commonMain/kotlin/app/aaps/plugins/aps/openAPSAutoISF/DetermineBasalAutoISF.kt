@@ -1149,6 +1149,14 @@ class DetermineBasalAutoISF(
     private var consoleError = mutableListOf<String>()
     private var consoleLog = mutableListOf<String>()
 
+    /** Replay experiment only; the app never sets this. See [IobCreditMode]. */
+    var iobCreditMode: IobCreditMode = IobCreditMode.Off
+
+    // The end of the fast-rise latch, in epoch milliseconds. 0 means no latch is running. Replay experiment only.
+    // This holds between loops only because the plugin keeps one instance. If the latch ever goes live, it belongs in
+    // the plugin's RunMarks with the other marks and should come in as a parameter, like uamBstMinutesAgo does.
+    private var iobCreditLatchedUntil: Long = 0L
+
     // Null means this loop did not reach the SMB stack check, so the saved start must stay as it is.
     var smbStackStartToStore: Long? = null
         private set
@@ -1634,7 +1642,30 @@ class DetermineBasalAutoISF(
         // PRED_SENS_CAP x the profile ISF. On 15 Nov evening (v3 Live) a curving-down BG fit pushed the AutoISF ISF to 21.7 mmol/U
         // (profile 4.0), the forecast crashed (minPredBG -16) and minGuardBG < threshold blocked SMBs while BG sat at 9-10.
         // Dosing (insulinReq and the worst-case checks) still uses sens.
-        val predSens = if (autoIsfMode) cappedPredSens(sens, profile.sens) else sens
+        val cappedSens = if (autoIsfMode) cappedPredSens(sens, profile.sens) else sens
+        val iobCreditFastRise = fastRiseNowDetected(
+            libreActive = libreActive,
+            bg = bg,
+            cob = meal_data.mealCOB,
+            delta = glucose_status.delta,
+            shortAvgDelta = glucose_status.shortAvgDelta,
+            rawDelta5Mgdl = rawDelta5Mgdl,
+            aapsDelta1Mgdl = aapsDelta1Mgdl,
+        )
+        iobCreditLatchedUntil = iobCreditLatchEnd(currentTime, iobCreditFastRise, iobCreditLatchedUntil)
+        val iobCreditLatched = currentTime < iobCreditLatchedUntil
+        val iobCreditOn = autoIsfMode && when (iobCreditMode) {
+            IobCreditMode.Off             -> false
+            IobCreditMode.FastRiseOnly    -> iobCreditFastRise
+            IobCreditMode.FastRiseLatched -> iobCreditLatched
+            IobCreditMode.Always          -> true
+        }
+        val predSens = if (iobCreditOn) max(cappedSens, profile.sens) else cappedSens
+        if (iobCreditOn && predSens != cappedSens)
+            consoleError.add(
+                "IobCredit: forecast ISF $cappedSens -> $predSens (profile), fastRise $iobCreditFastRise," +
+                    " latch ends in ${(iobCreditLatchedUntil - currentTime) / 60_000} min"
+            )
         val predSensCapped = predSens < sens
         if (predSensCapped) consoleError.add("predSens $predSens (AutoISF ISF $sens capped at ${PRED_SENS_CAP}x profile)")
         consoleError.add("CR: ${profile.carb_ratio}")
@@ -2648,14 +2679,7 @@ class DetermineBasalAutoISF(
                     val minuteOfDay = Instant.fromEpochMilliseconds(currentTime)
                         .toLocalDateTime(AppTimeZone.current())
                         .let { it.hour * 60 + it.minute }
-                    val fastRiseNow = libreActive &&
-                        bg > 6.0 * 18.0 &&
-                        bg < 12.0 * 18.0 &&
-                        meal_data.mealCOB <= 25.0 &&
-                        glucose_status.delta >= 0.25 * 18.0 &&
-                        glucose_status.shortAvgDelta >= 0.10 * 18.0 &&
-                        rawDelta5Mgdl >= 0.25 * 18.0 &&
-                        aapsDelta1Mgdl >= 0.25 * 18.0
+                    val fastRiseNow = iobCreditFastRise
                     val after = afterFastRiseSmb(
                         AfterFastRiseInput(
                             stepBrakesOff = stepBrakesOff,
@@ -2881,6 +2905,53 @@ internal const val PRED_SENS_CAP = 1.0
 
 /** The ISF the forecast and the hypo guard use: the AutoISF ISF, at most [PRED_SENS_CAP] times the profile ISF. */
 internal fun cappedPredSens(sens: Double, profileSens: Double): Double = min(sens, PRED_SENS_CAP * profileSens)
+
+/**
+ * A fast rise right now. The same test the SMB block used as a local `fastRiseNow`, lifted here so the forecast can
+ * use it too. All of it comes from this loop's inputs, so it can run before the forecast. Replay experiment only.
+ */
+internal fun fastRiseNowDetected(
+    libreActive: Boolean,
+    bg: Double,
+    cob: Double,
+    delta: Double,
+    shortAvgDelta: Double,
+    rawDelta5Mgdl: Double,
+    aapsDelta1Mgdl: Double,
+): Boolean = libreActive &&
+    bg > 6.0 * 18.0 &&
+    bg < 12.0 * 18.0 &&
+    cob <= 25.0 &&
+    delta >= 0.25 * 18.0 &&
+    shortAvgDelta >= 0.10 * 18.0 &&
+    rawDelta5Mgdl >= 0.25 * 18.0 &&
+    aapsDelta1Mgdl >= 0.25 * 18.0
+
+/**
+ * How long the fast-rise latch holds after the last fast-rise cycle, in minutes.
+ *
+ * The momentary [fastRiseNowDetected] test is too noisy to gate the forecast ISF with: on 31 December between 10:00 and
+ * 11:18 it went on and off four times, and one of those flips (11:01, raw 5 min delta 4.07 mg/dL against a 4.5 bar, with
+ * 8.62 either side) moved insulinReq by 1.8 U from one minute to the next. The latch keeps the gate on over such a gap.
+ * 30 minutes is about one insulin peak, by which time insulin given during the rise has largely acted.
+ */
+internal const val IOB_CREDIT_LATCH_MIN = 30
+
+/**
+ * The end of the fast-rise latch. A fast-rise cycle starts it again from now; any other cycle keeps what was stored, so
+ * the latch runs out [IOB_CREDIT_LATCH_MIN] minutes after the last fast rise. Replay experiment only.
+ */
+internal fun iobCreditLatchEnd(now: Long, fastRiseNow: Boolean, previous: Long): Long =
+    if (fastRiseNow) now + IOB_CREDIT_LATCH_MIN * 60_000L else previous
+
+/**
+ * Replay experiment, OFF in the app (nothing sets it but the replay harness), 2026-12-31.
+ * Off = the live rule. FastRiseOnly = only while [fastRiseNowDetected]. FastRiseLatched = from the first fast-rise
+ * cycle until [IOB_CREDIT_LATCH_MIN] minutes after the last one. Always = every cycle.
+ * It credits the insulin already on board at the weaker of the AutoISF ISF and the profile ISF, so stacked insulin is
+ * never taken to do less than the profile says. Sizing a new dose keeps the AutoISF ISF.
+ */
+enum class IobCreditMode { Off, FastRiseOnly, FastRiseLatched, Always }
 
 /** HP1 override: at most this much per SMB, and at most HP1_OVERRIDE_2H_U in 2 h (2026-11-15, see hp1OverrideDose). */
 internal const val HP1_OVERRIDE_DOSE_U = 0.1

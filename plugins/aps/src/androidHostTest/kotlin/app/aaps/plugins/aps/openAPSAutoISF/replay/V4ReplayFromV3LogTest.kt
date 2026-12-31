@@ -9,6 +9,7 @@ import app.aaps.core.interfaces.aps.OapsProfileAutoIsf
 import app.aaps.core.interfaces.aps.RT
 import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.DoubleKey
+import app.aaps.plugins.aps.openAPSAutoISF.IobCreditMode
 import app.aaps.plugins.aps.openAPSAutoISF.DetermineBasalAutoISF
 import app.aaps.plugins.aps.openAPSAutoISF.activityFactor
 import app.aaps.plugins.aps.openAPSAutoISF.hypoPrediction2Mmol
@@ -171,6 +172,13 @@ class V4ReplayFromV3LogTest : TestBaseWithProfile() {
 
     private fun run(cycles: List<V3Cycle>, db: Db, corrected: Boolean, notes: MutableSet<String>): List<CycleOut> {
         val sut = DetermineBasalAutoISF(profileUtil)
+        sut.iobCreditMode = when (System.getenv("AUTOISF_REPLAY_IOBCREDIT") ?: System.getProperty("AUTOISF_REPLAY_IOBCREDIT") ?: "off") {
+            "fastrise" -> IobCreditMode.FastRiseOnly
+            "latched"  -> IobCreditMode.FastRiseLatched
+            "always"   -> IobCreditMode.Always
+            else       -> IobCreditMode.Off
+        }
+        notes.add("iobCreditMode = ${sut.iobCreditMode}")
         val out = mutableListOf<CycleOut>()
         val v4Smbs = mutableListOf<Dose>()
         // The master's "T3 unrestricted" switch is not in the log lines, but v3 writes it in the reason when Tier 3 runs.
