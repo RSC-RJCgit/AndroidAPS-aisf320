@@ -112,3 +112,22 @@ fun fpuLowIobSlowFallAllows(glucoseMgdl: Double?, deltaMgdl: Double?, shortDelta
 
 /** Below this IOB, in U, a slowly falling BG of 6.0 mmol or more lets a protein/fat part go (see fpuLowIobSlowFallAllows). */
 const val FPU_LOW_IOB_U = 1.0
+
+/**
+ * How much of a protein/fat part goes in at its own check, read from the glucose then (2026-12-31, per explicit request).
+ *
+ * Under 9.0 mmol/L only half the part goes in. The glucose checks above let a part go from 5.5 mmol while rising, so a part
+ * can land well before the meal has shown itself. Half of it then waits instead of all of it going in.
+ *
+ * The held half is not dropped. It joins what the insulinReq cap holds back, so it is checked again in 10 minutes or carried
+ * to the next part, the same way the walking cut has been held since 2026-11-28. A meal that does rise past 9.0 still gets
+ * its units, one part later. A meal that never rises lets them run out at the end of the series, with the usual note.
+ *
+ * A missing reading leaves the part whole. The caller stops on a missing or stale reading of its own before reaching this,
+ * so it is only called with a real one.
+ */
+fun fpuBelowNineFactor(glucoseMgdl: Double?): Double =
+    if (glucoseMgdl != null && glucoseMgdl < 162.1 /* 9.0 mmol */) FPU_BELOW_NINE_SHARE else 1.0
+
+/** The share of a protein/fat part that goes in while BG is under 9.0 mmol/L (see fpuBelowNineFactor). */
+const val FPU_BELOW_NINE_SHARE = 0.5

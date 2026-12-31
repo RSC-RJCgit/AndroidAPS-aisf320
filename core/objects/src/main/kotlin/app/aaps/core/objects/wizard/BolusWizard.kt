@@ -2496,9 +2496,14 @@ class BolusWizard @Inject constructor(
             val carriedNote = if (carried >= pumpStep / 2.0) " Includes ${decimalFormatter.to2Decimal(carried * icFactor)}U carried from an earlier part." else ""
             val sizedDose = partDose * icFactor
             val walkFactor = walkingFactorNow()
-            val iobAdjustedDose = Round.roundTo(sizedDose * walkFactor, pumpStep)
+            val walkedDose = Round.roundTo(sizedDose * walkFactor, pumpStep)
+            // 2026-12-31, per explicit request: under 9.0 mmol only half the part goes in now, see fpuBelowNineFactor. The
+            // other half is held with the walking cut and the insulinReq remainder below, not dropped.
+            val belowNineFactor = fpuBelowNineFactor(gs?.glucose)
+            val iobAdjustedDose = Round.roundTo(walkedDose * belowNineFactor, pumpStep)
             // 2026-11-28, per explicit request: the walking cut is held (checked again with what the cap leaves), no longer dropped
-            val walkingNote = if (walkFactor < 1.0) " ${delayedDoseWalkingLevel(walkFactor)} (steps): dose x$walkFactor, ${decimalFormatter.to2Decimal(max(0.0, sizedDose - iobAdjustedDose))}U held." else ""
+            val walkingNote = if (walkFactor < 1.0) " ${delayedDoseWalkingLevel(walkFactor)} (steps): dose x$walkFactor, ${decimalFormatter.to2Decimal(max(0.0, sizedDose - walkedDose))}U held." else ""
+            val belowNineNote = if (belowNineFactor < 1.0) " BG under 9.0 mmol: dose x$belowNineFactor, ${decimalFormatter.to2Decimal(max(0.0, walkedDose - iobAdjustedDose))}U held." else ""
             // 2026-11-20, per explicit request: protein/fat parts take the full insulinReq cap, not half the gap; what the cap
             // leaves is checked again in 10 minutes as before (capRemaining below)
             // 2026-11-29, per explicit request: the cap stays while Delta or SDelta is below zero (see fpuCapWaiverAllowed)
@@ -2522,7 +2527,7 @@ class BolusWizard @Inject constructor(
                 eventType = TE.Type.CORRECTION_BOLUS
                 insulin = thisDose
                 notes = "Delayed $label dose"
-                val calculation = followUpCalculation(timestamp, "Delayed $label dose", dose, iobBaseline, liveIob, thisDose, "${if (capWaived) "Dose without insulinReq cap (BG >= 6.5, HP1 >= 6.0)" else "Dose after insulinReq cap"}; ${decimalFormatter.to2Decimal(capRemaining)}U remains pending from this part.$walkingNote$icNote$carriedNote", useIobRise = false)
+                val calculation = followUpCalculation(timestamp, "Delayed $label dose", dose, iobBaseline, liveIob, thisDose, "${if (capWaived) "Dose without insulinReq cap (BG >= 6.5, HP1 >= 6.0)" else "Dose after insulinReq cap"}; ${decimalFormatter.to2Decimal(capRemaining)}U remains pending from this part.$walkingNote$belowNineNote$icNote$carriedNote", useIobRise = false)
                 uel.log(
                     action = Action.BOLUS,
                     source = if (quickWizard) Sources.QuickWizard else Sources.WizardDialog,
