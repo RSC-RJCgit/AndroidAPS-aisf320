@@ -1052,9 +1052,13 @@ class PrepareGraphDataRunner(
             cob / 12.0
     }
 
-    // The stored target is the loop target in mg/dL. Shown in the user's units, with boost and the IOB threshold.
+    // The middle of the SMB offset band, in the user's units, with boost and the IOB threshold. 2027-01-01, per explicit
+    // request: this used to print row.targetMgdl, the loop target, which a temp target moves and which is a different
+    // number from the offset band the label names. Rows written before the master sent the offset have 0.0, and those
+    // still fall back to the loop target so an old row is not blank.
     private fun statusTargetLine(row: AIV): String {
-        val target = if (row.targetMgdl == 0.0) "--" else oneDecimal(profileUtil.fromMgdlToUnits(row.targetMgdl))
+        val offsetMgdl = if (row.targetBgOffsetMgdl != 0.0) row.targetBgOffsetMgdl else row.targetMgdl
+        val target = if (offsetMgdl == 0.0) "--" else oneDecimal(profileUtil.fromMgdlToUnits(offsetMgdl))
         val boost = if (preferences.get(BooleanKey.ApsAutoIsfUamBoostEnabled)) "On" else "Off"
         val th = preferences.get(IntKey.ApsAutoIsfIobThPercent)
         return "targetOffset= $target  Boost= $boost  TH=$th%"

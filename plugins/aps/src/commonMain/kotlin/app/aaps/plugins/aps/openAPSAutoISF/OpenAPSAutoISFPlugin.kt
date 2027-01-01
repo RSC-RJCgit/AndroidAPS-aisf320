@@ -1446,6 +1446,7 @@ open class OpenAPSAutoISFPlugin(
                 ukfRawBgl = ukfRawBgl,
                 iobThEffective = iobThEffective,
                 targetMgdl = targetMgdl,
+                targetBgOffsetMgdl = determineBasalAutoISF.lastTargetBgOffsetMgdl,
                 uamCarbImpact = determineBasalAutoISF.uamCarbImpactToStore,
                 smbDeliveryRatio = smb_delivery_ratio,
                 acceIsfWeight = bgAccel_ISF_weight,
@@ -9045,6 +9046,9 @@ open class OpenAPSAutoISFPlugin(
         rt.reason.append("bg_acce: ${round(factors.bgAcceleration, 2)} ;")
         rt.reason.append("SMB delivery ratio: ${round(smbDeliveryRatio, 2)} ;")
         rt.reason.append("iobThEffectiveU: ${round(iobThEffective, 2)} ;")
+        // 2027-01-01, per explicit request: a client cannot work the offset band out for itself, so the master sends it.
+        // The v3 app has written this for a while and its clients read it the same way.
+        rt.reason.append("targetBgOffset: ${round(determineBasalAutoISF.lastTargetBgOffsetMgdl, 1)} ;")
         rt.reason.append("FslCalSlope: ${round(fslCalSlope, 2)} ;")
         rt.reason.append("AcceIsfWeight: ${round(acceIsfWeight, 2)} ;")
         rt.reason.append("ppIsfWeight: ${round(ppIsfWeight, 2)} ;")

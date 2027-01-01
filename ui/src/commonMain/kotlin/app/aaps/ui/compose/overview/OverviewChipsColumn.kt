@@ -153,7 +153,10 @@ fun OverviewChipsColumn(
                 onDoubleClick = onSensitivityChipDoubleClick,
                 modifier = Modifier.weight(1f)
             )
-            if (!LocalHideGraphModeChips.current) GraphModeChips()
+            // 2027-01-01, per explicit request: where the S/D/U control sits on the launch bar instead of here, the row
+            // still says which mode the graphs are in, as Spl, Ups or Det. The launch bar button shows the mode a tap
+            // would pick next, so on its own it does not tell you where you are now.
+            if (LocalHideGraphModeChips.current) GraphModeTag() else GraphModeChips()
         }
     }
 }
@@ -427,6 +430,23 @@ internal fun applyGraphMode(preferences: Preferences, mode: String) {
  * 2026-12-19), and at the end of the sensitivity row in portrait. The current graph mode is selected and a tap goes
  * straight to that mode. This device only.
  */
+/** The graph mode the app is in now, as a short word, for the row that has no S/U/D chips (2027-01-01, per explicit request). */
+@Composable
+private fun GraphModeTag() {
+    if (LocalInspectionMode.current) return
+    val text = when (graphModeLetter()) {
+        "S"  -> stringResource(UiStrings.graph_mode_simple_tag)
+        "U"  -> stringResource(UiStrings.graph_mode_upstream_tag)
+        else -> stringResource(UiStrings.graph_mode_detailed_tag)
+    }
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+}
+
 @Composable
 internal fun GraphModeChips() {
     if (LocalInspectionMode.current) return

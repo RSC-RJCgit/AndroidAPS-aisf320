@@ -27,6 +27,12 @@ data class AIV(
     val iobThEffective: Double = 0.0,
     /** Target glucose for this loop, mg/dL. 0 means this row was stored before the column existed. */
     val targetMgdl: Double = 0.0,
+    /**
+     * The middle of the SMB offset band in mg/dL: the profile target plus the offset, capped at 126 mg/dL. This is not the
+     * loop target, which a temp target moves. 0.0 when the row predates this field or came from a master that does not send
+     * it (2027-01-01, per explicit request).
+     */
+    val targetBgOffsetMgdl: Double = 0.0,
     /** Unannounced meal, in grams. 0 means none, or the row is old. */
     val uamCarbImpact: Double = 0.0,
     /** SMB delivery ratio in force for this loop. */

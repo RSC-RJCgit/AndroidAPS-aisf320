@@ -189,11 +189,14 @@ fun OverviewScreen(
         graphViewModel.graphSyncLog("overviewShown", "overview screen shown")
         onDispose { graphViewModel.graphSyncLog("overviewGone", "overview screen removed") }
     }
-    // 2026-11-27, per explicit request: every app start opens the graphs in Simple (loop phone, Virtual and clients); D/S/U still
-    // switch until the next start
+    // 2027-01-01, per explicit request: an app start now opens the graphs in the mode you last picked, not always in Simple.
+    // The pick is kept in StringNonKey.ApsAutoIsfGraphModeChosen and survives a restart. Blank means you have not picked one
+    // yet, and then Simple is still the opening mode, as it was from 2026-11-27. D/S/U keep switching while the app runs.
     if (!simpleGraphsChosenAtAppStart) {
         simpleGraphsChosenAtAppStart = true
-        if (!preferences.get(BooleanNonKey.ApsAutoIsfSimpleGraphs)) preferences.put(BooleanNonKey.ApsAutoIsfSimpleGraphs, true)
+        val chosenAtStart = preferences.get(StringNonKey.ApsAutoIsfGraphModeChosen)
+        if (chosenAtStart.isNotEmpty()) applyGraphMode(preferences, chosenAtStart)
+        else if (!preferences.get(BooleanNonKey.ApsAutoIsfSimpleGraphs)) preferences.put(BooleanNonKey.ApsAutoIsfSimpleGraphs, true)
         // 2026-12-03, per explicit request: every app start turns large mode on; a long press on the launch bar grip still
         // turns it off until the next start
         if (!preferences.get(BooleanNonKey.QuickLaunchLargeButtons)) preferences.put(BooleanNonKey.QuickLaunchLargeButtons, true)
@@ -211,8 +214,20 @@ fun OverviewScreen(
             if (!preferences.get(BooleanNonKey.ApsAutoIsfSimpleGraphs))
                 preferences.put(BooleanNonKey.ApsAutoIsfSimpleGraphs, true)
         }
+        // 2027-01-01, per explicit request: coming back to the overview puts the mode you picked back on. Without this the
+        // ON_PAUSE write below was never undone while the screen stayed composed, so the graphs came back in Simple even
+        // though the launch bar letter was right. GraphsSection only restores when the layout changes, which a portrait to
+        // portrait return never does.
+        fun restoreChosenMode() {
+            val chosen = preferences.get(StringNonKey.ApsAutoIsfGraphModeChosen)
+            if (chosen.isNotEmpty()) applyGraphMode(preferences, chosen)
+        }
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE) selectSimpleMode()
+            when (event) {
+                Lifecycle.Event.ON_PAUSE  -> selectSimpleMode()
+                Lifecycle.Event.ON_RESUME -> restoreChosenMode()
+                else                      -> Unit
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {

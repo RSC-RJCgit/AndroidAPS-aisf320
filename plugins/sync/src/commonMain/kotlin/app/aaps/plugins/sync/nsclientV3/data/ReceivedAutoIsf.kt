@@ -9,6 +9,7 @@ private val sDeltaRegex = Regex("""\bSDelta:\s*(-?[0-9.]+)""")
 private val lDeltaRegex = Regex("""\bLDelta:\s*(-?[0-9.]+)""")
 private val smbDeliveryRatioRegex = Regex("""SMB delivery ratio:\s*([0-9.]+)""")
 private val iobThEffectiveRegex = Regex("""iobThEffectiveU:\s*([0-9.]+)""")
+private val targetBgOffsetRegex = Regex("""targetBgOffset:\s*(-?[0-9.]+)""")
 private val acceIsfWeightRegex = Regex("""AcceIsfWeight:\s*([0-9.]+)""")
 private val ppIsfWeightRegex = Regex("""ppIsfWeight:\s*([0-9.]+)""")
 private val fslCalSlopeRegex = Regex("""FslCalSlope:\s*([0-9.]+)""")
@@ -60,6 +61,7 @@ internal fun receivedAutoIsfRow(
         ukfRawBgl = rt.autoIsfUkfRawBgl ?: 0.0,
         iobThEffective = firstNumber(iobThEffectiveRegex, reason) ?: rt.autoIsfIobThEffective ?: 0.0,
         targetMgdl = firstNumber(targetMgdlRegex, reason) ?: rt.targetBG ?: 0.0,
+            targetBgOffsetMgdl = firstNumber(targetBgOffsetRegex, reason) ?: 0.0,
         uamCarbImpact = firstNumber(uamCarbImpactRegex, reason) ?: rt.autoIsfUamCarbImpact ?: 0.0,
         smbDeliveryRatio = firstNumber(smbDeliveryRatioRegex, reason) ?: rt.autoIsfSmbDeliveryRatio ?: 0.0,
         acceIsfWeight = firstNumber(acceIsfWeightRegex, reason) ?: 0.0,
