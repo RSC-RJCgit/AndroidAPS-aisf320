@@ -55,6 +55,7 @@ internal object RunMark {
     const val MJ_RECENT = "MJrecentCurrProfAcce"
     const val MJ2_OLD = "MJ2old"
     const val MJ3_OLD = "MJ3old"
+    const val MJ4_OLD = "MJ4old"
     const val MJ_OFF = "MJoff"
     const val EARLY_DAWN = "EarlyDawnSlowRise"
     const val EVENING_IOB_CEILING = "EveningIobCeiling"

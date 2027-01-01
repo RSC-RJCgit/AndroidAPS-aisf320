@@ -2,22 +2,44 @@ package app.aaps.plugins.aps.openAPSAutoISF
 
 import kotlin.math.roundToInt
 
-// 2026-12-31, per explicit request (same as 3426): the one-shot test states MJ4, MJ5 and MJ6 are gone, with the blocks that
+// 2026-12-31, per explicit request (same as 3426): the one-shot test states MJ5 and MJ6 are gone, with the blocks that
 // cleared each of them. Every MJ state but NOMJremains is now a real one, so a gate can read `!NOMJremains`.
+//
+// 2027-01-01, per explicit request (same as 3426): MJ4 is back, as the fourth day of the cycle rather than a test state,
+// and nothing clears a leftover state any more. MJ5 and MJ6 are never set, by code or by hand, so there was nothing left
+// for the clearing block to find.
 
-/** True while MJ holds one of the removed test states, so the plugin can put it back to NOMJremains. */
-internal fun mjStateWasRemoved(state: String): Boolean = state == "MJ4" || state == "MJ5" || state == "MJ6"
-
-// Leaves MJ3. Block 1 is 12:00 until 21:04 when glucose is at least 10.5 mmol.
-// Block 2 is midnight until 01:00 with no glucose check. Returns the block name, or null.
-internal fun mjOffBlock(ready: Boolean, mj3: Boolean, minuteOfDay: Int, bg: Double, afterMoreMj: Boolean = false): String? {
-    if (!ready || !mj3) return null
+/**
+ * Leaves MJ3 or MJ4. Block 1 is 12:00 until 21:04 when glucose is at least 10.5 mmol, from either state. Block 2 is
+ * midnight until 00:30, from MJ4 only. Block 3 is the MoreMJ rule, from MJ3 only. Returns the block name, or null.
+ *
+ * 2027-01-01, per explicit request (same as 3426): MJ4 now sits between MJ3 and the end of the cycle, which the two timed
+ * blocks had to be told apart for.
+ *  - Block 1 still fires from MJ3, so a cycle that has already run high enough in the day ends on day 3 as it did before,
+ *    and the MJ4 day only happens when the cycle was still running at midnight.
+ *  - Block 2 had to move to MJ4 and lose the second half of its window. Reading MJ3 over 00:00-01:00, it ended the cycle
+ *    at 00:00 on day 4, half an hour before [mj4OldShouldFire] could set MJ4, so the MJ4 day could never have happened.
+ *    Reading MJ4 over the same window is no better: MJ4 is set at 00:35 and this block, still open, would clear it in the
+ *    same loop run. Closing at 00:30, before MJ4's own window opens, keeps the two apart, and MJ4 then ends at the NEXT
+ *    midnight.
+ *  - Block 3 stays on MJ3. It is about an MJ3 that MoreMJ set, which the caller's stored time records, so it has no
+ *    meaning for MJ4.
+ */
+internal fun mjOffBlock(
+    ready: Boolean,
+    mj3: Boolean,
+    minuteOfDay: Int,
+    bg: Double,
+    afterMoreMj: Boolean = false,
+    mj4: Boolean = false,
+): String? {
+    if (!ready || (!mj3 && !mj4)) return null
     val daytime = minuteInWindow(minuteOfDay, 12 * 60, 21 * 60 + 4) && bg >= 189.2
-    val midnight = minuteInWindow(minuteOfDay, 0, 60)
+    val midnight = mj4 && minuteInWindow(minuteOfDay, 0, 30)
     return when {
         daytime -> "1"
         midnight -> "2"
-        afterMoreMj -> "3"
+        afterMoreMj && !mj4 -> "3"
         else -> null
     }
 }
@@ -45,6 +67,17 @@ internal fun mj2OldShouldFire(ready: Boolean, mjActive: Boolean, minuteOfDay: In
 // Advances MJ from MJ2 to MJ3 between 01:05 and 02:05.
 internal fun mj3OldShouldFire(ready: Boolean, mj2: Boolean, minuteOfDay: Int): Boolean =
     ready && mj2 && minuteInWindow(minuteOfDay, 1 * 60 + 5, 2 * 60 + 5)
+
+/**
+ * Advances MJ from MJ3 to MJ4 between 00:35 and 00:45, the fourth day of the cycle (2027-01-01, per explicit request,
+ * same as 3426).
+ *
+ * MJ4 carries MJ3's behaviour for one more day. Every gate that asks whether a cycle is running reads "any state but
+ * NOMJremains", so MJ4 is in that window with nothing to add. The narrow gates stay as they are: the Standard tier A hold
+ * is "MJ active" and "MJ2" only, so MJ4 gives the role back exactly as MJ3 does.
+ */
+internal fun mj4OldShouldFire(ready: Boolean, mj3: Boolean, minuteOfDay: Int): Boolean =
+    ready && mj3 && minuteInWindow(minuteOfDay, 0 * 60 + 35, 0 * 60 + 45)
 
 // True when the low-profile switch should run. The accel weight and IOB threshold still change
 // when this is false, as long as [mjRecentShouldTune] is true.

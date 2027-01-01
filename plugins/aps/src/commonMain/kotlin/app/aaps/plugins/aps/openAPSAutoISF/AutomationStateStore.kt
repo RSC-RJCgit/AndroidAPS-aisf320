@@ -119,7 +119,8 @@ internal val requiredAutomationStates: Map<String, RequiredAutomationState> = ma
     // 2026-12-31, per explicit request (same as 3426): MJ4, MJ5 and MJ6 are gone. They were one-shot test states and they made
     // "MJ is on" mean two different things. Now every value but NOMJremains is a real MJ state, so a gate can read
     // `!NOMJremains`. A value left over on the phone is cleared by the plugin, because this map only ever adds values.
-    "MJ" to RequiredAutomationState(listOf("NOMJremains", "MJ active", "MJ2", "MJ3"), "NOMJremains"),
+    // 2027-01-01, per explicit request (same as 3426): MJ4 is the fourth day of the cycle. See [mj4OldShouldFire].
+    "MJ" to RequiredAutomationState(listOf("NOMJremains", "MJ active", "MJ2", "MJ3", "MJ4"), "NOMJremains"),
     "Steroids" to RequiredAutomationState(listOf("Steroids Off", "SteroidsON"), "Steroids Off"),
     "LowBG" to RequiredAutomationState(listOf("50recent", "NO50rec"), "NO50rec"),
     "AlarmHypo" to RequiredAutomationState(listOf("AlarmRecent", "NoAlarmRecent"), "NoAlarmRecent"),
