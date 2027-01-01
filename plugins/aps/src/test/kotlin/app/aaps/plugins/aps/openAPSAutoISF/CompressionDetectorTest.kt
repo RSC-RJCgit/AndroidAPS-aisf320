@@ -90,9 +90,11 @@ class CompressionDetectorTest {
         assertThat(CompressionDetector.suspect(series(listOf(150.0, 150.0, 100.0)))).isNull()
     }
 
-    @Test fun theHoursAre2230To0800() {
-        assertThat(CompressionDetector.inHours(22 * 60 + 29)).isFalse()
-        assertThat(CompressionDetector.inHours(22 * 60 + 30)).isTrue()
+    @Test fun theHoursAre2100To0800() {
+        assertThat(CompressionDetector.inHours(20 * 60 + 59)).isFalse()
+        assertThat(CompressionDetector.inHours(21 * 60)).isTrue()
+        // The 1 Jan miss: the raw drop ran out before the old 22:30 start.
+        assertThat(CompressionDetector.inHours(22 * 60 + 25)).isTrue()
         assertThat(CompressionDetector.inHours(3 * 60)).isTrue()
         assertThat(CompressionDetector.inHours(7 * 60 + 59)).isTrue()
         assertThat(CompressionDetector.inHours(8 * 60)).isFalse()

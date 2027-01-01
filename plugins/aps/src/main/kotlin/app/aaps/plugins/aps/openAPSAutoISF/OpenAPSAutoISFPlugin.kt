@@ -1430,6 +1430,13 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     private fun dayTierBFloorOff(bgMgdl: Double) {
         if (!preferences.get(BooleanKey.ApsAutoIsfDayTierBFloorActive)) return
         if (reductionHolds(false, "day tier B floor off")) return
+        // 2027-01-01, per explicit request: applySharedRoleRung returns as soon as the switch is requested, and the role
+        // names are written later, by the effective-profile event. This function runs in the same cycle, right after the
+        // one that arms the floor, so without this it reads the roles the floor has just left and stands the floor down
+        // every time it arms. Live 1 Jan: the floor set at 16:05:59.537 and stood itself down at 16:05:59.906, which left
+        // the roles at tier B with nothing able to release them, because the arming path only raises from tier A. Wait a
+        // cycle for the write to land instead. See [PENDING_PROFILE_WRITE_MS].
+        if (dateUtil.now() - lastWrittenProfileAt < PENDING_PROFILE_WRITE_MS) return
         val raisedLow = preferences.get(StringKey.ApsAutoIsfLowProfileName)
         val raisedStandard = preferences.get(StringKey.ApsAutoIsfStandardProfileName)
         // 2026-12-24, per explicit request: the floor only puts roles back while the tier it set is still the one in
@@ -8995,8 +9002,12 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             addCarePortalNote("STCOf", smsText = lastSmsText) // 5 chars -- no Graph4NoteLabel truncation collision, see that file
         }
 
-        applyDayTierBFloor(glucoseStatus.glucose, glucoseStatus.shortAvgDelta, glucoseStatus.longAvgDelta)
+        // 2027-01-01, per explicit request: the release runs before the arming, not after it. Run the other way round, the
+        // release read the roles the arming had just asked to change and stood the floor down in the same cycle. The guard
+        // inside dayTierBFloorOff covers a switch written by any other rule; this order keeps the floor from doing it to
+        // itself, which is the case that happened.
         dayTierBFloorOff(glucoseStatus.glucose)
+        applyDayTierBFloor(glucoseStatus.glucose, glucoseStatus.shortAvgDelta, glucoseStatus.longAvgDelta)
 
         // --- NightFrSkip: one-shot 1–2 cycle FastRise skip inside the 00:30-04:00 0.6U/10min cap ---
         // 4 Sep 2026 03:40-04:02: BG 6.4→8.0 while FastRise 750 chopped Req 0.77-1.11 to 0.05 SMB every
