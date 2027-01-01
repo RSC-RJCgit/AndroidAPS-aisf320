@@ -26,7 +26,7 @@ internal fun mjOffAfterMoreMjDue(now: Long, moreMjMj3At: Long, low6hMgdl: Double
 internal fun isMjNight(minuteOfDay: Int): Boolean = minuteOfDay >= 22 * 60 || minuteOfDay < 6 * 60
 
 // The notes that change the MJ state (button, List 1 codes, MJ2old/MJ3old, MJoff, MoreMJ). "MJrec" and "MJtA" do not.
-private val MJ_STATE_NOTES = setOf("MJ active", "NOMJremains", "MJ2", "MJ3", "MJs2", "MJs3", "MJsAc", "MJsNO", "MoreMJ", "MoreMJ2")
+private val MJ_STATE_NOTES = setOf("MJ active", "NOMJremains", "MJ2", "MJ3", "MJ4", "MJs2", "MJs3", "MJsAc", "MJsNO", "MoreMJ", "MoreMJ2")
 
 /**
  * 2026-12-15, per explicit request: when MJ3 runs but its start time is not saved (MoreMJ ran on an older build, 15 Dec 06:00),

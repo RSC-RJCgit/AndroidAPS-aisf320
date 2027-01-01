@@ -4720,17 +4720,24 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     /**
      * True while an MJ cycle runs, which is every MJ state but NOMJremains (2026-12-31, per explicit request).
      *
-     * One cycle is about three days: "MJ active" on the first, "MJ2" from 02:10-03:10 the next morning, "MJ3" from
-     * 01:05-02:05 the morning after, and MJoff ends it. Before this, the boost automations read "MJ active" only, so for
-     * two of those three days the profile ladder refused to step up because MJ said you were sensitive, while the boosts
-     * were free to fire extra insulin on a rise. The two halves now use the same window.
+     * One cycle is about four days (2027-01-01, per explicit request; it was three before MJ4):
      *
-     * The one-shot test states MJ4, MJ5 and MJ6 are gone, which is what lets this read `!NOMJremains`. A value left over on
-     * the phone is cleared by [clearRemovedMjStates].
+     *  - day 1: "MJ active", set by the button or a List 1 code.
+     *  - day 2: "MJ2" from 02:10-03:10, by [readyToRun] key "MJ2old".
+     *  - day 3: "MJ3" from 01:05-02:05, by key "MJ3old".
+     *  - day 4: "MJ4" from 00:35-00:45, by key "MJ4old". MJ4 carries MJ3's behaviour for one more day.
+     *  - MJoff ends it, from MJ3 or MJ4.
+     *
+     * Before this, the boost automations read "MJ active" only, so for most of the cycle the profile ladder refused to step
+     * up because MJ said you were sensitive, while the boosts were free to fire extra insulin on a rise. The two halves now
+     * use the same window, and MJ4 joins it by being a value other than NOMJremains, with nothing else to change.
+     *
+     * The one-shot test states MJ5 and MJ6 are gone, which is what lets this read `!NOMJremains`. Neither is ever set, so
+     * nothing has to put a phone back from them.
      */
     private fun mjCycleOn(): Boolean = !checkAutomationState("MJ", "NOMJremains")
 
-    /** True while MJ is "MJ active", "MJ2" or "MJ3". The same window as [mjCycleOn] now that the test states are gone. */
+    /** True while MJ is "MJ active", "MJ2", "MJ3" or "MJ4". The same window as [mjCycleOn], so MJ4 is in it too. */
     private fun mjTierLimitOn(): Boolean = mjCycleOn()
 
     /** The letter of [name]: 0 = A, 1 = B, 2 = C, on the Standard ladder first, then the Low ladder. -1 when on neither. */
@@ -4903,11 +4910,14 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     private data class RequiredAutomationState(val values: List<String>, val defaultValue: String? = null)
 
     private val REQUIRED_AUTOMATION_STATES: Map<String, RequiredAutomationState> = mapOf(
-        // 2026-12-31, per explicit request: MJ4, MJ5 and MJ6 are gone. They were one-shot test states, each setting itself back
-        // to NOMJremains, and they made "MJ is on" mean two different things. Now every value but NOMJremains is a real MJ
-        // state, so a gate can read `!NOMJremains`, see [mjCycleOn]. A value left over on the phone is cleared by
-        // [clearRemovedMjStates], because this map only ever adds values, never removes them.
-        "MJ" to RequiredAutomationState(listOf("NOMJremains", "MJ active", "MJ2", "MJ3"), defaultValue = "NOMJremains"),
+        // 2026-12-31, per explicit request: MJ5 and MJ6 are gone. They were one-shot test states, each setting itself back to
+        // NOMJremains, and they made "MJ is on" mean two different things. Now every value but NOMJremains is a real MJ state,
+        // so a gate can read `!NOMJremains`, see [mjCycleOn]. Nothing puts a phone back from MJ5 or MJ6, because neither is
+        // ever set: no code writes them and they were only ever reached by hand.
+        //
+        // 2027-01-01, per explicit request: MJ4 is back, no longer as a test state but as the fourth day of the cycle. See
+        // [mjCycleOn] for the days and the times.
+        "MJ" to RequiredAutomationState(listOf("NOMJremains", "MJ active", "MJ2", "MJ3", "MJ4"), defaultValue = "NOMJremains"),
         "Steroids" to RequiredAutomationState(listOf("Steroids Off", "SteroidsON"), defaultValue = "Steroids Off"),
         "LowBG" to RequiredAutomationState(listOf("50recent", "NO50rec"), defaultValue = "NO50rec"),
         // Added 2026-08-28: LowBG=50recent is written by six different places (both Alarm hypo tiers,
@@ -4968,24 +4978,6 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
 
     private fun ensureRequiredAutomationStatesDeclared() {
         REQUIRED_AUTOMATION_STATES.forEach { (stateName, required) -> ensureStateDeclared(stateName, required) }
-        clearRemovedMjStates()
-    }
-
-    /**
-     * Puts MJ back to NOMJremains while it holds one of the removed test states (2026-12-31, per explicit request).
-     *
-     * MJ4, MJ5 and MJ6 were taken out of [REQUIRED_AUTOMATION_STATES], and the blocks that set each of them back to
-     * NOMJremains were taken out with them. [ensureStateDeclared] only ever adds values to a state's list and never removes
-     * one, so the three are still selectable on a phone that has run an older build, and a phone could be sitting in one of
-     * them right now. Without this, [mjCycleOn] would read true for ever and the boost automations would stay off with
-     * nothing to say why. Runs at the start of each loop run, with the rest of the state bootstrap.
-     */
-    private fun clearRemovedMjStates() {
-        val current = automationStateService.getState("MJ")
-        if (current != "MJ4" && current != "MJ5" && current != "MJ6") return
-        if (!automationStateService.getStateValues("MJ").contains("NOMJremains")) return
-        automationStateService.setState("MJ", "NOMJremains")
-        aapsLogger.info(LTag.APS, "MJ was \"$current\", a state that is gone -- put back to \"NOMJremains\"")
     }
 
     // Ready for later conditions that could otherwise re-fire every loop cycle (down to 1-minute cycles)
@@ -7507,14 +7499,40 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             markRun("MJ3old")
         }
 
-        // --- MJoff old: exits MJ cycle when MJ3 active ---
-        // Block 1: 12:00–21:04 with BGL >= 10.5 mmol. Block 2: midnight 00:00–01:00.
-        if (readyToRun("MJoff", 5) && checkAutomationState("MJ", "MJ3")) {
+        // --- MJ4 old: advances MJ state from MJ3 → MJ4 at 00:35–00:45 AM (2027-01-01, per explicit request) ---
+        // MJ4 is the fourth day of the cycle and carries MJ3's behaviour for one more day. Every gate that reads the cycle
+        // reads [mjCycleOn], which is "any state but NOMJremains", so MJ4 needs nothing added to those gates. The narrow
+        // gates are deliberately left alone: [mjStandardTierAHoldOn] stays on "MJ active" and "MJ2" only, so MJ4 gives the
+        // role back exactly as MJ3 does.
+        if (readyToRun("MJ4old", 5) && checkAutomationState("MJ", "MJ3") && isTimeBetween(0, 35, 0, 45)) {
+            sendSms("MJ4", noteTag = true)
+            setAutomationState("MJ", "MJ4")
+            addCarePortalNote("MJ4", smsText = lastSmsText)
+            markRun("MJ4old")
+        }
+
+        // --- MJoff old: exits MJ cycle when MJ3 or MJ4 active ---
+        // Block 1: 12:00–21:04 with BGL >= 10.5 mmol. Block 2: midnight 00:00–00:30.
+        //
+        // 2027-01-01, per explicit request: MJ4 was added after MJ3, so this now exits from either state, and the two
+        // timed blocks had to be told apart.
+        //  - Block 1 fires from MJ3 as well as MJ4. A cycle that has already run high enough in the day ends on day 3
+        //    exactly as it did before, and the MJ4 day only happens when the cycle was still running at midnight.
+        //  - Block 2 fires from MJ4 only, and its window was cut from 00:00-01:00 to 00:00-00:30. Left as it was, and
+        //    reading MJ3, it would have ended the cycle at 00:00 on day 4, half an hour before MJ4old could set MJ4, so
+        //    the MJ4 day could never have happened. Reading MJ4 over the old window is no better: MJ4old sets MJ4 at
+        //    00:35 and this block, still inside 00:00-01:00, would have cleared it in the same loop run. Closing the
+        //    window before MJ4old's own window opens keeps the two apart, and MJ4 then ends at the NEXT midnight.
+        //  - Block 3 stays on MJ3 only. It is about an MJ3 that MoreMJ set, which [LongNonKey.ApsAutoIsfMoreMjMj3At]
+        //    records, so it has no meaning for MJ4.
+        if (readyToRun("MJoff", 5) && (checkAutomationState("MJ", "MJ3") || checkAutomationState("MJ", "MJ4"))) {
             val g = glucoseStatus.glucose
+            val onMj4 = checkAutomationState("MJ", "MJ4")
             val mjB1 = isTimeBetween(12, 0, 21, 4) && g >= 189.2   // 10.5 mmol
-            val mjB2 = isTimeBetween(0, 0, 1, 0)
+            val mjB2 = onMj4 && isTimeBetween(0, 0, 0, 30)
             // Block 3 (2026-12-15, per explicit request): MJ3 from MoreMJ 6 to 12 hours ago, no BG below 4.0 in 6 hours, BG over 6.5
-            val mjB3 = mjOffAfterMoreMjDue(dateUtil.now(), preferences.get(LongNonKey.ApsAutoIsfMoreMjMj3At), recentLowBgMgdl(360), g)
+            val mjB3 = !onMj4 &&
+                mjOffAfterMoreMjDue(dateUtil.now(), preferences.get(LongNonKey.ApsAutoIsfMoreMjMj3At), recentLowBgMgdl(360), g)
             val mjBlock = when { mjB1 -> "1"; mjB2 -> "2"; mjB3 -> "3"; else -> null }
             if (mjBlock != null) {
                 sendSms("MJoff [b$mjBlock]: g=${String.format("%.1f", g / 18.016)}", noteTag = true)
