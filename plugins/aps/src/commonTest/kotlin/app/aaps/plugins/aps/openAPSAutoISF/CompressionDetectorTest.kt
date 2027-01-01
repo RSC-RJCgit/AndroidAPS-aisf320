@@ -108,9 +108,11 @@ class CompressionDetectorTest {
     }
 
     @Test
-    fun theHoursAre2230To0800() {
-        assertFalse(CompressionDetector.inHours(22 * 60 + 29))
-        assertTrue(CompressionDetector.inHours(22 * 60 + 30))
+    fun theHoursAre2100To0800() {
+        assertFalse(CompressionDetector.inHours(20 * 60 + 59))
+        assertTrue(CompressionDetector.inHours(21 * 60))
+        // The 1 Jan miss: the raw drop ran out before the old 22:30 start.
+        assertTrue(CompressionDetector.inHours(22 * 60 + 25))
         assertTrue(CompressionDetector.inHours(3 * 60))
         assertTrue(CompressionDetector.inHours(7 * 60 + 59))
         assertFalse(CompressionDetector.inHours(8 * 60))

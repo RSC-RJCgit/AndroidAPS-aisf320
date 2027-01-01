@@ -226,7 +226,15 @@ fun aapsAppViewController(nsSocketFactory: NsSocketFactory, liveActivity: LiveAc
                             .map { name -> center.addObserverForName(name, `object` = null, queue = NSOperationQueue.mainQueue) { startAgain() } }
                         onDispose { observers.forEach { center.removeObserver(it) } }
                     }
-                    MaterialTheme { WaitingForUnlockScreen() }
+                    // A retry is about to run this frame, so draw nothing rather than a message that is gone again at once.
+                    // LaunchedEffect runs after the first composition, so there is always one frame before the retry, and
+                    // filling it with text gave a flash of "could not read its settings" on a start that then worked. The
+                    // message is for a real wait: a retry that has already failed, or a phone that is still locked. Reading
+                    // the flag here only picks what to draw -- the decision to retry does not use it, which is the mistake
+                    // the first version of this made (2027-01-01, per explicit request).
+                    val retryingNow = startsTried.value == 0 && UIApplication.sharedApplication.protectedDataAvailable
+                    if (retryingNow) Box(Modifier.fillMaxSize())
+                    else MaterialTheme { WaitingForUnlockScreen() }
                 } else MaterialTheme {
                     StartupFailedScreen(
                         title = "AAPS - startup failed",

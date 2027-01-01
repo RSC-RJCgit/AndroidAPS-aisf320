@@ -3416,8 +3416,12 @@ open class OpenAPSAutoISFPlugin(
             }
         }
         revertStuckHighTierC(now, bg)
-        applyDayTierBFloor(now, bg, shortDelta, longDelta, minuteOfDay)
+        // 2027-01-01, per explicit request: the release runs before the arming, not after it. Run the other way round, the
+        // release read the roles the arming had just asked to change and stood the floor down in the same cycle. The guard
+        // inside revertDayTierBFloor covers a switch written by any other rule; this order keeps the floor from doing it to
+        // itself, which is the case that happened on the v3 app.
         revertDayTierBFloor(now, bg, minuteOfDay)
+        applyDayTierBFloor(now, bg, shortDelta, longDelta, minuteOfDay)
         val offHigh = offHighBlock(
             ready = runMarks.ready(RunMark.OFF_HIGH, 30, now),
             minuteOfDay = minuteOfDay,
@@ -3525,6 +3529,13 @@ open class OpenAPSAutoISFPlugin(
     private suspend fun revertDayTierBFloor(now: Long, bg: Double, minuteOfDay: Int) {
         if (!preferences.get(BooleanNonKey.ApsAutoIsfDayTierBFloorActive)) return
         if (reductionHolds(false, "day tier B floor off")) return
+        // 2027-01-01, per explicit request: the switch that raises the tier returns as soon as it is requested, and the role
+        // names are written later, by the effective-profile event. This function runs in the same cycle, right after the one
+        // that arms the floor, so without this it reads the roles the floor has just left and stands the floor down every
+        // time it arms. Live 1 Jan on the v3 app: the floor set at 16:05:59.537 and stood itself down at 16:05:59.906, which
+        // left the roles at tier B with nothing able to release them, because the arming path only raises from tier A. Wait
+        // a cycle for the write to land instead. See [PENDING_PROFILE_WRITE_MS].
+        if (now - lastWrittenProfileAt < PENDING_PROFILE_WRITE_MS) return
         val raisedLow = preferences.get(StringKey.ApsAutoIsfLowProfileName).trim()
         val raisedStandard = preferences.get(StringKey.ApsAutoIsfStandardProfileName).trim()
         // 2026-12-24, per explicit request: the floor only puts a tier back while the tier it set is still the one in

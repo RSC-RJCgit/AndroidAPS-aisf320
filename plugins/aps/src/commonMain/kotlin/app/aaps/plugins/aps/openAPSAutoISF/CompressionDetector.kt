@@ -14,7 +14,7 @@ import kotlin.math.max
  *    0.6 mmol across them (a rebound or a rise before it is fine, which is what the dips that follow one another look like);
  *  - the fall is at least 1.25 times what the insulin on board explains over those 5 minutes (the loop's BGI), which the caller
  *    passes in.
- * There is no level cap and no wait for confirmation. The caller adds the hours ([inHours], 22:30-08:00), the carbs check and the
+ * There is no level cap and no wait for confirmation. The caller adds the hours ([inHours], 21:00-08:00), the carbs check and the
  * 10 minute gap between triggers ([MIN_GAP_MINUTES]). A sharp rebound afterwards ([rebounded]) marks a true compression.
  * Series are (timestamp ms, mg/dL), oldest first, about one per minute: the raw series for both [suspect] and [rebounded]. The
  * caller adds a note only when [suspect] flags on two loop cycles in a row ([secondCycle]), so a single stray raw reading cannot.
@@ -53,8 +53,22 @@ internal object CompressionDetector {
     private const val TEN_MIN = 10 * MINUTE
     private const val NEAREST_TOLERANCE = 90_000L
 
-    /** 22:30 to 08:00, when a sudden drop is most likely lying on the sensor. [minuteOfDay] is local time. */
-    fun inHours(minuteOfDay: Int): Boolean = minuteOfDay >= 22 * 60 + 30 || minuteOfDay < 8 * 60
+    /** The minute of the day the window opens: 21:00 (2027-01-01, see [inHours]). */
+    const val WINDOW_START_MINUTE = 21 * 60
+
+    /** The minute of the day the window closes: 08:00. */
+    const val WINDOW_END_MINUTE = 8 * 60
+
+    /**
+     * When a sudden drop is most likely lying on the sensor. [minuteOfDay] is local time.
+     *
+     * The window opened at 22:30 until 2027-01-01, which was too late: lying on the sensor starts with the evening, not with
+     * bed. Live 1 Jan, the raw series fell from 6.4 to 3.6 mmol between 22:19 and 22:28 -- 1.98 mmol in the five minutes to
+     * 22:25, well over [SUDDEN_DROP_MGDL], after a rising fifteen minutes. Every shape test passed and the drop was missed on
+     * the clock alone, because the steepest part ran out before 22:30. By the time the window opened the fall had eased to
+     * about 0.6 mmol per five minutes, under the trigger. Opening at 21:00 gives that evening hour and a half back.
+     */
+    fun inHours(minuteOfDay: Int): Boolean = minuteOfDay >= WINDOW_START_MINUTE || minuteOfDay < WINDOW_END_MINUTE
 
     class Suspect(
         val fromMgdl: Double,
