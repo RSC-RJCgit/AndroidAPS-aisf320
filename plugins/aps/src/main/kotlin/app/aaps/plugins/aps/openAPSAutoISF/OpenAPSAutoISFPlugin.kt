@@ -4221,10 +4221,16 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         } == true
         if (directTtCodeMatchActive) return true
         val tt = persistenceLayer.getTemporaryTargetActiveAt(dateUtil.now()) ?: return false
-        // 2026-12-31, per explicit request: a target this plugin set itself is not a code from a client. Without this a
-        // coded automation that writes a TT could read its own TT back on the next cycle and run the rule the matching
-        // code stands for. [isCodedControlTt] already marks these, and three other reads of the active TT use it.
-        if (isCodedControlTt(tt)) return false
+        // 2027-01-01, per explicit request: the guard added here on 2026-12-31 was the wrong way round and is replaced.
+        // [isCodedControlTt] marks a client relay target -- CUSTOM, five minutes or less, low == high, 5.0-5.3 mmol -- which
+        // is exactly the shape a real code arrives in, so rejecting those switched off the legitimate route and let every
+        // other target through. A target this plugin sets itself uses reason AUTOMATION and never matched. The rule now:
+        // inside the code band only a client relay counts, so a target set by hand, by an automation, or copied from the
+        // profile target by a rule such as StuckHighRescue can never run the command its number stands for. Outside the band
+        // (the 5.7 reversal, 6.8 Activity, 8.0 hypo targets) the opposite holds: a relay target is not a real target.
+        val targetInCodeBand = targetMmol >= 5.0 && targetMmol <= 5.3
+        if (targetInCodeBand && !isCodedControlTt(tt)) return false
+        if (!targetInCodeBand && isCodedControlTt(tt)) return false
         if (kotlin.math.abs(tt.lowTarget - mmolToMgdl(targetMmol)) > mmolToMgdl(toleranceMmol)) return false
         // 2026-10-08, per explicit request: a client sends each List code twice, as this TT and as a note "LC<code>@<TT time>". The TT
         // time is the shared id, so whichever arrives first applies the change and the other is skipped. A TT already applied from
@@ -5019,7 +5025,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         "TodOffset0002DownTT" -> 5.092
         "TodOffset0002UpTT" -> 5.094
         "TodOffset0204DownTT" -> 5.098
-        "TodOffset0204UpTT" -> 5.100
+        "TodOffset0204UpTT" -> 5.102
         "TodOffset0406DownTT" -> 5.104
         "TodOffset0406UpTT" -> 5.106
         "TodOffset0609DownTT" -> 5.110
@@ -5529,7 +5535,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             addCarePortalNote(todOffsetCarePortalNote(newVal), smsText = lastSmsText)
             markRun("TodOffset0204DownTT")
         }
-        if (readyToRun("TodOffset0204UpTT", 2) && activeTtNear(5.100, 0.0001)) {
+        if (readyToRun("TodOffset0204UpTT", 2) && activeTtNear(5.102, 0.0001)) {
             val newVal = (preferences.get(DoubleKey.ApsAutoIsfTodOffset0204) + 0.1).coerceAtMost(2.0)
             preferences.put(DoubleKey.ApsAutoIsfTodOffset0204, newVal)
             cancelCurrentTempTarget()

@@ -52,7 +52,7 @@ internal object ClientLocalListCodes {
         pair(5.080, 5.082, DoubleKey.ApsAutoIsfMaxLow, 0.1, 1.0, 3.0)
         pair(5.086, 5.088, DoubleKey.ApsAutoIsfMax, 0.1, 1.0, 3.0)
         pair(5.092, 5.094, DoubleKey.ApsAutoIsfTodOffset0002, 0.1, -2.0, 2.0)
-        pair(5.098, 5.100, DoubleKey.ApsAutoIsfTodOffset0204, 0.1, -2.0, 2.0)
+        pair(5.098, 5.102, DoubleKey.ApsAutoIsfTodOffset0204, 0.1, -2.0, 2.0)
         pair(5.104, 5.106, DoubleKey.ApsAutoIsfTodOffset0406, 0.1, -2.0, 2.0)
         pair(5.110, 5.112, DoubleKey.ApsAutoIsfTodOffset0609, 0.1, -2.0, 2.0)
         pair(5.116, 5.118, DoubleKey.ApsAutoIsfTodOffset0912, 0.1, -2.0, 2.0)

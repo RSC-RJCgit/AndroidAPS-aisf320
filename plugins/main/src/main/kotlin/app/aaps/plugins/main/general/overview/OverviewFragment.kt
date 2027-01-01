@@ -3017,7 +3017,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         TtCode.Stepped("autoISF max (lowBG)", 5.080, 5.082, "-0.1", "+0.1", currentValue = { "Current: ${"%.2f".format(preferences.get(DoubleKey.ApsAutoIsfMaxLow))}" }),
         TtCode.Stepped("autoISF max (N)", 5.086, 5.088, "-0.1", "+0.1", currentValue = { "Current: ${"%.2f".format(preferences.get(DoubleKey.ApsAutoIsfMax))}" }),
         TtCode.Stepped("T1 tod offset 00-02h", 5.092, 5.094, "-0.1", "+0.1", currentValue = { "Current: ${"%.2f".format(preferences.get(DoubleKey.ApsAutoIsfTodOffset0002))}" }),
-        TtCode.Stepped("T2 tod offset 02-04h", 5.098, 5.100, "-0.1", "+0.1", currentValue = { "Current: ${"%.2f".format(preferences.get(DoubleKey.ApsAutoIsfTodOffset0204))}" }),
+        TtCode.Stepped("T2 tod offset 02-04h", 5.098, 5.102, "-0.1", "+0.1", currentValue = { "Current: ${"%.2f".format(preferences.get(DoubleKey.ApsAutoIsfTodOffset0204))}" }),
         TtCode.Stepped("T3 tod offset 04-06h", 5.104, 5.106, "-0.1", "+0.1", currentValue = { "Current: ${"%.2f".format(preferences.get(DoubleKey.ApsAutoIsfTodOffset0406))}" }),
         TtCode.Stepped("T4 tod offset 06-09h", 5.110, 5.112, "-0.1", "+0.1", currentValue = { "Current: ${"%.2f".format(preferences.get(DoubleKey.ApsAutoIsfTodOffset0609))}" }),
         TtCode.Stepped("T5 tod offset 09-12h", 5.116, 5.118, "-0.1", "+0.1", currentValue = { "Current: ${"%.2f".format(preferences.get(DoubleKey.ApsAutoIsfTodOffset0912))}" }),
@@ -3317,10 +3317,15 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
     // Client List1/List2 relay: if a real TT is already on, do not send the command TT now and do
     // not cancel the existing one. Queue it and retry every 5 minutes until the current TT is gone.
     // onPause clears this fragment's Handler, so onResume also flushes the same queue.
-    private data class PendingRelayTt(val mmol: Double, val origin: String)
+    private data class PendingRelayTt(val mmol: Double, val origin: String, val queuedAt: Long)
 
     companion object {
         private val pendingRelayTts = ArrayDeque<PendingRelayTt>()
+
+        // 2027-01-01, per explicit request: how long a queued code may wait for the running TT to end. The queue used to
+        // wait for ever, so a code could leave hours after the button was pressed, when the setting it changes no longer
+        // suited the time of day. A code that waits longer than this is dropped and said so, not sent late.
+        private const val RELAY_TT_MAX_WAIT_MS = 30 * 60 * 1000L
 
         // A graph that shows more hours than this is drawn clean (no text rows), see updateGraph(). Portrait uses
         // CLEAN_GRAPH_PORTRAIT_ABOVE_HOURS (2026-11-09, per explicit request: more than 3 hours there, the screen is narrower).
@@ -3336,7 +3341,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         if (pendingRelayTts.isEmpty()) "" else " (waiting for the TT to end: " + pendingRelayTts.joinToString(", ") { it.mmol.toString() } + ")"
 
     private fun setRelayTt(mmol: Double, origin: String) {
-        pendingRelayTts.addLast(PendingRelayTt(mmol, origin))
+        pendingRelayTts.addLast(PendingRelayTt(mmol, origin, dateUtil.now()))
         if (persistenceLayer.getTemporaryTargetActiveAt(dateUtil.now()) != null) {
             aapsLogger.info(LTag.CORE, "Client relay TT $mmol deferred 5 min; existing TT preserved ($origin)")
             context?.let { ToastUtils.infoToast(it, "TT already on — will retry $mmol in 5 min (not cancelling)") }
@@ -3344,8 +3349,23 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         tryFlushPendingRelayTts()
     }
 
+    // Takes out every code that has waited longer than RELAY_TT_MAX_WAIT_MS. A code is a command, so sending it very late is
+    // worse than not sending it: the user is told, because a code that vanished without a word was how a setting could look
+    // applied when the loop phone never got it.
+    private fun dropExpiredRelayTts() {
+        val now = dateUtil.now()
+        val expired = pendingRelayTts.filter { now - it.queuedAt > RELAY_TT_MAX_WAIT_MS }
+        if (expired.isEmpty()) return
+        pendingRelayTts.removeAll(expired.toSet())
+        for (item in expired) {
+            aapsLogger.info(LTag.CORE, "Client relay TT ${item.mmol} dropped: waited over 30 min for a free slot (${item.origin})")
+            context?.let { ToastUtils.warnToast(it, "Code ${item.mmol} was not sent: a TT blocked it for over 30 min") }
+        }
+    }
+
     private fun tryFlushPendingRelayTts() {
         handler.removeCallbacks(relayTtRetryRunnable)
+        dropExpiredRelayTts()
         if (pendingRelayTts.isEmpty()) return
         if (persistenceLayer.getTemporaryTargetActiveAt(dateUtil.now()) != null) {
             handler.postDelayed(relayTtRetryRunnable, TimeUnit.MINUTES.toMillis(5))
