@@ -5,9 +5,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -43,6 +46,7 @@ import app.aaps.appshell.navigation.handleQuickLaunchAction
 import app.aaps.appshell.navigation.handleSearchResultClick
 import app.aaps.appshell.start.PluginSource
 import app.aaps.appshell.start.mergePlugins
+import app.aaps.core.ui.compose.AapsSpacing
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
@@ -128,6 +132,8 @@ import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSOperationQueue
 import platform.Foundation.NSSearchPathForDirectoriesInDomains
 import platform.Foundation.NSUserDomainMask
+import platform.UIKit.UIApplication
+import platform.UIKit.UIApplicationProtectedDataDidBecomeAvailableNotification
 import platform.UIKit.UIApplicationWillEnterForegroundNotification
 import platform.UIKit.UIApplicationDidBecomeActiveNotification
 import platform.UIKit.UIApplicationDidEnterBackgroundNotification
@@ -188,7 +194,25 @@ fun aapsAppViewController(nsSocketFactory: NsSocketFactory, liveActivity: LiveAc
         current.fold(
             onSuccess = { AapsApp(it) },
             onFailure = { error ->
-                MaterialTheme {
+                // 2027-01-01, per explicit request: a start before the first unlock after a reboot is not a failure. iOS keeps
+                // the settings file shut until then, so the read comes back "Operation not permitted" and the old code showed a
+                // red failure screen that the user had to clear by hand. Wait for the unlock and start on its own instead. The
+                // flag is read once per failure: it cannot become false again while this screen is up.
+                val waitingForUnlock = remember(error) { !UIApplication.sharedApplication.protectedDataAvailable }
+                if (waitingForUnlock) {
+                    DisposableEffect(error) {
+                        val center = NSNotificationCenter.defaultCenter
+                        val observer = center.addObserverForName(
+                            UIApplicationProtectedDataDidBecomeAvailableNotification,
+                            `object` = null,
+                            queue = NSOperationQueue.mainQueue
+                        ) {
+                            current = runCatching { startApp(nsSocketFactory, liveActivity, crashReporter) }
+                        }
+                        onDispose { center.removeObserver(observer) }
+                    }
+                    MaterialTheme { WaitingForUnlockScreen() }
+                } else MaterialTheme {
                     StartupFailedScreen(
                         title = "AAPS - startup failed",
                         explanation = failureExplanation(error),
@@ -205,6 +229,30 @@ fun aapsAppViewController(nsSocketFactory: NsSocketFactory, liveActivity: LiveAc
                 }
             }
         )
+    }
+}
+
+/**
+ * Shown when the app was started before the first unlock after a reboot. iOS will not open the settings file until then, so
+ * there is nothing wrong and nothing for the user to do: the screen says so and the app starts itself at the unlock
+ * (2027-01-01, per explicit request).
+ */
+@Composable
+private fun WaitingForUnlockScreen() {
+    Surface(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier.safeDrawingPadding().padding(AapsSpacing.extraLarge),
+            verticalArrangement = Arrangement.spacedBy(AapsSpacing.medium)
+        ) {
+            Text("AAPS - waiting for unlock", style = MaterialTheme.typography.headlineSmall)
+            Text(
+                "Your settings are locked until you unlock this phone once after a restart. This is iOS keeping the file shut, " +
+                    "not a fault.",
+                style = MaterialTheme.typography.bodyLarge
+            )
+            Text("AAPS starts on its own as soon as you unlock.", style = MaterialTheme.typography.bodyLarge)
+            CircularProgressIndicator()
+        }
     }
 }
 
