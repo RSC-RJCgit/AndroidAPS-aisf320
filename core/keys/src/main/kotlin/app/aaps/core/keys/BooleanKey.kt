@@ -125,6 +125,11 @@ enum class BooleanKey(
     // hypoprediction line is always shown. True (default) = shown. List 3 "Clean graph, no text" (TT 5.244) turns it off; switched back
     // on here, in Settings. Local to the phone, like the other graph display switches.
     ApsAutoIsfShowGraphText("show_graph_text_lines", true, defaultedBySM = true),
+    // 2027-01-02, per explicit request: the day navigator strip above the IOB graph, in the style of LoopFollow. It shows the
+    // last 24 hours of glucose on a black background with two faint range lines, and a band marks the part of the day the main
+    // graph shows. A tap or a drag moves the main graph to that time. Off by default. Local to the phone, like the other graph
+    // display switches. See `DayNavStripView` and OverviewFragment.updateDayNavStrip().
+    ApsAutoIsfShowDayNavStrip("show_day_nav_strip", false, defaultedBySM = true),
     // Mcap (2026-10-26, per explicit request): normal boluses of the last 30 minutes count in determine_basal's 2.1 U per
     // 30 min SMB cap. On by default. smbSum30Min itself stays SMB only (see its own comment for why).
     ApsAutoIsfMealBolusInSmbCap("autoisf_meal_bolus_in_smb_cap", true),

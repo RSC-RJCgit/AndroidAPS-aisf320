@@ -153,6 +153,7 @@ import app.aaps.core.ui.toast.ToastUtils
 import app.aaps.core.ui.UIRunnable
 import app.aaps.plugins.main.databinding.DialogQuickWizardMaxBolusBinding
 import app.aaps.plugins.main.databinding.OverviewFragmentBinding
+import app.aaps.plugins.main.general.overview.graphData.DayNavStripView
 import app.aaps.plugins.main.general.overview.graphData.GraphData
 import app.aaps.plugins.main.general.overview.graphData.stepsLinesLabel
 import app.aaps.plugins.main.general.overview.keys.OverviewStringKey
@@ -164,6 +165,7 @@ import app.aaps.plugins.main.skins.SkinProvider
 import com.jjoe64.graphview.GraphView
 import com.google.android.material.datepicker.MaterialDatePicker
 import dagger.android.support.DaggerFragment
+import io.reactivex.rxjava3.core.Single
 import io.reactivex.rxjava3.disposables.CompositeDisposable
 import io.reactivex.rxjava3.kotlin.plusAssign
 import java.util.Calendar
@@ -239,6 +241,16 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
     private var graphZoomEndTime: Double? = null
     private var graphZoomDefaultHours: Int? = null
     private var historicalStartTime: Long? = null
+    // The day navigator strip's own 24 hours of glucose (2027-01-02, per explicit request). The strip spans a whole day,
+    // while the graphs only load rangeToDisplay hours, so it has to read its own. The read is off the UI thread and at most
+    // once a minute, which is the rate new readings arrive at and also the rate updateGraph() runs at.
+    private var dayNavReadings: List<DayNavStripView.Reading> = emptyList()
+    private var dayNavReadingsAt = 0L
+    private var dayNavPickSet = false
+    private var dayNavReadingsStart = 0L
+    private var dayNavReadingsEnd = 0L
+    private var dayNavWindowFrom = 0L
+    private var dayNavWindowTo = 0L
     private lateinit var refreshLoop: Runnable
     private var handler = Handler(HandlerThread(this::class.simpleName + "Handler").also { it.start() }.looper)
 
@@ -3331,6 +3343,10 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         // CLEAN_GRAPH_PORTRAIT_ABOVE_HOURS (2026-11-09, per explicit request: more than 3 hours there, the screen is narrower).
         private const val CLEAN_GRAPH_ABOVE_HOURS = 6L
         private const val CLEAN_GRAPH_PORTRAIT_ABOVE_HOURS = 3L
+
+        // How much of the day the navigator strip shows (2027-01-02, per explicit request). The graphs load only
+        // rangeToDisplay hours, so the strip reads its own glucose over this span -- see updateDayNavStrip().
+        private const val DAY_NAV_SPAN_HOURS = 24L
     }
 
     private val relayTtRetryRunnable = Runnable { tryFlushPendingRelayTts() }
@@ -3820,6 +3836,95 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         overviewData.endTime = if (latest > overviewData.toTime) min(latest, maxEnd) else maxEnd
     }
 
+    /**
+     * The day navigator strip above the IOB graph (2027-01-02, per explicit request), gated by
+     * [app.aaps.core.keys.BooleanKey.ApsAutoIsfShowDayNavStrip].
+     *
+     * [windowFrom] and [windowTo] are the part of the day the main graph is showing, which the strip marks with a band.
+     * The strip spans DAY_NAV_SPAN_HOURS ending at that window, so an older window brought up by the date picker or the
+     * arrows keeps its band in view instead of leaving the strip empty.
+     */
+    private fun updateDayNavStrip(windowFrom: Long, windowTo: Long) {
+        val strip = _binding?.graphsLayout?.dayNavStrip ?: return
+        if (!preferences.get(BooleanKey.ApsAutoIsfShowDayNavStrip)) {
+            strip.visibility = View.GONE
+            return
+        }
+        strip.visibility = View.VISIBLE
+        if (!dayNavPickSet) {
+            // White for in range is the view's own default, because the strip's background is black in both themes.
+            strip.setColors(
+                low = rh.gac(strip.context, app.aaps.core.ui.R.attr.lowColor),
+                high = rh.gac(strip.context, app.aaps.core.ui.R.attr.highColor),
+                mark = rh.gac(strip.context, app.aaps.core.ui.R.attr.graphGrid)
+            )
+            strip.onPick = { pickDayNavTime(it) }
+            dayNavPickSet = true
+        }
+        dayNavWindowFrom = windowFrom
+        dayNavWindowTo = windowTo
+        val now = dateUtil.now()
+        val spanMs = TimeUnit.HOURS.toMillis(DAY_NAV_SPAN_HOURS)
+        // A live window ends at now, even when predictions push its right edge an hour into the future, so the whole band
+        // stays on the strip. An older window ends where it ends.
+        val end = if (historicalStartTime == null) max(now, windowTo) else windowTo
+        val start = end - spanMs
+        val stale = now - dayNavReadingsAt > TimeUnit.MINUTES.toMillis(1)
+        if (stale || start != dayNavReadingsStart || end != dayNavReadingsEnd) {
+            dayNavReadingsAt = now
+            dayNavReadingsStart = start
+            dayNavReadingsEnd = end
+            // Off the UI thread: this is the strip's own database read, the one thing the graphs have not already loaded.
+            disposable += Single.fromCallable { persistenceLayer.getBgReadingsDataFromTimeToTime(start, end, true) }
+                .subscribeOn(aapsSchedulers.io)
+                .observeOn(aapsSchedulers.main)
+                .subscribe({ values ->
+                               dayNavReadings = values.map { DayNavStripView.Reading(it.timestamp, profileUtil.fromMgdlToUnits(it.value)) }
+                               drawDayNavStrip()
+                           }, fabricPrivacy::logException)
+        }
+        drawDayNavStrip()
+    }
+
+    /** Hands the strip everything it draws. Called once per overview update and again when its own glucose read comes back. */
+    private fun drawDayNavStrip() {
+        val strip = _binding?.graphsLayout?.dayNavStrip ?: return
+        strip.update(
+            rangeStart = dayNavReadingsStart,
+            rangeEnd = dayNavReadingsEnd,
+            values = dayNavReadings,
+            lowMark = preferences.get(UnitDoubleKey.OverviewLowMark),
+            highMark = preferences.get(UnitDoubleKey.OverviewHighMark),
+            windowFrom = dayNavWindowFrom,
+            windowTo = dayNavWindowTo,
+            now = dateUtil.now()
+        )
+    }
+
+    /**
+     * A tap or a released drag on the strip: the main graph moves to that time, keeping the hours it shows.
+     *
+     * The picked time becomes the middle of the window where it can, so what was tapped is in view rather than at an edge.
+     * A window that would reach past the live edge goes back to live instead, the same branch the forward arrow uses, so
+     * the graphs follow the current time again rather than freezing at a window that happens to end now.
+     */
+    private fun pickDayNavTime(picked: Long) {
+        val rangeMillis = TimeUnit.HOURS.toMillis(overviewData.rangeToDisplay.toLong())
+        val liveStart = currentLiveWindowStart(rangeMillis)
+        val targetStart = picked - rangeMillis / 2
+        if (targetStart >= liveStart) {
+            if (historicalStartTime == null) return
+            historicalStartTime = null
+            overviewHistoryData.overviewData.reset()
+            graphZoomWidth = null
+            graphZoomEndTime = null
+            binding.graphsLayout.historyDate.text = ""
+            updateGraph()
+            return
+        }
+        loadOverviewDate(targetStart, "overview day nav strip")
+    }
+
     private fun enableGraphWheelZoom(graph: GraphView) {
         graph.setOnGenericMotionListener { _, event ->
             if (event.action != MotionEvent.ACTION_SCROLL || (event.metaState and KeyEvent.META_CTRL_ON) == 0) return@setOnGenericMotionListener false
@@ -3917,6 +4022,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         }
         val graphEndTime = graphZoomEndTime?.toLong() ?: overviewData.endTime
         val graphFromTime = graphZoomWidth?.let { graphEndTime - it.toLong() } ?: overviewData.fromTime
+        updateDayNavStrip(graphFromTime, graphEndTime)
         // 2026-10-15, per explicit request: a clean graph whenever more than 6 hours are shown. Before, only a Ctrl + mouse
         // wheel zoom past the chosen range switched it on, so on a phone (no mouse wheel) a 12 or 24 h graph was never clean.
         // The chosen range counts, not the drawn width, which also holds up to 1 h of predictions.

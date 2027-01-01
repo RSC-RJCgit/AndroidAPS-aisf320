@@ -116,6 +116,19 @@
 
     </RelativeLayout>
 
+    <!-- Day navigator strip, above the IOB graph (2027-01-02, per explicit request), gated by
+         BooleanKey.ApsAutoIsfShowDayNavStrip. Visibility is set at runtime in OverviewFragment.updateDayNavStrip();
+         gone by default. Fixed height: the strip is a map of the day, so it does not share the leftover height the way
+         the main graph and graph 5 do. -->
+    <app.aaps.plugins.main.general.overview.graphData.DayNavStripView
+        android:id="@+id/day_nav_strip"
+        android:layout_width="match_parent"
+        android:layout_height="40dp"
+        android:layout_marginStart="44dp"
+        android:layout_marginEnd="5dp"
+        android:contentDescription="@string/a11y_day_nav_strip"
+        android:visibility="gone" />
+
     <LinearLayout
         android:id="@+id/secondary_graphs"
         android:layout_width="match_parent"

@@ -369,6 +369,8 @@
     <string name="autoisf_loop_every_minute_title">Loop every minute (off = every 5 minutes)</string>
     <string name="autoisf_loop_every_minute_summary">On (default) = the loop, and one AIV row, runs on every new 1-minute reading. Off = once every 5 minutes. Applies at once; the calculation restarts when it is changed.</string>
     <string name="autoisf_show_graph_text_title">Show the text lines on the graphs</string>
+    <string name="autoisf_day_nav_strip_title">Show the day navigator strip</string>
+    <string name="autoisf_day_nav_strip_summary">On = a narrow strip above the IOB graph shows the last 24 hours of glucose, with a band over the part of the day the main graph shows. Tap or drag on the strip to move the main graph to that time. Off (default) = no strip.</string>
     <string name="iphone_heartbeat_sender_title">Send heartbeat to an iPhone</string>
     <string name="iphone_heartbeat_sender_summary">An iPhone with the AAPS client can use this phone to wake it about once a minute, as a backup when its RileyLink is not there. Keep both phones near each other with Bluetooth on. Asks for the Nearby devices permission.</string>
     <string name="autoisf_show_graph_text_summary">On (default) = the steps, ISF index, target offset and other text rows are shown. Off = only the hypoprediction line stays. List 3 "Clean graph, no text" turns this off.</string>
