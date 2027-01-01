@@ -133,7 +133,7 @@ import platform.Foundation.NSOperationQueue
 import platform.Foundation.NSSearchPathForDirectoriesInDomains
 import platform.Foundation.NSUserDomainMask
 import platform.UIKit.UIApplication
-import platform.UIKit.UIApplicationProtectedDataDidBecomeAvailableNotification
+import platform.UIKit.UIApplicationProtectedDataDidBecomeAvailable
 import platform.UIKit.UIApplicationWillEnterForegroundNotification
 import platform.UIKit.UIApplicationDidBecomeActiveNotification
 import platform.UIKit.UIApplicationDidEnterBackgroundNotification
@@ -202,8 +202,10 @@ fun aapsAppViewController(nsSocketFactory: NsSocketFactory, liveActivity: LiveAc
                 if (waitingForUnlock) {
                     DisposableEffect(error) {
                         val center = NSNotificationCenter.defaultCenter
+                        // UIKit leaves the Notification suffix off this one and off its WillBecomeUnavailable twin, unlike
+                        // UIApplicationDidBecomeActiveNotification and the rest above. The name with the suffix does not exist.
                         val observer = center.addObserverForName(
-                            UIApplicationProtectedDataDidBecomeAvailableNotification,
+                            UIApplicationProtectedDataDidBecomeAvailable,
                             `object` = null,
                             queue = NSOperationQueue.mainQueue
                         ) {
