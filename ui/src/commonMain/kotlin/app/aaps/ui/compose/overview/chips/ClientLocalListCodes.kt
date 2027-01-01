@@ -28,7 +28,7 @@ internal object ClientLocalListCodes {
     private val codes = listOf(
         5.002, 5.004, 5.006, 5.008, 5.248, 5.012, 5.014, 5.016, 5.018, 5.022, 5.024, 5.026, 5.028, 5.032, 5.034, 5.036, 5.038,
         5.046, 5.048, 5.052, 5.054, 5.056, 5.058, 5.062, 5.064, 5.068, 5.070, 5.080, 5.082, 5.086, 5.088,
-        5.092, 5.094, 5.098, 5.100, 5.104, 5.106, 5.110, 5.112, 5.116, 5.118, 5.122, 5.124, 5.128, 5.130, 5.134, 5.136,
+        5.092, 5.094, 5.098, 5.102, 5.104, 5.106, 5.110, 5.112, 5.116, 5.118, 5.122, 5.124, 5.128, 5.130, 5.134, 5.136,
         5.138, 5.142, 5.152, 5.156,
         // List 2 settings rows
         5.164, 5.166, 5.182, 5.184, 5.186, 5.188, 5.190, 5.192, 5.194, 5.196, 5.198, 5.206, 5.210, 5.212, 5.214,
@@ -125,7 +125,7 @@ internal object ClientLocalListCodes {
             near(5.092) -> nudge(p, DoubleKey.ApsAutoIsfTodOffset0002, -0.1, -2.0, 2.0)
             near(5.094) -> nudge(p, DoubleKey.ApsAutoIsfTodOffset0002, 0.1, -2.0, 2.0)
             near(5.098) -> nudge(p, DoubleKey.ApsAutoIsfTodOffset0204, -0.1, -2.0, 2.0)
-            near(5.100) -> nudge(p, DoubleKey.ApsAutoIsfTodOffset0204, 0.1, -2.0, 2.0)
+            near(5.102) -> nudge(p, DoubleKey.ApsAutoIsfTodOffset0204, 0.1, -2.0, 2.0)
             near(5.104) -> nudge(p, DoubleKey.ApsAutoIsfTodOffset0406, -0.1, -2.0, 2.0)
             near(5.106) -> nudge(p, DoubleKey.ApsAutoIsfTodOffset0406, 0.1, -2.0, 2.0)
             near(5.110) -> nudge(p, DoubleKey.ApsAutoIsfTodOffset0609, -0.1, -2.0, 2.0)

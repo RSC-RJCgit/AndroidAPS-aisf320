@@ -4479,6 +4479,12 @@ open class OpenAPSAutoISFPlugin(
     // bolus boosts so it does not block them this cycle. Returns true when a target was cancelled.
     private suspend fun applyRemoteToggles(now: Long): Boolean {
         val activeTt = persistenceLayer.getTemporaryTargetActiveAt(now) ?: return false
+        // 2027-01-01, per explicit request: only a target that arrived as a code counts as one. A client relay is CUSTOM,
+        // five minutes or less, with low == high, which [isCodedControlTt] marks. Without this test any target whose value
+        // matched a code ran that command -- a target set by hand, by an automation, or copied from the profile target by a
+        // rule such as StuckHighRescue. Code 5.200 is 93.6 mg/dL, the same as a 5.2 mmol profile target, so that was a live
+        // path to an APK install.
+        if (!isCodedControlTt(activeTt)) return false
         val tt = activeTt.lowTarget
         val code = remoteToggleCode(tt) ?: return false
         val mark = when (code) {

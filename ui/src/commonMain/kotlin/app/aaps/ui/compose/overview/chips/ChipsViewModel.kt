@@ -523,28 +523,46 @@ class ChipsViewModel(
     // used to do nothing at all (the plugin's handler returns for a client). Now it sends the coded 5-minute TT to the master,
     // as the 3426 client does: the master reads it, applies the change and cancels the TT. A real TT that is already on is never
     // cancelled: the code is queued and retried every 5 minutes. The queue is shown at the top of both lists.
-    private val relayQueue = ArrayDeque<Double>()
+    /** A code waiting for a free slot, with the time it was asked for, so [dropExpiredRelayCodes] can let it go. */
+    private data class PendingRelayCode(val mmol: Double, val queuedAt: Long)
+
+    private val relayQueue = ArrayDeque<PendingRelayCode>()
     private var relayJob: Job? = null
     var queuedRelayCodes by mutableStateOf<List<Double>>(emptyList())
         private set
 
     private fun relayToMaster(mmol: Double) {
-        relayQueue.addLast(mmol)
-        queuedRelayCodes = relayQueue.toList()
+        relayQueue.addLast(PendingRelayCode(mmol, dateUtil.now()))
+        queuedRelayCodes = relayQueue.map { it.mmol }
         if (relayJob?.isActive == true) return
         relayJob = viewModelScope.launch {
             while (relayQueue.isNotEmpty()) {
+                dropExpiredRelayCodes()
+                if (relayQueue.isEmpty()) break
                 if (persistenceLayer.getTemporaryTargetActiveAt(dateUtil.now()) != null) {
-                    aapsLogger.info(LTag.CORE, "Client relay TT ${relayQueue.first()} deferred 5 min; existing TT preserved")
+                    aapsLogger.info(LTag.CORE, "Client relay TT ${relayQueue.first().mmol} deferred 5 min; existing TT preserved")
                     delay(5 * 60_000L)
                     continue
                 }
                 val next = relayQueue.removeFirst()
-                queuedRelayCodes = relayQueue.toList()
-                insertRelayTt(next)
+                queuedRelayCodes = relayQueue.map { it.mmol }
+                insertRelayTt(next.mmol)
                 if (relayQueue.isNotEmpty()) delay(5 * 60_000L)
             }
         }
+    }
+
+    // 2027-01-01, per explicit request: a code that has waited longer than RELAY_CODE_MAX_WAIT_MS is let go, not sent late.
+    // The queue used to wait for ever, so a code could reach the loop phone hours after the button was pressed, when the
+    // setting it changes no longer suited the time of day. The list stops showing a code once it is dropped.
+    private fun dropExpiredRelayCodes() {
+        val now = dateUtil.now()
+        val expired = relayQueue.filter { now - it.queuedAt > RELAY_CODE_MAX_WAIT_MS }
+        if (expired.isEmpty()) return
+        relayQueue.removeAll(expired.toSet())
+        queuedRelayCodes = relayQueue.map { it.mmol }
+        for (item in expired)
+            aapsLogger.info(LTag.CORE, "Client relay TT ${item.mmol} dropped: waited over 30 min for a free slot")
     }
 
     private suspend fun insertRelayTt(mmol: Double) {
@@ -951,6 +969,12 @@ class ChipsViewModel(
 }
 
 /** How old the master's loop result may be before a client shows its own IOB sum again: three missed 5-minute cycles */
+/**
+ * How long a List code may wait for a running temp target to end before the client lets it go (2027-01-01, per explicit
+ * request). A code is a command, so sending it very late is worse than not sending it at all.
+ */
+private const val RELAY_CODE_MAX_WAIT_MS = 30 * 60 * 1000L
+
 private const val MASTER_IOB_MAX_AGE_MS = 15 * 60 * 1000L
 
 /** The last loop run that the IOB chip's direction uses. */

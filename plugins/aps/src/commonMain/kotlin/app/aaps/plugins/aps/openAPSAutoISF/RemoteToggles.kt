@@ -136,7 +136,7 @@ internal fun remoteToggleCode(ttMgdl: Double): RemoteToggleCode? = when {
     ttNear(ttMgdl, 5.092, 0.0001) -> RemoteToggleCode.TOD_0002_DOWN
     ttNear(ttMgdl, 5.094, 0.0001) -> RemoteToggleCode.TOD_0002_UP
     ttNear(ttMgdl, 5.098, 0.0001) -> RemoteToggleCode.TOD_0204_DOWN
-    ttNear(ttMgdl, 5.100, 0.0001) -> RemoteToggleCode.TOD_0204_UP
+    ttNear(ttMgdl, 5.102, 0.0001) -> RemoteToggleCode.TOD_0204_UP
     ttNear(ttMgdl, 5.104, 0.0001) -> RemoteToggleCode.TOD_0406_DOWN
     ttNear(ttMgdl, 5.106, 0.0001) -> RemoteToggleCode.TOD_0406_UP
     ttNear(ttMgdl, 5.110, 0.0001) -> RemoteToggleCode.TOD_0609_DOWN
@@ -216,8 +216,9 @@ internal fun remoteToggleCode(ttMgdl: Double): RemoteToggleCode? = when {
     ttNear(ttMgdl, 5.242, 0.0001) -> RemoteToggleCode.ALARM_HYPO_CLEAR
     ttNear(ttMgdl, 5.232, 0.0001) -> RemoteToggleCode.INSULIN_TOTALS
     ttNear(ttMgdl, 5.234, 0.0001) -> RemoteToggleCode.LOOP_INTERVAL
-    ttNear(ttMgdl, 5.200, 0.0001) -> RemoteToggleCode.INSTALL_APK
-    ttNear(ttMgdl, 5.202, 0.0001) -> RemoteToggleCode.STAGE_APK
+    // 2027-01-01, per explicit request: 5.200 and 5.202 no longer match a target. 5.200 is 93.6 mg/dL, the same as a
+    // 5.2 mmol profile target, so any rule that set a target there read as an APK install. The v3 app dropped these two
+    // on 2026-12-30 for the same reason. The codes stay in RemoteToggleCode so the handlers still compile.
     ttNear(ttMgdl, 5.208, 0.0001) -> RemoteToggleCode.ADB_START
     ttNear(ttMgdl, 5.074, 0.0001) -> RemoteToggleCode.PEAK_INSULIN_DOWN
     ttNear(ttMgdl, 5.076, 0.0001) -> RemoteToggleCode.PEAK_INSULIN_UP

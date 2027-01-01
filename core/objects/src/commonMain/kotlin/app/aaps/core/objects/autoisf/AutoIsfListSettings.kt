@@ -151,7 +151,7 @@ class AutoIsfListSettings(private val preferences: Preferences, private val deci
             List1Row("autoISF max (lowBG)", one(preferences.get(DoubleKey.ApsAutoIsfMaxLow)), 5.080, 5.082),
             List1Row("autoISF max (N)", one(preferences.get(DoubleKey.ApsAutoIsfMax)), 5.086, 5.088),
             List1Row("T1 tod offset 00-02h", one(preferences.get(DoubleKey.ApsAutoIsfTodOffset0002)), 5.092, 5.094),
-            List1Row("T2 tod offset 02-04h", one(preferences.get(DoubleKey.ApsAutoIsfTodOffset0204)), 5.098, 5.100),
+            List1Row("T2 tod offset 02-04h", one(preferences.get(DoubleKey.ApsAutoIsfTodOffset0204)), 5.098, 5.102),
             List1Row("T3 tod offset 04-06h", one(preferences.get(DoubleKey.ApsAutoIsfTodOffset0406)), 5.104, 5.106),
             List1Row("T4 tod offset 06-09h", one(preferences.get(DoubleKey.ApsAutoIsfTodOffset0609)), 5.110, 5.112),
             List1Row("T5 tod offset 09-12h", one(preferences.get(DoubleKey.ApsAutoIsfTodOffset0912)), 5.116, 5.118),
@@ -251,8 +251,6 @@ class AutoIsfListSettings(private val preferences: Preferences, private val deci
                     "Loop phone by SMS (Android only)" to LOCAL_ANYDESK_LOOP_PHONE_SMS
                 ),
             ) else List1Row("Send AnyDesk restart", "restarts AnyDesk on this phone", 5.178, null, loopValueKey = null),
-            List1Row("Stage newest APK (keep 20)", newestApkText(), 5.202, null),
-            List1Row("Install newest APK (Shizuku)", newestApkText(), 5.200, null),
             List1Row("ADB wireless: attempt Shizuku start (Virtual only)", adbPortText(), 5.208, null),
             List1Row("Boost scale (boost_scale)", decimalFormatter.to2Decimal(preferences.get(DoubleKey.ApsAutoIsfUamBoostScale)), 5.182, 5.184),
             List1Row("Boost max (boost_max, U)", decimalFormatter.to2Decimal(preferences.get(DoubleKey.ApsAutoIsfUamBoostMaxBolus)), 5.186, 5.188),
