@@ -1446,7 +1446,6 @@ open class OpenAPSAutoISFPlugin(
                 ukfRawBgl = ukfRawBgl,
                 iobThEffective = iobThEffective,
                 targetMgdl = targetMgdl,
-                targetBgOffsetMgdl = determineBasalAutoISF.lastTargetBgOffsetMgdl,
                 uamCarbImpact = determineBasalAutoISF.uamCarbImpactToStore,
                 smbDeliveryRatio = smb_delivery_ratio,
                 acceIsfWeight = bgAccel_ISF_weight,
@@ -6327,7 +6326,6 @@ open class OpenAPSAutoISFPlugin(
             shortDelta = shortDelta,
             longDelta = longDelta,
             bg = bg,
-            targetBgOffsetMgdl = determineBasalAutoISF.lastTargetBgOffsetMgdl,
         )
         // While the rise holds the limit up, check every loop. Insulin on board moves, and a
         // five minute wait would let it pass the percent again. The ordinary drop to 22% stays
@@ -6620,15 +6618,6 @@ open class OpenAPSAutoISFPlugin(
         steps180: Int,
     ) {
         val store = states()
-        // 2026-12-31, per explicit request (same as 3426): MJ4, MJ5 and MJ6 are gone, so a value left over on a phone that
-        // ran an older build is put back here. The state list only ever gains values, never loses one, so the three are
-        // still selectable, and nothing else would clear them now. Without this, `!NOMJremains` would read true for ever and
-        // the boost automations would stay off with nothing to say why. See [mjStateWasRemoved].
-        if (statesOn && store.hasStateValues("MJ") && mjStateWasRemoved(store.getState("MJ"))) {
-            val gone = store.getState("MJ")
-            store.setState("MJ", "NOMJremains")
-            aapsLogger.info(LTag.APS, "MJ was \"$gone\", a state that is gone -- put back to \"NOMJremains\"")
-        }
         if (mj2OldShouldFire(
                 ready = runMarks.ready(RunMark.MJ2_OLD, 5, now),
                 mjActive = statesOn && store.inState("MJ", "MJ active"),
@@ -6649,12 +6638,24 @@ open class OpenAPSAutoISFPlugin(
             runMarks.mark(RunMark.MJ3_OLD, now)
             aapsLogger.debug(LTag.APS, "MJ3 old")
         }
+        // The fourth day of the cycle (2027-01-01, per explicit request, same as 3426). See [mj4OldShouldFire].
+        if (mj4OldShouldFire(
+                ready = runMarks.ready(RunMark.MJ4_OLD, 5, now),
+                mj3 = statesOn && store.inState("MJ", "MJ3"),
+                minuteOfDay = minuteOfDay,
+            ) && statesOn && store.hasStateValues("MJ")
+        ) {
+            store.setState("MJ", "MJ4")
+            runMarks.mark(RunMark.MJ4_OLD, now)
+            aapsLogger.debug(LTag.APS, "MJ4 old")
+        }
         val mjOff = mjOffBlock(
             ready = runMarks.ready(RunMark.MJ_OFF, 5, now),
             mj3 = statesOn && store.inState("MJ", "MJ3"),
             minuteOfDay = minuteOfDay,
             bg = bg,
             afterMoreMj = mjOffAfterMoreMjDue(now, preferences.get(LongNonKey.ApsAutoIsfMoreMjMj3At), lowBgMgdlWithin(now, 360), bg),
+            mj4 = statesOn && store.inState("MJ", "MJ4"),
         )
         if (mjOff != null && statesOn && store.hasStateValues("MJ")) {
             store.setState("MJ", "NOMJremains")
@@ -6672,7 +6673,7 @@ open class OpenAPSAutoISFPlugin(
         val tune = mjRecentShouldTune(
             ready = runMarks.ready(RunMark.MJ_RECENT, 480, now),
             steroidsOff = statesOn && (steroidsUseTierC() || store.inState("Steroids", "Steroids Off")),
-            mjCycleOn = mjForRecent in setOf("MJ active", "MJ2", "MJ3"),
+            mjCycleOn = mjForRecent in setOf("MJ active", "MJ2", "MJ3", "MJ4"),
             ttActive = persistenceLayer.getTemporaryTargetActiveAt(now) != null,
             profilePercent = profilePercent,
             minuteOfDay = minuteOfDay,
@@ -8909,7 +8910,7 @@ open class OpenAPSAutoISFPlugin(
         preferences.get(StringKey.ApsAutoIsfMjTierAProfileName).trim()
             .ifEmpty { preferences.get(StringKey.ApsAutoIsfLowTierCProfileName).trim() }
 
-    /** True while MJ is "MJ active", "MJ2" or "MJ3" (automation states on). */
+    /** True while MJ is "MJ active", "MJ2", "MJ3" or "MJ4" (automation states on). */
     private fun mjTierLimitOn(): Boolean {
         if (!preferences.get(BooleanKey.AutomationStatesEnabled)) return false
         val store = states()
@@ -9059,7 +9060,11 @@ open class OpenAPSAutoISFPlugin(
         rt.reason.append("iobThEffectiveU: ${round(iobThEffective, 2)} ;")
         // 2027-01-01, per explicit request: a client cannot work the offset band out for itself, so the master sends it.
         // The v3 app has written this for a while and its clients read it the same way.
-        rt.reason.append("targetBgOffset: ${round(determineBasalAutoISF.lastTargetBgOffsetMgdl, 1)} ;")
+        // 2027-01-01, per explicit request: in the user's glucose units, through [convert_bg], not mg/dL. The 3426 master
+        // writes this same token in display units, and a client cannot tell which master wrote a reason, so the two have to
+        // agree. Written as mg/dL it read 104.5 where 3426 read 5.8, and a reader that divides by 18 to get units turned
+        // 3426's 5.8 into 0.3.
+        rt.reason.append("targetBgOffset: ${convert_bg(determineBasalAutoISF.lastTargetBgOffsetMgdl)} ;")
         rt.reason.append("FslCalSlope: ${round(fslCalSlope, 2)} ;")
         rt.reason.append("AcceIsfWeight: ${round(acceIsfWeight, 2)} ;")
         rt.reason.append("ppIsfWeight: ${round(ppIsfWeight, 2)} ;")

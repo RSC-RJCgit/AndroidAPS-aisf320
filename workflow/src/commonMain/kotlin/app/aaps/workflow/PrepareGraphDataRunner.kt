@@ -984,6 +984,12 @@ class PrepareGraphDataRunner(
         val ukfDelta15Mgdl = currentAutoIsfIndex?.let { ukfDeltaMgdl(autoIsfRows, it, 15) }
         // 2026-12-12, per explicit request: the loop's insulinReq for graph 5, from the loop results (the AIV rows do not keep it;
         // the AutoISF history's "Req" column reads the same field). A client has the loop phone's results from Nightscout.
+        // 2027-01-01, per explicit request: the offset band for the status line, read straight from the newest loop result,
+        // the way the 3426 app's own chip reads it. The AIV row carried it for a day and could not: the glucose row has no
+        // column for it, so it was dropped on the way into the database and every row read back said 0.0, which made the
+        // line fall back to the loop target for ever -- the very number the label does not mean. The reason is already in
+        // the database, on the master and on a client through Nightscout, and needs no new column.
+        val latestApsReason = persistenceLayer.getApsResults(fromTime, endTime).maxByOrNull { it.date }?.reason
         val insulinReqPoints = persistenceLayer.getApsResults(fromTime, endTime).mapNotNull { result ->
             runCatching { result.json()?.get("insulinReq")?.jsonPrimitive?.doubleOrNull }.getOrNull()
                 ?.takeIf { it.isFinite() }?.let { GraphDataPoint(result.date, it) }
@@ -1017,7 +1023,7 @@ class PrepareGraphDataRunner(
                 hp1 = hp1Points,
                 hypoPrediction = hypoPrediction,
                 hypoPredictionAt = latestAutoIsf?.timestamp,
-                statusTarget = currentAutoIsf?.let { statusTargetLine(it) },
+                statusTarget = currentAutoIsf?.let { statusTargetLine(it, latestApsReason) },
                 statusIsf = currentAutoIsf?.let { statusIsfLine(it) },
                 statusShortDelta = currentAutoIsf?.let { profileUtil.fromMgdlToSignedStringInUnits(it.shortAvgDelta) },
                 statusLongDelta = currentAutoIsf?.let { profileUtil.fromMgdlToSignedStringInUnits(it.longAvgDelta) },
@@ -1052,13 +1058,19 @@ class PrepareGraphDataRunner(
             cob / 12.0
     }
 
-    // The middle of the SMB offset band, in the user's units, with boost and the IOB threshold. 2027-01-01, per explicit
-    // request: this used to print row.targetMgdl, the loop target, which a temp target moves and which is a different
-    // number from the offset band the label names. Rows written before the master sent the offset have 0.0, and those
-    // still fall back to the loop target so an old row is not blank.
-    private fun statusTargetLine(row: AIV): String {
-        val offsetMgdl = if (row.targetBgOffsetMgdl != 0.0) row.targetBgOffsetMgdl else row.targetMgdl
-        val target = if (offsetMgdl == 0.0) "--" else oneDecimal(profileUtil.fromMgdlToUnits(offsetMgdl))
+    /**
+     * The top of the SMB offset band, in the user's units, with boost and the IOB threshold.
+     *
+     * 2027-01-01, per explicit request: this used to print `row.targetMgdl`, the loop target, which a temp target moves and
+     * which is a different number from the offset band the label names. The offset now comes from [reason], the newest loop
+     * result, which both masters write as `targetBgOffset:` already in the user's units, so it is printed as it stands and
+     * NOT put through a unit conversion. A reason that does not carry the token, on an old build or before the first loop
+     * run, falls back to the loop target, so the line is never blank.
+     */
+    private fun statusTargetLine(row: AIV, reason: String?): String {
+        val fromReason = reason?.let { TARGET_BG_OFFSET_REGEX.find(it)?.groupValues?.get(1) }
+        val target = fromReason
+            ?: if (row.targetMgdl == 0.0) "--" else oneDecimal(profileUtil.fromMgdlToUnits(row.targetMgdl))
         val boost = if (preferences.get(BooleanKey.ApsAutoIsfUamBoostEnabled)) "On" else "Off"
         val th = preferences.get(IntKey.ApsAutoIsfIobThPercent)
         return "targetOffset= $target  Boost= $boost  TH=$th%"
@@ -1188,5 +1200,12 @@ class PrepareGraphDataRunner(
 
         /** How old the newest AutoISF row may be before the text lines above the graph are hidden. */
         const val STATUS_MAX_AGE_MS = 15 * 60_000L
+
+        /**
+         * Reads the offset band out of a loop reason, in the user's own units. The colon has to be there: the reason also
+         * holds the line `targetBgOffset = min(targetBgOrig + varOffset, 7.0): ...`, which names the same value but would
+         * give the 7.0 of the formula to a looser pattern.
+         */
+        private val TARGET_BG_OFFSET_REGEX = Regex("""targetBgOffset:\s*(-?[0-9.]+)""")
     }
 }
