@@ -170,6 +170,13 @@ import platform.UIKit.UIViewController
 fun aapsAppViewController(nsSocketFactory: NsSocketFactory, liveActivity: LiveActivityBridge): UIViewController =
     aapsAppViewController(nsSocketFactory, liveActivity, NoCrashReporter)
 
+/**
+ * How many times a failed start is tried again on its own before the failure screen is shown. Two is enough for the
+ * case this exists for: one try when the phone is opened, one when iOS says the files are readable again. A fault
+ * that is real fails every time and reaches the screen in a second or so (2027-01-01, per explicit request).
+ */
+private const val MAX_QUIET_START_RETRIES = 2
+
 fun aapsAppViewController(nsSocketFactory: NsSocketFactory, liveActivity: LiveActivityBridge, crashReporter: CrashReporter): UIViewController {
     // Normally started already, by `App.init` through [startAapsApp]. This only starts it when nothing did.
     val startup = processStart(nsSocketFactory, liveActivity, crashReporter)
@@ -194,24 +201,30 @@ fun aapsAppViewController(nsSocketFactory: NsSocketFactory, liveActivity: LiveAc
         current.fold(
             onSuccess = { AapsApp(it) },
             onFailure = { error ->
-                // 2027-01-01, per explicit request: a start before the first unlock after a reboot is not a failure. iOS keeps
-                // the settings file shut until then, so the read comes back "Operation not permitted" and the old code showed a
-                // red failure screen that the user had to clear by hand. Wait for the unlock and start on its own instead. The
-                // flag is read once per failure: it cannot become false again while this screen is up.
-                val waitingForUnlock = remember(error) { !UIApplication.sharedApplication.protectedDataAvailable }
-                if (waitingForUnlock) {
+                // 2027-01-01, per explicit request: a start that failed because iOS had the settings file shut is not a real
+                // failure. The first version of this read UIApplication.protectedDataAvailable while the failure screen drew,
+                // but the app can fail in the background with the phone still locked, and by the time you open it the flag
+                // reads true again -- so the failure screen came back for the very case it was meant to absorb. The screen no
+                // longer decides from the flag. It starts again, at once when the phone is already open and again when the
+                // phone is unlocked, and shows the failure screen only once a retry has also failed. The two faults that have
+                // their own buttons are never retried here, so their screens behave as before.
+                val mayStartAgain = error !is KeychainUnavailableException && error !is StoreUnreadableException
+                val startsTried = remember { mutableStateOf(0) }
+                if (mayStartAgain && startsTried.value < MAX_QUIET_START_RETRIES) {
+                    val startAgain = {
+                        startsTried.value++
+                        current = runCatching { startApp(nsSocketFactory, liveActivity, crashReporter) }
+                    }
+                    // The phone is open already, so the file should read now. This is the usual case: the failed start
+                    // happened in the background before the first unlock, long before anybody looked at the screen.
+                    LaunchedEffect(error) { if (UIApplication.sharedApplication.protectedDataAvailable) startAgain() }
                     DisposableEffect(error) {
                         val center = NSNotificationCenter.defaultCenter
                         // UIKit leaves the Notification suffix off this one and off its WillBecomeUnavailable twin, unlike
                         // UIApplicationDidBecomeActiveNotification and the rest above. The name with the suffix does not exist.
-                        val observer = center.addObserverForName(
-                            UIApplicationProtectedDataDidBecomeAvailable,
-                            `object` = null,
-                            queue = NSOperationQueue.mainQueue
-                        ) {
-                            current = runCatching { startApp(nsSocketFactory, liveActivity, crashReporter) }
-                        }
-                        onDispose { center.removeObserver(observer) }
+                        val observers = listOf(UIApplicationProtectedDataDidBecomeAvailable, UIApplicationDidBecomeActiveNotification)
+                            .map { name -> center.addObserverForName(name, `object` = null, queue = NSOperationQueue.mainQueue) { startAgain() } }
+                        onDispose { observers.forEach { center.removeObserver(it) } }
                     }
                     MaterialTheme { WaitingForUnlockScreen() }
                 } else MaterialTheme {
@@ -235,8 +248,10 @@ fun aapsAppViewController(nsSocketFactory: NsSocketFactory, liveActivity: LiveAc
 }
 
 /**
- * Shown when the app was started before the first unlock after a reboot. iOS will not open the settings file until then, so
- * there is nothing wrong and nothing for the user to do: the screen says so and the app starts itself at the unlock
+ * Shown while a failed start is tried again. The usual reason is that the app started in the background before the first
+ * unlock after a restart, when iOS will not open the settings file, so there is nothing wrong and nothing for the user to
+ * do. It cannot promise an unlock is all that is needed, because it does not know that yet, so it says what it is doing
+ * instead. A start that keeps failing lands on the failure screen after [MAX_QUIET_START_RETRIES] tries
  * (2027-01-01, per explicit request).
  */
 @Composable
@@ -246,13 +261,13 @@ private fun WaitingForUnlockScreen() {
             modifier = Modifier.safeDrawingPadding().padding(AapsSpacing.extraLarge),
             verticalArrangement = Arrangement.spacedBy(AapsSpacing.medium)
         ) {
-            Text("AAPS - waiting for unlock", style = MaterialTheme.typography.headlineSmall)
+            Text("AAPS - starting", style = MaterialTheme.typography.headlineSmall)
             Text(
-                "Your settings are locked until you unlock this phone once after a restart. This is iOS keeping the file shut, " +
-                    "not a fault.",
+                "AAPS could not read its settings yet. This normally means the phone has not been unlocked since it was " +
+                    "restarted, and iOS keeps the file shut until then.",
                 style = MaterialTheme.typography.bodyLarge
             )
-            Text("AAPS starts on its own as soon as you unlock.", style = MaterialTheme.typography.bodyLarge)
+            Text("AAPS is trying again on its own. Unlock the phone if it is locked.", style = MaterialTheme.typography.bodyLarge)
             CircularProgressIndicator()
         }
     }
