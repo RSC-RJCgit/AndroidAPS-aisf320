@@ -6326,6 +6326,7 @@ open class OpenAPSAutoISFPlugin(
             shortDelta = shortDelta,
             longDelta = longDelta,
             bg = bg,
+            targetBgOffsetMgdl = determineBasalAutoISF.lastTargetBgOffsetMgdl,
         )
         // While the rise holds the limit up, check every loop. Insulin on board moves, and a
         // five minute wait would let it pass the percent again. The ordinary drop to 22% stays
