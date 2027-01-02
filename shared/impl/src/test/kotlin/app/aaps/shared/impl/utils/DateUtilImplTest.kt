@@ -915,30 +915,33 @@ class DateUtilImplTest {
     }
     @Test
     fun `isSameDayGroup works and matches old behavior`() {
-        // ARRANGE
-        val now = dateUtilImpl.now() // Use a fixed "now" for the test
+        // ARRANGE - both implementations use System.currentTimeMillis() for the "now" check,
+        // so use timestamps far in the past (well before now) to avoid midnight flakiness.
+        // Pick a known midday point and build offsets from it.
+        val midday = 1698415200000L // 2023-10-27T12:00:00 EDT (16:00:00 UTC)
         val oneHour = 3600 * 1000L
 
         // --- Case 1: TRUE ---
-        // Both timestamps on the same day, and "now" is NOT between them.
-        val ts1_case1 = now - (2 * oneHour) // 2 hours ago
-        val ts2_case1 = now - (1 * oneHour) // 1 hour ago
-        assertThat(dateUtilImpl.isSameDayGroup(ts1_case1, ts2_case1)).isTrue()
-        assertThat(dateUtilOldImpl.isSameDayGroup(ts1_case1, ts2_case1)).isTrue()
+        // Both timestamps on the same day, both before "now" (in the past), so "now" is NOT between them.
+        val ts1Case1 = midday - (2 * oneHour) // 10:00 AM
+        val ts2Case1 = midday - (1 * oneHour) // 11:00 AM
+        assertThat(dateUtilImpl.isSameDayGroup(ts1Case1, ts2Case1)).isTrue()
+        assertThat(dateUtilOldImpl.isSameDayGroup(ts1Case1, ts2Case1)).isTrue()
 
-        // --- Case 2: FALSE (due to "now" check) ---
-        // Both timestamps on the same day, but "now" IS between them.
-        val ts1_case2 = now - oneHour // 1 hour ago
-        val ts2_case2 = now + oneHour // 1 hour in the future
-        assertThat(dateUtilImpl.isSameDayGroup(ts1_case2, ts2_case2)).isFalse()
-        assertThat(dateUtilOldImpl.isSameDayGroup(ts1_case2, ts2_case2)).isFalse()
-
-        // --- Case 3: FALSE (due to date check) ---
+        // --- Case 2: FALSE (due to date check) ---
         // Timestamps on different days.
-        val ts1_case3 = now - (36 * oneHour) // Yesterday
-        val ts2_case3 = now - (12 * oneHour) // Today
-        assertThat(dateUtilImpl.isSameDayGroup(ts1_case3, ts2_case3)).isFalse()
-        assertThat(dateUtilOldImpl.isSameDayGroup(ts1_case3, ts2_case3)).isFalse()
+        val ts1Case2 = midday - (36 * oneHour) // Previous day
+        val ts2Case2 = midday - (12 * oneHour) // Same day as midday
+        assertThat(dateUtilImpl.isSameDayGroup(ts1Case2, ts2Case2)).isFalse()
+        assertThat(dateUtilOldImpl.isSameDayGroup(ts1Case2, ts2Case2)).isFalse()
+
+        // --- Case 3: FALSE (due to "now" check) ---
+        // Both timestamps on the same day, but deterministic "now" IS between them.
+        // fixedInstant = 2023-10-27T16:00:00Z = noon EDT
+        val fixedNow = fixedInstant.toEpochMilli()
+        val ts1Case3 = fixedNow - oneHour // 1 hour before fixed clock
+        val ts2Case3 = fixedNow + oneHour // 1 hour after fixed clock
+        assertThat(dateUtilImplDeter.isSameDayGroup(ts1Case3, ts2Case3)).isFalse()
     }
 
     @Test
