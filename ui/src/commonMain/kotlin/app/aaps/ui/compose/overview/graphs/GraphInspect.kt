@@ -636,7 +636,8 @@ fun GraphInspectPillOf(inspect: GraphInspectState, graphViewModel: GraphViewMode
         modifier = modifier,
         stepSamples = if (showSteps) inspectStepSamples(stepsGraph, data.timestamp) else emptyList(),
         insulinReq = inspectInsulinReq(autoIsfGraph, data.timestamp),
-        masterZone = rememberMasterGraphTimeZone()
+        masterZone = rememberMasterGraphTimeZone(),
+        statusLines = pillStatusLines(autoIsfGraph, showSteps)
     )
 }
 
@@ -806,14 +807,21 @@ internal fun BgRange.inspectColor(): Color = when (this) {
     BgRange.LOW      -> AapsTheme.generalColors.bgLow
 }
 
-/** Time, glucose, IOB, COB, basal rate and treatments at the shown reading. */
+/**
+ * Time, glucose, IOB, COB, basal rate and treatments at the shown reading.
+ *
+ * [statusLines] are the AutoISF rows of the latest loop, under the rest (2027-01-02, per explicit request). They were only
+ * in the AutoISF dialog before, so the pill never showed targetOffset, the ISF factors, the weights or the hypo
+ * prediction. They describe the newest loop, not the held reading, the same as in that dialog.
+ */
 @Composable
 fun GraphInspectPill(
     data: InspectData,
     modifier: Modifier = Modifier,
     stepSamples: List<Pair<Int, GraphDataPoint>> = emptyList(),
     insulinReq: Double? = null,
-    masterZone: TimeZone? = null
+    masterZone: TimeZone? = null,
+    statusLines: List<String> = emptyList()
 ) {
     val dateUtil = LocalDateUtil.current
     val profileUtil = LocalProfileUtil.current
@@ -885,6 +893,12 @@ fun GraphInspectPill(
                 insulinReq?.let {
                     PillText("IRq " + stringResource(InterfacesStrings.format_insulin_units, it), MaterialTheme.colorScheme.onSurface)
                 }
+            }
+            // The AutoISF rows, under the items of the held reading, as tiles in the same colours as in the AutoISF dialog.
+            statusLines.forEach { line ->
+                val pairs = statusLinePairs(line)
+                if (pairs.isEmpty()) PillText(line, MaterialTheme.colorScheme.onSurface)
+                else StatusTiles(pairs)
             }
         }
     }

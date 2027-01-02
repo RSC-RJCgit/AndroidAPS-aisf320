@@ -23,6 +23,25 @@ internal fun inspectStepSamples(data: StepsGraphData, timestamp: Long): List<Pai
     }
 
 /**
+ * The same rows for the inspect pill, which already shows st5 to st60 as its own tiles (2027-01-02, per explicit request).
+ * Repeating the counts there would push the rest of the pill out of view, so the steps row keeps only MJ and the hypo
+ * prediction, which are on that row as well and are on nobody's other row. The row goes altogether when nothing is left.
+ */
+internal fun pillStatusLines(data: AutoIsfGraphData, showSteps: Boolean = true): List<String> =
+    inspectStatusLines(data, showSteps).mapNotNull { line ->
+        if (line != data.statusSteps) line else withoutStepCounts(line).takeIf { it.isNotBlank() }
+    }
+
+/** Drops S5, S15, S30 and S60 from a status row and keeps the rest in their order. A row of other text is left alone. */
+internal fun withoutStepCounts(line: String): String {
+    val pairs = statusLinePairs(line)
+    if (pairs.isEmpty()) return line
+    return pairs.filterNot { it.first in STEP_COUNT_NAMES }.joinToString(" ") { "${it.first}=${it.second}" }
+}
+
+private val STEP_COUNT_NAMES = setOf("S5", "S15", "S30", "S60")
+
+/**
  * The pairs of one status line, e.g. "f=0.70 ac=-- targetOffset= 133.0" to (f, 0.70), (ac, --), (targetOffset, 133.0), for
  * the pill's tiles (2026-11-15, per explicit request). Empty when the line is not made of name=value pairs (such as the
  * iOS heartbeat lines), which then stay plain text.

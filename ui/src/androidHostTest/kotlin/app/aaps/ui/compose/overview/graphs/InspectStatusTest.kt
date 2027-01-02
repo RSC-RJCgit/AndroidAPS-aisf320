@@ -22,6 +22,26 @@ class InspectStatusTest {
         assertThat(inspectStatusLines(data, showSteps = true)).contains("S5=12")
     }
 
+    // The pill draws st5 to st60 as its own tiles already, so its copy of the steps row keeps only what is not repeated.
+    @Test
+    fun `the pill rows drop the step counts and keep MJ and the prediction`() {
+        val data = AutoIsfGraphData(statusIsf = "f=0.70", statusSteps = "S5=12 S15=40 S30=80 S60=300 MJ=MJ3 HP2=5.8")
+        assertThat(pillStatusLines(data)).containsExactly("f=0.70", "MJ=MJ3 HP2=5.8").inOrder()
+    }
+
+    @Test
+    fun `a steps row of nothing but counts goes altogether`() {
+        val data = AutoIsfGraphData(statusIsf = "f=0.70", statusSteps = "S5=12 S15=40 S30=80 S60=300")
+        assertThat(pillStatusLines(data)).containsExactly("f=0.70")
+    }
+
+    @Test
+    fun `the other rows keep their own text, and a row of plain words is left alone`() {
+        val data = AutoIsfGraphData(statusRatio = "DR=0.5 AW=1.0", statusTarget = "targetOffset= 5.4 Boost= On")
+        assertThat(pillStatusLines(data)).containsExactly("DR=0.5 AW=1.0", "targetOffset= 5.4 Boost= On").inOrder()
+        assertThat(withoutStepCounts("heartbeat at 12:00")).isEqualTo("heartbeat at 12:00")
+    }
+
     // The notes are as BolusWizard writes them. Only the short form is checked here; the words come from the strings.
     @Test
     fun `a delayed dose note gives the action and the parts`() {
