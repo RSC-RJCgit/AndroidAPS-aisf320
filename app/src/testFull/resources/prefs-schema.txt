@@ -253,6 +253,8 @@ autoisf_tod_offset_0912|DoubleKey|true
 autoisf_tod_offset_1218|DoubleKey|true
 autoisf_tod_offset_1822|DoubleKey|true
 autoisf_tod_offset_2200|DoubleKey|true
+autoisf_tod_offset_neg_held|BooleanNonKey|false
+autoisf_tod_offset_pos_held|BooleanNonKey|false
 autoisf_uam_boost_enabled|BooleanKey|true
 autoisf_uam_boost_unrestricted_enabled|BooleanKey|true
 autoisf_ukf1_delta_compensation_offset|DoubleKey|true

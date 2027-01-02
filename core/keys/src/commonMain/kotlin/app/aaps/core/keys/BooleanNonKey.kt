@@ -142,4 +142,13 @@ enum class BooleanNonKey(
     // The user has read the notice about how AAPS now uses Nightscout (a master only uploads). Exported with the
     // settings, so a new phone set up from them does not show it again.
     NsClientSyncChangeNoticeShown("nsclient_sync_change_notice_shown", false),
+
+    // The time-of-day varOffset windows are held at 0 while one of these is set (2027-01-02, per explicit request).
+    // TodOffsetsZero in OpenAPSAutoISFPlugin.kt used to write 0.0 into the eight DoubleKey.ApsAutoIsfTodOffset* settings, so a
+    // single hypo prediction in the afternoon destroyed the night numbers for good and they had to be typed in again. Now it sets
+    // these flags and the plugin reads the setting as 0 while the matching sign is held, so the user's own numbers survive and
+    // come back by themselves. Negative and positive offsets are held separately because their rules differ.
+    // Runtime state, so not exported.
+    ApsAutoIsfTodOffsetNegHeld("autoisf_tod_offset_neg_held", false, exportable = false),
+    ApsAutoIsfTodOffsetPosHeld("autoisf_tod_offset_pos_held", false, exportable = false),
 }

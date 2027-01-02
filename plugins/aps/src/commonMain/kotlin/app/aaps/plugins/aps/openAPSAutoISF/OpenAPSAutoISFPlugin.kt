@@ -1229,16 +1229,18 @@ open class OpenAPSAutoISFPlugin(
             rawDelta5Mgdl = ukf.delta5 ?: 0.0,
             aapsDelta1Mgdl = aapsDelta1MinMgdl(now) ?: 0.0,
             hour = Instant.fromEpochMilliseconds(now).toLocalDateTime(AppTimeZone.current()).hour,
-            todOffsetMgdl = if (!codedOn) 0.0 else todOffsetMmol(
-                hour = Instant.fromEpochMilliseconds(now).toLocalDateTime(AppTimeZone.current()).hour,
-                offset0002 = preferences.get(DoubleKey.ApsAutoIsfTodOffset0002),
-                offset0204 = preferences.get(DoubleKey.ApsAutoIsfTodOffset0204),
-                offset0406 = preferences.get(DoubleKey.ApsAutoIsfTodOffset0406),
-                offset0609 = preferences.get(DoubleKey.ApsAutoIsfTodOffset0609),
-                offset0912 = preferences.get(DoubleKey.ApsAutoIsfTodOffset0912),
-                offset1218 = preferences.get(DoubleKey.ApsAutoIsfTodOffset1218),
-                offset1822 = preferences.get(DoubleKey.ApsAutoIsfTodOffset1822),
-                offset2200 = preferences.get(DoubleKey.ApsAutoIsfTodOffset2200),
+            todOffsetMgdl = if (!codedOn) 0.0 else todOffsetHeldAt0(
+                todOffsetMmol(
+                    hour = Instant.fromEpochMilliseconds(now).toLocalDateTime(AppTimeZone.current()).hour,
+                    offset0002 = preferences.get(DoubleKey.ApsAutoIsfTodOffset0002),
+                    offset0204 = preferences.get(DoubleKey.ApsAutoIsfTodOffset0204),
+                    offset0406 = preferences.get(DoubleKey.ApsAutoIsfTodOffset0406),
+                    offset0609 = preferences.get(DoubleKey.ApsAutoIsfTodOffset0609),
+                    offset0912 = preferences.get(DoubleKey.ApsAutoIsfTodOffset0912),
+                    offset1218 = preferences.get(DoubleKey.ApsAutoIsfTodOffset1218),
+                    offset1822 = preferences.get(DoubleKey.ApsAutoIsfTodOffset1822),
+                    offset2200 = preferences.get(DoubleKey.ApsAutoIsfTodOffset2200),
+                )
             ) * 18.0,
             lastAlarmHypoAt = preferences.get(LongNonKey.ApsAutoIsfLastAlarmHypoAt),
             lowReboundGuardEnabled = codedOn && preferences.get(BooleanKey.ApsAutoIsfLowReboundGuardEnabled),
@@ -6213,7 +6215,7 @@ open class OpenAPSAutoISFPlugin(
         val held = 10 * 60_000L
         val clearNegative = todOffsetNegClearSince != 0L && now - todOffsetNegClearSince >= held
         val clearPositive = todOffsetPosClearSince != 0L && now - todOffsetPosClearSince >= held
-        val keys = listOf(
+        val allKeys = listOf(
             DoubleKey.ApsAutoIsfTodOffset0002,
             DoubleKey.ApsAutoIsfTodOffset0204,
             DoubleKey.ApsAutoIsfTodOffset0406,
@@ -6222,27 +6224,58 @@ open class OpenAPSAutoISFPlugin(
             DoubleKey.ApsAutoIsfTodOffset1218,
             DoubleKey.ApsAutoIsfTodOffset1822,
             DoubleKey.ApsAutoIsfTodOffset2200,
-        ).filter { key ->
+        )
+        // The offsets are HELD at 0, not erased (2027-01-02, per explicit request). Writing 0.0 into the settings meant one hypo
+        // prediction in the afternoon destroyed the night numbers - and every window at once, not only the one in force - so they
+        // had to be typed in again. The user's own numbers now stay where they are, todOffsetMgdl reads a held sign as 0, and they
+        // come back by themselves when the rule lets go. The flags are written on every loop, so a release needs no trigger of its
+        // own, and both checks below read the settings as well as the flags: a sign with no offset set needs no message either way.
+        val negHeldBefore = preferences.get(BooleanNonKey.ApsAutoIsfTodOffsetNegHeld)
+        val posHeldBefore = preferences.get(BooleanNonKey.ApsAutoIsfTodOffsetPosHeld)
+        preferences.put(BooleanNonKey.ApsAutoIsfTodOffsetNegHeld, clearNegative)
+        preferences.put(BooleanNonKey.ApsAutoIsfTodOffsetPosHeld, clearPositive)
+        val hasNegative = allKeys.any { preferences.get(it) < 0.0 }
+        val hasPositive = allKeys.any { preferences.get(it) > 0.0 }
+        val holdStarted = (clearNegative && !negHeldBefore && hasNegative) || (clearPositive && !posHeldBefore && hasPositive)
+        val holdReleased = (!clearNegative && negHeldBefore && hasNegative) || (!clearPositive && posHeldBefore && hasPositive)
+        if (holdReleased) {
+            // Not behind the 30 minute mark: the user has to know their numbers count again, and a release happens once per hold.
+            sendAutoSms("TodOffsetsBack: the time of day offsets are in force again", noteTag = true)
+            carePortalNote("TODon", smsText = lastSmsText)
+            aapsLogger.debug(LTag.APS, "Tod offsets in force again")
+        }
+        val keys = allKeys.filter { key ->
             val value = preferences.get(key)
             (value < 0.0 && clearNegative) || (value > 0.0 && clearPositive)
         }
-        if (keys.isEmpty() || !runMarks.ready(RunMark.TOD_OFFSETS_ZERO, 30, now)) return
-        val resettingPositive = keys.any { preferences.get(it) > 0.0 }
-        val resettingNegative = keys.any { preferences.get(it) < 0.0 }
-        val resetValues = keys.joinToString(",") { key -> "${key.name}=${decimals(preferences.get(key), 2)}" }
-        keys.forEach { key -> preferences.put(key, 0.0) }
+        if (keys.isEmpty() || !holdStarted || !runMarks.ready(RunMark.TOD_OFFSETS_ZERO, 30, now)) return
+        val holdingPositive = keys.any { preferences.get(it) > 0.0 }
+        val holdingNegative = keys.any { preferences.get(it) < 0.0 }
+        val heldValues = keys.joinToString(",") { key -> "${key.name}=${decimals(preferences.get(key), 2)}" }
         val shortMmol = decimals(shortDelta / 18.0182, 2)
         val hpText = decimals(hp ?: 0.0, 2)
         val reason = when {
-            clearPositive && resettingPositive -> "NOMJremains+StepsLow+HP2=$hpText>6.0+SD=$shortMmol<0.1"
-            (steps60 >= 1000 || steps180 >= 1000) && resettingNegative -> "StepsHigh"
+            clearPositive && holdingPositive -> "NOMJremains+StepsLow+HP2=$hpText>6.0+SD=$shortMmol<0.1"
+            (steps60 >= 1000 || steps180 >= 1000) && holdingNegative -> "StepsHigh"
             !nomj -> "NOT_NOMJremains"
             else -> "HP2=$hpText<4.0+SD=$shortMmol<0.1"
         }
-        sendAutoSms("TodOffsetsZero: $reason; $resetValues", noteTag = true)
+        sendAutoSms("TodOffsetsHeld: $reason; held, not cleared: $heldValues", noteTag = true)
         carePortalNote("TOD0", smsText = lastSmsText)
         runMarks.mark(RunMark.TOD_OFFSETS_ZERO, now)
-        aapsLogger.debug(LTag.APS, "Tod offsets cleared: $reason")
+        aapsLogger.debug(LTag.APS, "Tod offsets held at 0: $reason")
+    }
+
+    /**
+     * A time-of-day offset reads as 0 while [applyTodOffsetsZero] holds its sign. The user's own setting is left alone.
+     *
+     * Only called where the coded automations run, which is also the only place the flags are written, so a hold can never
+     * outlive them: with the automations off the offset is 0 anyway.
+     */
+    private fun todOffsetHeldAt0(offsetMmol: Double): Double = when {
+        offsetMmol < 0.0 && preferences.get(BooleanNonKey.ApsAutoIsfTodOffsetNegHeld) -> 0.0
+        offsetMmol > 0.0 && preferences.get(BooleanNonKey.ApsAutoIsfTodOffsetPosHeld) -> 0.0
+        else                                                                          -> offsetMmol
     }
 
     // AcceUp and the exercise alert run first. The night ceiling runs before NightAcce, so a 22% write

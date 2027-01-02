@@ -22,6 +22,31 @@ class InspectStatusTest {
         assertThat(inspectStatusLines(data, showSteps = true)).contains("S5=12")
     }
 
+    // The notes are as BolusWizard writes them. Only the short form is checked here; the words come from the strings.
+    @Test
+    fun `a delayed dose note gives the action and the parts`() {
+        assertThat(delayedDoseNote("C0.30 Protein/fat fpu3 of 8 of the 21:45 bolus: 0.30 U, cancelled: super heavy activity (steps)"))
+            .isEqualTo(DelayedDoseNote(DelayedDoseAction.CANCELLED, "3 of 8"))
+        assertThat(delayedDoseNote("D0.30 Protein/fat fpu3 of 8 of the 21:45 bolus: 0.30 U, waiting: BG too low"))
+            .isEqualTo(DelayedDoseNote(DelayedDoseAction.WAITING, "3 of 8"))
+    }
+
+    @Test
+    fun `the last part reads as a plain number and a moved range keeps both ends`() {
+        assertThat(delayedDoseNote("C0.30 Protein/fat fpu8 (last of 8) of the 21:45 bolus: 0.30 U, cancelled: retry window expired"))
+            .isEqualTo(DelayedDoseNote(DelayedDoseAction.CANCELLED, "8 of 8"))
+        assertThat(delayedDoseNote("M1.20 Protein/fat fpu3 of 8 to fpu8 (last of 8) of the 21:45 bolus: 1.20 U, added to the parts of the 22:30 bolus"))
+            .isEqualTo(DelayedDoseNote(DelayedDoseAction.MOVED, "3-8"))
+    }
+
+    @Test
+    fun `a carb split has no parts, and any other note is left alone`() {
+        assertThat(delayedDoseNote("C1.30 Carb split of the 21:45 bolus: all 1.30 U still to come, cancelled: bolus stopped"))
+            .isEqualTo(DelayedDoseNote(DelayedDoseAction.CANCELLED, null))
+        assertThat(delayedDoseNote("SetRole autoisf_standard105_profile_name=Standard 2")).isNull()
+        assertThat(delayedDoseNote("sensor changed")).isNull()
+    }
+
     @Test
     fun `steps keep their own times and do not fill gaps with old counts`() {
         val minute = 60_000L

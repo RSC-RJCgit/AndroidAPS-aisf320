@@ -1006,13 +1006,81 @@ private fun PillTriangle(pointsUp: Boolean, color: Color) {
 /** "SetRole <key>=<profile>" note text, e.g. "SetRole autoisf_standard105_profile_name=Standard 2". */
 private val SET_ROLE_NOTE = Regex("""^SetRole\s+(\S+?)=(.*)$""", RegexOption.DOT_MATCHES_ALL)
 
+/** What a delayed-dose note says happened. */
+internal enum class DelayedDoseAction { CANCELLED, WAITING, MOVED }
+
+/**
+ * A delayed-dose note in short form (2027-01-02, per explicit request).
+ *
+ * [parts] names the protein/fat parts, for example "3 of 8" or "3-8", and is null for a carb split, which always covers
+ * everything still to come.
+ */
+internal data class DelayedDoseNote(val action: DelayedDoseAction, val parts: String?)
+
+/**
+ * The start of a delayed-dose note, as BolusWizard writes it: one letter for what happened, the dose, then either
+ * "Carb split" or "Protein/fat" and the parts, up to " of the <time> bolus". The long tail, the dose and the reason are
+ * left out of the pill on purpose - the Treatments tab keeps the note in full.
+ */
+private val DELAYED_DOSE_NOTE = Regex("""^([CDM])[\d.]+\s+(?:(Carb split)|Protein/fat\s+(.+?))\s+of the\b""")
+
+/** Each "fpuN" in the parts phrase: one for a single part, two for a range such as "fpu3 of 8 to fpu8 (last of 8)". */
+private val DELAYED_DOSE_PART = Regex("""fpu(\d+)""")
+
+/** The "of N" of the parts phrase. The last match wins, so "fpu3 of 8 to fpu8 (last of 8)" still gives 8. */
+private val DELAYED_DOSE_TOTAL = Regex("""of\s+(\d+)""")
+
+/** Reads a delayed-dose note, or null when [label] is not one. Kept out of the composable so it can be tested. */
+internal fun delayedDoseNote(label: String): DelayedDoseNote? {
+    val match = DELAYED_DOSE_NOTE.find(label.trim()) ?: return null
+    val action = when (match.groupValues[1]) {
+        "C"  -> DelayedDoseAction.CANCELLED
+        "D"  -> DelayedDoseAction.WAITING
+        else -> DelayedDoseAction.MOVED
+    }
+    if (match.groupValues[2].isNotEmpty()) return DelayedDoseNote(action, null)
+    val phrase = match.groupValues[3]
+    val numbers = DELAYED_DOSE_PART.findAll(phrase).map { it.groupValues[1] }.toList()
+    if (numbers.isEmpty()) return null
+    val total = DELAYED_DOSE_TOTAL.findAll(phrase).lastOrNull()?.groupValues?.get(1)
+    val parts = when {
+        numbers.size > 1 -> "${numbers.first()}-${numbers.last()}"
+        total != null    -> "${numbers.first()} of $total"
+        else             -> numbers.first()
+    }
+    return DelayedDoseNote(action, parts)
+}
+
+/** The short text of a delayed-dose note, or null where there is none for it (a moved carb split never happens). */
+@Composable
+private fun delayedDoseLabel(note: DelayedDoseNote): String? = when {
+    note.parts != null                         -> when (note.action) {
+        DelayedDoseAction.CANCELLED -> stringResource(UiStrings.pill_fpu_cancelled, note.parts)
+        DelayedDoseAction.WAITING   -> stringResource(UiStrings.pill_fpu_waiting, note.parts)
+        DelayedDoseAction.MOVED     -> stringResource(UiStrings.pill_fpu_moved, note.parts)
+    }
+
+    note.action == DelayedDoseAction.CANCELLED -> stringResource(UiStrings.pill_split_cancelled)
+    note.action == DelayedDoseAction.WAITING   -> stringResource(UiStrings.pill_split_waiting)
+    else                                       -> null
+}
+
 /**
  * A belt event's text for the pill. A "SetRole" note shows the role's own name instead of its stored key
  * (2026-12-07, per explicit request): "Role Standard tier B = Standard 2", or "Role Standard tier B cleared" when
  * nothing follows "=". The note itself is unchanged, the masters read the key.
+ *
+ * A delayed-dose note is shortened too (2027-01-02, per explicit request): the whole note is about 95 characters, and the
+ * pill only cut it after two lines, which hid the rest and pushed the other items out. "no fpu 3 of 8" says the same thing
+ * in the space of one item; the dose and the reason stay in the Treatments tab.
  */
 @Composable
 private fun pillEventLabel(label: String): String {
+    val delayed = delayedDoseNote(label)
+    if (delayed != null) {
+        val short = delayedDoseLabel(delayed)
+        if (short != null) return short
+    }
     val match = SET_ROLE_NOTE.find(label.trim()) ?: return label
     val role = codedRoleLabel(match.groupValues[1])
     val profile = match.groupValues[2].trim()

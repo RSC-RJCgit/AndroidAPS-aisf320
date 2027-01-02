@@ -356,6 +356,11 @@
     <string name="coded_role_low_c">Low tier C</string>
     <string name="pill_set_role" comment="%1$s = role name, %2$s = profile name. Example: Role Standard tier B = Standard 2">Role %1$s = %2$s</string>
     <string name="pill_set_role_cleared" comment="%1$s = role name. Example: Role Standard tier B cleared">Role %1$s cleared</string>
+    <string name="pill_fpu_cancelled" comment="Graph pill, short form of a care portal note. %1$s = which protein/fat parts, for example 3 of 8 or 3-8. Example: no fpu 3 of 8">no fpu %1$s</string>
+    <string name="pill_fpu_waiting" comment="Graph pill, short form of a care portal note. %1$s = which protein/fat parts, for example 3 of 8. Example: wait fpu 3 of 8">wait fpu %1$s</string>
+    <string name="pill_fpu_moved" comment="Graph pill, short form of a care portal note. %1$s = which protein/fat parts, for example 3-8. Example: moved fpu 3-8">moved fpu %1$s</string>
+    <string name="pill_split_cancelled" comment="Graph pill: the rest of a carb split was cancelled">no split</string>
+    <string name="pill_split_waiting" comment="Graph pill: the rest of a carb split is waiting">wait split</string>
     <string name="coded_role_steroid_a">Steroid tier A</string>
     <string name="coded_role_steroid_b">Steroid tier B</string>
     <string name="coded_role_steroid_c">Steroid tier C</string>
