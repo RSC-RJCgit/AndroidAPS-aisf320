@@ -17,6 +17,7 @@ import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.profile.ProfileFunction
 import app.aaps.core.interfaces.profile.ProfileUtil
 import app.aaps.core.keys.BooleanKey
+import app.aaps.core.keys.BooleanNonKey
 import app.aaps.core.keys.DoubleKey
 import app.aaps.core.keys.LongKey
 import app.aaps.core.keys.StringNonKey
@@ -1365,7 +1366,7 @@ class DetermineBasalAutoISF @Inject constructor(
         // *TT blocks in OpenAPSAutoISFPlugin.kt), applied ADDITIVELY on top of whatever varOffset already
         // is above, regardless of which mode (HARD override or the normal derivation) produced it.
         // Replaces the old carbsReqThreshold-encoded offset1/2/3 + hardcoded nowHour mechanism.
-        val todOffsetMmol = when (nowHour) {
+        val todOffsetSetting = when (nowHour) {
             in 0 until 2   -> preferences.get(DoubleKey.ApsAutoIsfTodOffset0002)
             in 2 until 4   -> preferences.get(DoubleKey.ApsAutoIsfTodOffset0204)
             in 4 until 6   -> preferences.get(DoubleKey.ApsAutoIsfTodOffset0406)
@@ -1374,6 +1375,19 @@ class DetermineBasalAutoISF @Inject constructor(
             in 12 until 18 -> preferences.get(DoubleKey.ApsAutoIsfTodOffset1218)
             in 18 until 22 -> preferences.get(DoubleKey.ApsAutoIsfTodOffset1822)
             else           -> preferences.get(DoubleKey.ApsAutoIsfTodOffset2200)   // 22-24
+        }
+        // TodOffsetsZero in OpenAPSAutoISFPlugin.kt HOLDS an offset at 0 instead of erasing the setting (2027-01-02, per explicit
+        // request). A held sign reads as 0 here while the hold lasts, and the user's own number counts again as soon as the plugin
+        // clears the flag. The two signs are held apart, because the rules that hold them are not the same.
+        // The flags are only written while the custom automations run, so the hold is read only then as well. Otherwise turning
+        // the automations off in the middle of a hold would leave the offsets at 0 with nothing left to release them.
+        val todOffsetHoldsApply = preferences.get(BooleanKey.ApsAutoIsfCustomAutomationsEnabled)
+        val todOffsetHeld = todOffsetHoldsApply &&
+            ((todOffsetSetting < 0.0 && preferences.get(BooleanNonKey.ApsAutoIsfTodOffsetNegHeld)) ||
+                (todOffsetSetting > 0.0 && preferences.get(BooleanNonKey.ApsAutoIsfTodOffsetPosHeld)))
+        val todOffsetMmol = if (todOffsetHeld) 0.0 else todOffsetSetting
+        if (todOffsetHeld) {
+            rT.reason.append("todOffset[${nowHour}h] ${round(todOffsetSetting, 2)}mmol held at 0 ;")
         }
         if (todOffsetMmol != 0.0) {
             varOffset += todOffsetMmol * 18.0

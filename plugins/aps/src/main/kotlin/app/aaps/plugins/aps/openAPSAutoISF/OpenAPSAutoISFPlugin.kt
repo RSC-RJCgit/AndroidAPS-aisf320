@@ -103,6 +103,7 @@ import app.aaps.core.interfaces.stats.TddCalculator
 import app.aaps.core.interfaces.utils.NoteTimestampAllocator
 import app.aaps.core.interfaces.utils.Round
 import app.aaps.core.keys.BooleanKey
+import app.aaps.core.keys.BooleanNonKey
 import app.aaps.core.keys.DoubleKey
 import app.aaps.core.keys.IntKey
 import app.aaps.core.keys.StringKey
@@ -8087,27 +8088,46 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         val clearNegativeTodOffsets = todOffsetNegClearSince != 0L && dateUtil.now() - todOffsetNegClearSince >= todOffsetSustainMs
         val clearPositiveTodOffsets = todOffsetPosClearSince != 0L && dateUtil.now() - todOffsetPosClearSince >= todOffsetSustainMs
 
-        val resetTodOffsets = todOffsetKeys.filter { key ->
+        // The offsets are HELD at 0, not erased (2027-01-02, per explicit request). Writing 0.0 into the settings meant one hypo
+        // prediction in the afternoon destroyed the night numbers - and every window at once, not only the one in force - so they
+        // had to be typed in again. The user's own numbers now stay where they are, DetermineBasalAutoISF.kt reads a held sign as
+        // 0, and they come back by themselves when the rule lets go. The flags are written on every loop, so a release needs no
+        // trigger of its own.
+        val negHeldBefore = preferences.get(BooleanNonKey.ApsAutoIsfTodOffsetNegHeld)
+        val posHeldBefore = preferences.get(BooleanNonKey.ApsAutoIsfTodOffsetPosHeld)
+        preferences.put(BooleanNonKey.ApsAutoIsfTodOffsetNegHeld, clearNegativeTodOffsets)
+        preferences.put(BooleanNonKey.ApsAutoIsfTodOffsetPosHeld, clearPositiveTodOffsets)
+        val hasNegativeTodOffset = todOffsetKeys.any { preferences.get(it) < 0.0 }
+        val hasPositiveTodOffset = todOffsetKeys.any { preferences.get(it) > 0.0 }
+        val heldTodOffsets = todOffsetKeys.filter { key ->
             val value = preferences.get(key)
             (value < 0.0 && clearNegativeTodOffsets) || (value > 0.0 && clearPositiveTodOffsets)
         }
-        if (resetTodOffsets.isNotEmpty() && readyToRun("TodOffsetsZero", 30)) {
-            val resettingPositive = resetTodOffsets.any { preferences.get(it) > 0.0 }
-            val resettingNegative = resetTodOffsets.any { preferences.get(it) < 0.0 }
-            val resetValues = resetTodOffsets.joinToString(",") { key ->
+        // A sign with no offset set needs no message either way, so both checks read the settings as well as the flags.
+        val todOffsetHoldStarted = (clearNegativeTodOffsets && !negHeldBefore && hasNegativeTodOffset) ||
+            (clearPositiveTodOffsets && !posHeldBefore && hasPositiveTodOffset)
+        val todOffsetHoldReleased = (!clearNegativeTodOffsets && negHeldBefore && hasNegativeTodOffset) ||
+            (!clearPositiveTodOffsets && posHeldBefore && hasPositiveTodOffset)
+        if (heldTodOffsets.isNotEmpty() && todOffsetHoldStarted && readyToRun("TodOffsetsZero", 30)) {
+            val holdingPositive = heldTodOffsets.any { preferences.get(it) > 0.0 }
+            val holdingNegative = heldTodOffsets.any { preferences.get(it) < 0.0 }
+            val heldValues = heldTodOffsets.joinToString(",") { key ->
                 "${key.name}=${round(preferences.get(key), 2)}"
             }
-            resetTodOffsets.forEach { key -> preferences.put(key, 0.0) }
             val reason = when {
-                clearPositiveTodOffsets && resettingPositive ->
+                clearPositiveTodOffsets && holdingPositive ->
                     "NOMJremains+StepsLow+HP2=${round(todResetHp ?: 0.0, 2)}>6.0+SD=${round(todResetSdeltaMmol, 2)}<0.1"
-                stepsHigh && resettingNegative -> "StepsHigh"
+                stepsHigh && holdingNegative -> "StepsHigh"
                 !nomjRemains -> "NOT_NOMJremains"
                 else -> "HP2=${round(todResetHp ?: 0.0, 2)}<4.0+SD=${round(todResetSdeltaMmol, 2)}<0.1"
             }
-            sendSms("TodOffsetsZero: $reason; $resetValues", noteTag = true)
+            sendSms("TodOffsetsHeld: $reason; held, not cleared: $heldValues", noteTag = true)
             addCarePortalNote("TOD0 $reason", smsText = lastSmsText)
             markRun("TodOffsetsZero")
+        } else if (todOffsetHoldReleased) {
+            // Not behind the 30 minute mark: the user has to know their numbers count again, and a release happens once per hold.
+            sendSms("TodOffsetsBack: the time of day offsets are in force again", noteTag = true)
+            addCarePortalNote("TODon", smsText = lastSmsText)
         }
 
         applyRemoteDisplayAndRoleActions()
