@@ -1,6 +1,7 @@
 package app.aaps.ui.compose.overview.graphs
 
 import app.aaps.core.interfaces.overview.graph.AutoIsfGraphData
+import app.aaps.core.interfaces.overview.graph.PillStatusRow
 import app.aaps.core.interfaces.overview.graph.GraphDataPoint
 import app.aaps.core.interfaces.overview.graph.StepsGraphData
 import com.google.common.truth.Truth.assertThat
@@ -22,24 +23,37 @@ class InspectStatusTest {
         assertThat(inspectStatusLines(data, showSteps = true)).contains("S5=12")
     }
 
-    // The pill draws st5 to st60 as its own tiles already, so its copy of the steps row keeps only what is not repeated.
+    private fun pillData() = AutoIsfGraphData(
+        pillStatus = listOf(
+            PillStatusRow(timestamp = 1_000_000L, isf = "f=0.70", steps = "MJ=MJ3 HP2=5.8", ratio = "TG=5.4 DR=0.50"),
+            PillStatusRow(timestamp = 1_600_000L, isf = "f=0.90", steps = "MJ=NOM HP2=6.4", ratio = "TG=5.0 DR=0.80")
+        )
+    )
+
+    // The pill rows are of the held reading, not of the newest loop, so two times give two different sets of values.
     @Test
-    fun `the pill rows drop the step counts and keep MJ and the prediction`() {
-        val data = AutoIsfGraphData(statusIsf = "f=0.70", statusSteps = "S5=12 S15=40 S30=80 S60=300 MJ=MJ3 HP2=5.8")
-        assertThat(pillStatusLines(data)).containsExactly("f=0.70", "MJ=MJ3 HP2=5.8").inOrder()
+    fun `the pill rows follow the held reading`() {
+        assertThat(pillStatusLines(pillData(), 1_000_000L))
+            .containsExactly("f=0.70", "MJ=MJ3 HP2=5.8", "TG=5.4 DR=0.50").inOrder()
+        assertThat(pillStatusLines(pillData(), 1_600_000L))
+            .containsExactly("f=0.90", "MJ=NOM HP2=6.4", "TG=5.0 DR=0.80").inOrder()
     }
 
+    // Nothing is drawn rather than a row from another time, and the steps row follows the graph's own steps setting.
     @Test
-    fun `a steps row of nothing but counts goes altogether`() {
-        val data = AutoIsfGraphData(statusIsf = "f=0.70", statusSteps = "S5=12 S15=40 S30=80 S60=300")
-        assertThat(pillStatusLines(data)).containsExactly("f=0.70")
+    fun `a reading with no row near it gives nothing, and the steps row can be left out`() {
+        assertThat(pillStatusLines(pillData(), 1_000_000L + 6 * 60_000L)).isEmpty()
+        assertThat(pillStatusLines(pillData(), 1_000_000L, showSteps = false))
+            .containsExactly("f=0.70", "TG=5.4 DR=0.50").inOrder()
     }
 
+    // A row writes a blank where it has nothing to say, and a blank never becomes an empty line in the pill.
     @Test
-    fun `the other rows keep their own text, and a row of plain words is left alone`() {
-        val data = AutoIsfGraphData(statusRatio = "DR=0.5 AW=1.0", statusTarget = "targetOffset= 5.4 Boost= On")
-        assertThat(pillStatusLines(data)).containsExactly("DR=0.5 AW=1.0", "targetOffset= 5.4 Boost= On").inOrder()
-        assertThat(withoutStepCounts("heartbeat at 12:00")).isEqualTo("heartbeat at 12:00")
+    fun `a blank value leaves no empty row`() {
+        val data = AutoIsfGraphData(
+            pillStatus = listOf(PillStatusRow(timestamp = 1_000_000L, isf = "f=0.70", steps = "", ratio = "DR=0.50"))
+        )
+        assertThat(pillStatusLines(data, 1_000_000L)).containsExactly("f=0.70", "DR=0.50").inOrder()
     }
 
     // The notes are as BolusWizard writes them. Only the short form is checked here; the words come from the strings.

@@ -37,6 +37,7 @@ import app.aaps.core.interfaces.overview.graph.DeviationDataPoint
 import app.aaps.core.interfaces.overview.graph.DeviationType
 import app.aaps.core.interfaces.overview.graph.DeviationsGraphData
 import app.aaps.core.interfaces.overview.graph.GraphDataPoint
+import app.aaps.core.interfaces.overview.graph.PillStatusRow
 import app.aaps.core.interfaces.overview.graph.IobGraphData
 import app.aaps.core.interfaces.overview.graph.RatioGraphData
 import app.aaps.core.interfaces.overview.graph.TimeRange
@@ -1006,6 +1007,26 @@ class PrepareGraphDataRunner(
             rawDelta5Mgdl(row.timestamp, rawReadingsForHp1)
                 ?.let { GraphDataPoint(row.timestamp, profileUtil.fromMgdlToUnits(hypoPredictionMgdl(row, it))) }
         }.sortedBy { it.timestamp }
+        // The same rows for the inspect pill, one per loop row (2027-01-02, per explicit request). The four lines below
+        // describe the newest loop, so in the pill they stood still while the held reading moved. These follow the reading.
+        // Only values the row itself keeps are here: the step counts go because the pill draws them as its own tiles, and
+        // the target line goes, except TG, the row's own loop target, which joins the ratio line: the offset, the boost and
+        // the threshold of that line are all of now, not of the row.
+        // The notes are read once and each row's MJ state is worked out from them, the same reading as latestMjState, so
+        // the pill costs no database call per row.
+        val mjNotes = persistenceLayer.getTherapyEventDataFromTime(fromTime - T.hours(24).msecs(), TE.Type.NOTE, ascending = false)
+        val pillStatusRows = autoIsfRows.mapIndexed { index, row ->
+            val hp2 = ukfDeltaMgdl(autoIsfRows, index, 5)
+                ?.let { oneDecimal(profileUtil.fromMgdlToUnits(hypoPredictionMgdl(row, it))) } ?: "--"
+            val mj = mjNotes.filter { it.timestamp <= row.timestamp }.firstNotNullOfOrNull { mjStateFromNote(it.note ?: "") } ?: "NOM"
+            val tg = if (row.targetMgdl == 0.0) "" else "TG=${oneDecimal(profileUtil.fromMgdlToUnits(row.targetMgdl))} "
+            PillStatusRow(
+                timestamp = row.timestamp,
+                isf = statusIsfLine(row),
+                steps = "MJ=$mj HP2=$hp2",
+                ratio = tg + statusRatioLine(row, autoIsfRows)
+            )
+        }
         data.cache.updateAutoIsfGraph(
             AutoIsfGraphData(
                 acce = autoIsfRows.map { GraphDataPoint(it.timestamp, it.acceIsf) },
@@ -1034,6 +1055,7 @@ class PrepareGraphDataRunner(
                 statusUkfDelta15Text = ukfDelta15Mgdl?.let { profileUtil.fromMgdlToSignedStringInUnits(it) },
                 statusRatio = currentAutoIsf?.let { statusRatioLine(it, autoIsfRows) },
                 statusSteps = statusStepsLine(currentAutoIsf?.timestamp ?: statusTime, hypoPrediction.takeIf { currentAutoIsf != null }, onlyWithSteps = currentAutoIsf == null),
+                pillStatus = pillStatusRows,
             )
         )
 

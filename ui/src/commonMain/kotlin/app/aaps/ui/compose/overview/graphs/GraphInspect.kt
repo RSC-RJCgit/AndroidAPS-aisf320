@@ -637,7 +637,7 @@ fun GraphInspectPillOf(inspect: GraphInspectState, graphViewModel: GraphViewMode
         stepSamples = if (showSteps) inspectStepSamples(stepsGraph, data.timestamp) else emptyList(),
         insulinReq = inspectInsulinReq(autoIsfGraph, data.timestamp),
         masterZone = rememberMasterGraphTimeZone(),
-        statusLines = pillStatusLines(autoIsfGraph, showSteps)
+        statusLines = pillStatusLines(autoIsfGraph, data.timestamp, showSteps)
     )
 }
 
@@ -810,9 +810,9 @@ internal fun BgRange.inspectColor(): Color = when (this) {
 /**
  * Time, glucose, IOB, COB, basal rate and treatments at the shown reading.
  *
- * [statusLines] are the AutoISF rows of the latest loop, under the rest (2027-01-02, per explicit request). They were only
- * in the AutoISF dialog before, so the pill never showed targetOffset, the ISF factors, the weights or the hypo
- * prediction. They describe the newest loop, not the held reading, the same as in that dialog.
+ * [statusLines] are the AutoISF rows of the loop at the held reading, under the rest (2027-01-02, per explicit request).
+ * They were only in the AutoISF dialog before, so the pill never showed the ISF factors, the weights, the target of the
+ * time or the hypo prediction. They follow the reading, so moving along the graph moves them as well.
  */
 @Composable
 fun GraphInspectPill(
@@ -894,11 +894,10 @@ fun GraphInspectPill(
                     PillText("IRq " + stringResource(InterfacesStrings.format_insulin_units, it), MaterialTheme.colorScheme.onSurface)
                 }
             }
-            // The AutoISF rows, under the items of the held reading, as tiles in the same colours as in the AutoISF dialog.
+            // The AutoISF rows of the held reading, under its items. Plain pill text, not the boxed tiles of the AutoISF
+            // dialog (2027-01-02, per explicit request): the boxes made the pill read as a second copy of that dialog.
             statusLines.forEach { line ->
-                val pairs = statusLinePairs(line)
-                if (pairs.isEmpty()) PillText(line, MaterialTheme.colorScheme.onSurface)
-                else StatusTiles(pairs)
+                PillText(line, MaterialTheme.colorScheme.onSurface)
             }
         }
     }

@@ -253,6 +253,15 @@ data class AutoIsfGraphData(
     val statusUkfDelta5Text: String? = null,
     /** The UKF 15 minute change written out, for the delta list. */
     val statusUkfDelta15Text: String? = null,
+    /**
+     * The AutoISF rows of every loop in the window, for the inspect pill (2027-01-02, per explicit request).
+     *
+     * The four status lines above describe the newest loop only, so in the pill they stood still while the held reading
+     * moved. These follow the reading instead, and they carry no value that is the same at every time. So the target line
+     * is left out: its offset comes from the newest loop result, and its boost and threshold are the settings in force
+     * now, none of which is kept per row. Only TG, the loop target of the row itself, is kept, on the ratio line.
+     */
+    val pillStatus: List<PillStatusRow> = emptyList(),
 ) {
 
     fun pointsFor(type: SeriesType): List<GraphDataPoint> = when (type) {
@@ -265,6 +274,21 @@ data class AutoIsfGraphData(
         else                 -> emptyList()
     }
 }
+
+/** The AutoISF lines of one loop row, for the inspect pill. Each is blank when that row has nothing to say. */
+data class PillStatusRow(
+    val timestamp: Long,
+    /** The ISF factors: f, ac, bg, pp, du and the SMB ratio. */
+    val isf: String,
+    /** MJ state and the hypo prediction. The step counts are left out: the pill draws st5 to st60 as its own tiles. */
+    val steps: String,
+    /**
+     * TG, then the delivery ratio, the acceleration weight, the Libre slope, acceleration and the IOB change over 5
+     * minutes. TG is the loop target of that row in the user's units: the target the loop ran on at that time, which a
+     * temp target moves, not the SMB offset band that the targetOffset of the status lines names.
+     */
+    val ratio: String
+)
 
 /**
  * Heart rate graph data: BPM readings from smartwatch or similar device, as stretches of a line.
