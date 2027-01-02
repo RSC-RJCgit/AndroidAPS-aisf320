@@ -171,6 +171,23 @@ reported `NO-SOURCE`. That was wrong by the time anyone read it, and it caused w
   Add `--continue` yourself. Without it gradle stops scheduling after the first failing module, so
   you fix one thing, push, and CI goes red on the next one. (Learned the slow way on 2026-10-13:
   three red CI rounds for a single commit, each a different module of the same change.)
+- **On the Mac, do not compile or test the 3426 app locally. CI does both.** Its "AAPS CI" workflow
+  (`aaps-ci.yml`) push-triggers on every branch and builds `:app:assembleFullRelease`, which is a
+  stronger check than any local `compileFullDebugKotlin`: it links the resources too, so it catches a
+  broken layout that a Kotlin-only compile cannot see. On 2027-01-02 it passed on a commit before the
+  local compile of that same commit had even finished. Its "Unit tests" workflow (`unit-tests-ci.yml`,
+  added the same day, per explicit request) runs the whole suite on every push as well. Build locally
+  only to make an APK to install, or when the answer is wanted sooner than CI can give it. Read the
+  result with `gh run list --repo RSC-RJCgit/AndroidAPS-aisf320 --branch <branch>`.
+- **When a local gradle build IS needed on the Mac, cap its memory on the command line.**
+  `gradle.properties` asks for `-Xmx8g` with `org.gradle.workers.max=12`, which on this 32 GB machine
+  starves everything beside it - Boot Camp first, and that was how the cost was noticed (2027-01-02,
+  per explicit request). Cap that one run and leave the file alone, so nobody else's build changes:
+  ```
+  ./gradlew <task> --no-daemon --max-workers=4 -Dorg.gradle.jvmargs="-Xmx4g" -Dkotlin.daemon.jvm.options="-Xmx2g"
+  ```
+  A 429 "Too Many Requests" from Maven Central is a rate limit, not a code fault, on CI as well as
+  here. Rerun it; do not go looking for the break.
 - **After renaming anything, grep case-insensitively.** `grep -rni oldname` — renaming a class also
   renames the lowercase DI property, and `grep -rn OldName` silently misses `oldName`. Two files
   hold names as a golden list, so they do not fail to compile, they fail a test:
