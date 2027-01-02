@@ -1,0 +1,72 @@
+name: Unit tests
+
+# Runs the whole unit test suite of this app on every push (2027-01-02, per explicit request).
+#
+# Why this file exists: "AAPS CI" (aaps-ci.yml) already push-triggers on every branch and builds
+# :app:assembleFullRelease, so a compile error cannot reach the phone unnoticed. No workflow ran the
+# TESTS, though, so they had to run on a development machine, where Gradle takes 8 GB of heap and 12
+# workers for 20 minutes and starves everything else on that machine. With this job the tests run
+# here instead, and a local test run is only needed when somebody wants the answer sooner.
+#
+# testFullDebugUnitTest is the whole suite for THIS app. Do not copy the 4.0 app's longer command
+# (testDebugUnitTest jvmTest testAndroidHostTest :desktop:shell:test): almost every module here has
+# flavours, so testDebugUnitTest is ambiguous and the run would stop before a single test executed.
+#
+# --continue matters. Without it Gradle stops scheduling after the first failing module, so one fix
+# goes in, CI goes red again on the next module of the same change, and so on.
+#
+# This job is NOT chained off AAPS CI with workflow_run, the way client-ci.yml and full2-ci.yml are.
+# Those chain because they upload to the same Google Drive folder as the APK build and have to come
+# after it. This one uploads nothing, needs no secrets and no keystore, and a test failure should
+# show up without waiting for an APK to finish building.
+#
+# There is deliberately no paths-ignore here, so a change to this file is tested by this file.
+
+on:
+  push:
+    branches:
+      - '**'
+  workflow_dispatch:
+
+concurrency:
+  # Several pushes in a row only need the newest one tested.
+  group: unit-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Unit tests (full debug)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          java-version: 21
+          distribution: 'temurin'
+          cache: gradle
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Run the unit tests
+        # The runner has less memory than a development machine, and a test task forks its own JVMs
+        # on top of the Gradle one, so the heap is held below gradle.properties' own 8 GB to leave
+        # room for them. AAPS CI pins its heap the same way, for the same reason.
+        run: |
+          ./gradlew --console=plain --no-daemon --continue testFullDebugUnitTest \
+            -Dorg.gradle.jvmargs="-Xmx6g" \
+            -Dkotlin.daemon.jvm.options="-Xmx3g"
+
+      - name: Upload the test reports
+        # Also on a failure: the reports say which test failed and why, which the log alone does not.
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-reports
+          path: '**/build/reports/tests/testFullDebugUnitTest'
+          retention-days: 7
+          if-no-files-found: ignore
